@@ -1,0 +1,48 @@
+export function createAbortError(message = 'Job aborted by user.') {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
+}
+
+export function randomIntInclusive(min, max) {
+  const lo = Math.ceil(Math.min(min, max));
+  const hi = Math.floor(Math.max(min, max));
+  return Math.floor(Math.random() * (hi - lo + 1)) + lo;
+}
+
+/**
+ * Sleeps for `seconds` in 1-second ticks, emitting remaining seconds and aborting
+ * immediately when `signal` fires.
+ * @param {number} seconds
+ * @param {AbortSignal} [signal]
+ * @param {(remainingSec: number, totalDelaySec: number) => void} [onTick]
+ */
+export async function interruptibleDelay(seconds, signal, onTick) {
+  const totalDelaySec = Math.max(0, Math.round(seconds));
+  if (totalDelaySec === 0) return;
+  if (signal?.aborted) throw createAbortError();
+
+  for (let remaining = totalDelaySec; remaining > 0; remaining--) {
+    if (onTick) onTick(remaining, totalDelaySec);
+
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (signal) signal.removeEventListener('abort', onAbort);
+        resolve();
+      }, 1000);
+
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(createAbortError());
+      };
+
+      if (signal) {
+        if (signal.aborted) {
+          clearTimeout(timer);
+          return reject(createAbortError());
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+    });
+  }
+}
