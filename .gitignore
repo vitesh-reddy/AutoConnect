@@ -1,0 +1,20 @@
+node_modules/
+.env
+.env*
+!.env.example
+
+# Local Playwright persistent Chromium profile (never commit session cookies)
+playwright-profile/
+
+# Frontend build output
+client/dist/
+
+# Legacy local runtime data and HTML snapshots
+data/
+debug/
+
+specs/
+
+# OS clutter
+.DS_Store
+Thumbs.db

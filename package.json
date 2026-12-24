@@ -1,0 +1,26 @@
+{
+  "name": "linkedin-request-automater",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local React + Express + Playwright + MongoDB Atlas LinkedIn outreach workbench",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix server run ensure:browser && npm --prefix client install",
+    "ensure:browser": "npm --prefix server run ensure:browser",
+    "start": "npm run build:client && npm --prefix server start",
+    "dev": "concurrently -k -n server,client -c blue,magenta \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build:client": "npm --prefix client run build",
+    "test": "npm --prefix server test",
+    "import:legacy": "npm --prefix server run import:legacy",
+    "legacy:cli": "node legacy/script.js",
+    "legacy:test": "node --test test/classifyInviteState.test.js test/helpers.test.js"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "playwright": "1.60.0"
+  }
+}
