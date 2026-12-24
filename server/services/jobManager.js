@@ -1,0 +1,208 @@
+import crypto from 'crypto';
+import { createAbortError } from '../automation/delay.js';
+
+const MAX_REPLAY_EVENTS = 250;
+const HEARTBEAT_MS = 15000;
+const RETAIN_FINISHED_JOBS_MS = 10 * 60 * 1000;
+
+function formatSseEvent(event, data) {
+  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
+export class JobManager {
+  constructor() {
+    this.activeJob = null;
+    this.jobs = new Map();
+  }
+
+  getActiveJobSummary() {
+    if (!this.activeJob) return null;
+    return {
+      jobId: this.activeJob.jobId,
+      type: this.activeJob.type,
+      state: this.activeJob.state,
+    };
+  }
+
+  startJob({ type, runner }) {
+    if (this.activeJob) {
+      const err = new Error(`Another ${this.activeJob.type} job is already active (${this.activeJob.jobId}).`);
+      err.status = 409;
+      err.code = 'JOB_CONFLICT';
+      throw err;
+    }
+
+    const jobId = `job_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const abortController = new AbortController();
+
+    const job = {
+      jobId,
+      type,
+      state: 'running',
+      abortController,
+      resumeDeferred: null,
+      subscribers: new Set(),
+      events: [],
+      heartbeatTimer: null,
+      completionPromise: null,
+    };
+
+    const emit = (event, data) => {
+      const entry = { event, data, ts: Date.now() };
+      job.events.push(entry);
+      if (job.events.length > MAX_REPLAY_EVENTS) {
+        job.events.shift();
+      }
+      const chunk = formatSseEvent(event, data);
+      for (const res of job.subscribers) {
+        try {
+          res.write(chunk);
+        } catch {
+          job.subscribers.delete(res);
+        }
+      }
+    };
+
+    const requestManualAttention = async ({ reason, message }) => {
+      if (abortController.signal.aborted) throw createAbortError();
+      job.state = 'paused_for_attention';
+      emit('needs_attention', { reason, message });
+
+      let resolveResume;
+      const resumePromise = new Promise((resolve) => {
+        resolveResume = resolve;
+      });
+      job.resumeDeferred = { resolve: resolveResume };
+
+      let onAbort;
+      const abortPromise = new Promise((_resolve, reject) => {
+        onAbort = () => reject(createAbortError());
+        abortController.signal.addEventListener('abort', onAbort, { once: true });
+      });
+
+      try {
+        await Promise.race([resumePromise, abortPromise]);
+        job.state = 'running';
+        emit('resumed', { message: 'Resuming automation...' });
+      } finally {
+        abortController.signal.removeEventListener('abort', onAbort);
+        job.resumeDeferred = null;
+      }
+    };
+
+    job.heartbeatTimer = setInterval(() => {
+      for (const res of job.subscribers) {
+        try {
+          res.write(': ping\n\n');
+        } catch {
+          job.subscribers.delete(res);
+        }
+      }
+    }, HEARTBEAT_MS);
+    if (job.heartbeatTimer.unref) job.heartbeatTimer.unref();
+
+    this.activeJob = job;
+    this.jobs.set(jobId, job);
+
+    job.completionPromise = (async () => {
+      try {
+        await runner({
+          jobId,
+          signal: abortController.signal,
+          emit,
+          requestManualAttention,
+        });
+      } catch (err) {
+        const isAbort = err.name === 'AbortError' || abortController.signal.aborted;
+        emit('job_done', {
+          type,
+          status: isAbort ? 'aborted' : 'failed',
+          summary: {},
+          message: isAbort ? 'Run stopped by user.' : err.message || 'Automation failed.',
+        });
+      } finally {
+        clearInterval(job.heartbeatTimer);
+        job.heartbeatTimer = null;
+        job.state = 'idle';
+        if (this.activeJob?.jobId === jobId) {
+          this.activeJob = null;
+        }
+        // Keep finished job replay buffer briefly so late SSE clients still receive job_done.
+        const cleanupTimer = setTimeout(() => {
+          this.jobs.delete(jobId);
+        }, RETAIN_FINISHED_JOBS_MS);
+        if (cleanupTimer.unref) cleanupTimer.unref();
+      }
+    })();
+
+    return { jobId };
+  }
+
+  resumeJob(jobId) {
+    const job = this.jobs.get(jobId);
+    if (!job) {
+      const err = new Error('Job not found.');
+      err.status = 404;
+      err.code = 'JOB_NOT_FOUND';
+      throw err;
+    }
+    if (job.state !== 'paused_for_attention' || !job.resumeDeferred) {
+      const err = new Error('Job is not paused for manual attention.');
+      err.status = 409;
+      err.code = 'JOB_NOT_PAUSED';
+      throw err;
+    }
+    job.resumeDeferred.resolve();
+    return { ok: true };
+  }
+
+  abortJob(jobId) {
+    const job = this.jobs.get(jobId);
+    if (!job) {
+      const err = new Error('Job not found.');
+      err.status = 404;
+      err.code = 'JOB_NOT_FOUND';
+      throw err;
+    }
+    if (job.state === 'idle') {
+      return { ok: true, status: 'idle' };
+    }
+    job.state = 'aborting';
+    job.abortController.abort();
+    return { ok: true, status: 'aborting' };
+  }
+
+  async abortActiveJob() {
+    if (!this.activeJob) return;
+    const job = this.activeJob;
+    job.state = 'aborting';
+    job.abortController.abort();
+    if (job.completionPromise) {
+      await job.completionPromise;
+    }
+  }
+
+  subscribe(jobId, req, res) {
+    const job = this.jobs.get(jobId);
+    if (!job) {
+      return res.status(404).json({ error: 'Job not found.', code: 'JOB_NOT_FOUND' });
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (res.flushHeaders) res.flushHeaders();
+
+    for (const { event, data } of job.events) {
+      res.write(formatSseEvent(event, data));
+    }
+
+    job.subscribers.add(res);
+    req.on('close', () => {
+      job.subscribers.delete(res);
+    });
+  }
+}
+
+export const jobManager = new JobManager();
