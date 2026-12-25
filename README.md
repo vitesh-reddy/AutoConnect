@@ -1,41 +1,59 @@
 # AutoConnect
 
-A local React + Express + Playwright + MongoDB Atlas web app for reviewing LinkedIn profiles before sending paced, blank connection requests (`Send without a note`).
+*Grow your network, skip the grunt work.*
 
-- **Always headed (`headless: false`):** Watch every run in a visible Chromium window and solve login / 2FA / CAPTCHA prompts manually with Pause/Resume.
-- **MongoDB Atlas persistence:** Outreach history (`sent`, `skipped`, `failed`, `accepted`), skip notes, runs, and settings sync across machines.
-- **Local browser session:** LinkedIn cookies stay local in `./playwright-profile` (gitignored).
-- **Blank requests only:** No personalized message notes or templates.
+AutoConnect helps you find the right people on LinkedIn, review them before reaching out, and send connection requests at a calm, paced rhythm — directly in your own browser.
+
+Instead of manually clicking through pages of search results or risking blind automation on the wrong people, you search by company, location, or role, decide **Send**, **Later**, or **Skip** for each person, and let AutoConnect handle the sending while remembering everyone you have already contacted, saved, or skipped.
 
 > [!NOTE]
-> LinkedIn’s Terms of Service prohibit automated outreach tools. Use conservative pacing and limits at your own risk.
+> LinkedIn's Terms of Service prohibit automated outreach tools. Use modest batch sizes, realistic delays, and this tool at your own risk.
+
+---
+
+## What It Does
+
+1. **Search (`/`)** — Find people on LinkedIn by **Company**, **Location**, and **Role / Title**, combine fields with `AND` / `OR` switches, and preview the exact query before running. Set how many profiles to collect (`1–150`), the random delay between invites (default `15–45s`), and a 24-hour soft warning limit (default `60`) on the same screen. Searching never sends anything.
+2. **Review (`/review`)** — People you already invited are hidden automatically, and existing 1st-degree or pending connections are skipped during search. Every new person starts as **Send**; switch exceptions to **Later** (saved to send another day) or **Skip** (hidden from future searches, with an optional note). Click any name or photo to open their profile in a new tab.
+3. **Activity (`/activity`)** — Track live progress, the active profile, the countdown until the next invite, and a running log of results. You can browse other pages mid-run without interrupting it. If LinkedIn asks you to sign in, verify 2FA, or solve a CAPTCHA, AutoConnect pauses automatically until you finish it in the browser and click **Resume** — or click **Stop run** at any time.
+4. **History (`/history`)** — Browse every person you have **Sent**, saved for **Later**, **Skipped**, **Failed**, or already **Accepted**. Filter by company, location, or date range, sort, group by company or date, edit skip notes inline, send **Later** or retry **Failed** invites individually or in bulk (up to 100), and view past runs.
+5. **Guide (`/guide`)** — Built-in walkthrough covering first-time setup, statuses, pacing tips, and troubleshooting.
+
+---
+
+## Built With Safety in Mind
+
+- **Always visible browser** — Every run happens in a browser window you can watch (`headless: false`).
+- **Your LinkedIn login stays on your device** — AutoConnect never asks for your password or stores it anywhere. You sign in once inside the browser window on each machine, and the session stays local in `./playwright-profile`.
+- **No note templates** — Invites are sent without a personalized note, avoiding free-account monthly note limits.
+- **Better search accuracy** — Targets 2nd- and 3rd-degree connections only. In `AND` searches, mapped locations (`Hyderabad`, `Bengaluru` / `Bangalore`, `Chennai`) and `Google` use LinkedIn's built-in filters, and any other company uses LinkedIn's **Current companies** dropdown when available.
+- **Progress is saved as you go** — Each result is recorded immediately after that profile finishes, so stopping mid-run never loses work.
+- **Soft limits & automatic stops** — Going over your 24-hour soft limit asks for confirmation instead of locking you out. If LinkedIn shows a weekly invitation limit warning, the run stops immediately and keeps unsent profiles in Review.
+- **Clean browser handling** — Completed searches and send batches close the browser automatically (stopped, rate-limited, or failed runs leave it open so you can check what happened).
 
 ---
 
 ## Prerequisites
 
-1. **Node.js 20+** (tested on Node `v22.24.0`).
-2. **MongoDB Atlas URI** (with your current IP allowlisted under Atlas **Network Access**).
-3. **Playwright Chromium** installed on your machine.
+- **Node.js 20+** (tested on Node `v22.24.0`)
+- **MongoDB Atlas** URI (used to store your history, skip notes, run logs, and default settings; allowlist your IP under **Network Access**)
+- **Playwright Chromium** (installed automatically during setup)
 
 ---
 
-## Setup
+## Quick Start
 
-### 1. Install Dependencies
+### 1. Install dependencies
 ```bash
 npm run install:all
 ```
-
-### 2. Playwright Chromium
-Playwright `1.60.0` is pinned and `server/scripts/ensureBrowser.js` runs automatically on `npm install` (and inside `npm run install:all`) to download Chromium if missing. If you installed offline, run:
+Playwright is pinned to `1.60.0` and `server/scripts/ensureBrowser.js` installs Chromium automatically if missing. If you installed offline, run this once online:
 ```bash
 npm run ensure:browser
 ```
-*(The server also checks Chromium on startup and exposes `browserReady` on `GET /api/health`.)*
 
-### 3. Configure `.env`
-Copy [`.env.example`](.env.example) to `.env` in the repo root and fill in your MongoDB Atlas URI:
+### 2. Configure `.env`
+Copy [`.env.example`](.env.example) to `.env` in the repo root and add your MongoDB Atlas URI:
 
 ```env
 HOST=127.0.0.1
@@ -44,50 +62,91 @@ MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/linkedin_o
 PLAYWRIGHT_USER_DATA_DIR=./playwright-profile
 ```
 
-### 4. Optional: Import Legacy CLI History
-If you previously used the CLI script (`data/profiles_log.md`), import sent profiles once (idempotent):
+### 3. Run the app
+
+**Single-host mode (recommended for daily use):** builds the frontend and serves both the app and API at **http://127.0.0.1:4000**.
+```bash
+npm start
+```
+
+**Dev mode (hot reload):** run both together from the repo root:
+```bash
+npm run dev
+```
+Or run them in separate terminals:
+```bash
+# Terminal 1 — API (http://127.0.0.1:4000)
+cd server
+npm run dev
+
+# Terminal 2 — Web UI (http://127.0.0.1:5173, proxies /api to :4000)
+cd client
+npm run dev
+```
+
+### 4. First-time LinkedIn sign-in
+Enter a search filter and click **Fetch profiles**. A browser window opens using `./playwright-profile`:
+1. Sign in to LinkedIn (and complete any 2FA or CAPTCHA) in that window.
+2. Click **Resume** on the **Activity** page (or **Stop run** to cancel).
+
+Your login stays saved locally on that device for future runs.
+
+### Optional: Import legacy CLI history
+If you previously used the archived CLI script (`data/profiles_log.md`), import sent profiles once (safe to re-run):
 ```bash
 npm run import:legacy
 ```
 
 ---
 
-## Running the App
+## Scripts & Testing
 
-### Single-host mode (`npm start`)
-Builds `client/dist` and serves **both** the React app and Express API from one address:
-```bash
-npm start
-```
-Open **http://127.0.0.1:4000**.
-
-### Two-host dev mode (separate hot-reload servers)
-Run in two terminals:
-```bash
-# Terminal 1 — Express API (http://127.0.0.1:4000)
-cd server
-npm run dev
-
-# Terminal 2 — Vite React client (http://127.0.0.1:5173, proxies /api to :4000)
-cd client
-npm run dev
-```
-*(Or run both together from the root with `npm run dev`.)*
+| Command | Description |
+| :--- | :--- |
+| `npm run install:all` | Install root, server, and client dependencies and ensure Chromium is installed |
+| `npm start` | Build `client/dist` and serve UI + API on `HOST:PORT` |
+| `npm run dev` | Run server (`:4000`) and Vite client (`:5173`) concurrently |
+| `npm run build:client` | Build the production React bundle into `client/dist` |
+| `npm run ensure:browser` | Check and install the pinned Playwright Chromium binary if missing |
+| `npm run import:legacy` | Idempotently import `Live Request Sent` rows from `data/profiles_log.md` |
+| `npm test` | Run server unit tests and `integration.test.js` (Atlas CRUD runs when `MONGODB_URI` connects, otherwise skips) |
+| `npm run legacy:test` | Run unit tests for the archived CLI script |
+| `npm run legacy:cli` | Run the archived CLI script at `legacy/script.js` |
 
 ---
 
-## First-Time LinkedIn Login
+## Project Structure
 
-When you click **Fetch profiles** on a new device, a visible Chromium window opens using `./playwright-profile`. If LinkedIn shows `/login`, 2FA, or a CAPTCHA:
-1. Complete authentication directly in the Chromium window.
-2. Click **Resume** in the web UI.
-
-Your session persists locally in `./playwright-profile` for future runs.
+```text
+├── client/                  # React 18 + Vite + Tailwind v4 frontend
+│   ├── public/favicon.svg
+│   └── src/
+│       ├── api/client.js    # REST helpers and SSE subscription wrapper
+│       ├── components/      # AppShell, ConfirmModal, PastRunsDrawer, ProfileAvatar, SoftCapModal
+│       ├── context/         # WorkbenchContext (health, settings, staging, live job state)
+│       ├── pages/           # SearchPage, ReviewPage, ActivityPage, HistoryPage, GuidePage
+│       ├── styles/          # tokens.css (light/dark themes, reduced-motion rules)
+│       └── utils/           # Avatar initials/tone and client-side query preview
+├── server/                  # Express + Mongoose + Playwright API server
+│   ├── automation/          # browser, checkpoint, connect, delay, search, selectors
+│   ├── config/              # env and MongoDB connection helpers
+│   ├── models/              # Profile, Run, Settings schemas
+│   ├── routes/              # health, settings, automation, profiles, runs
+│   ├── scripts/             # ensureBrowser.js, importLegacyLog.js
+│   ├── services/            # jobManager, deduplicate, profileDecisions
+│   ├── test/                # Unit and Atlas integration test suites
+│   └── utils/               # Canonical LinkedIn URL normalization
+├── legacy/                  # Archived CLI script and its unit tests
+│   ├── script.js
+│   └── test/
+├── .env.example
+└── package.json
+```
 
 ---
 
-## Tests & Archive
+## Current Limitations
 
-- **Server unit tests:** `npm test` (runs `node --test` inside `server/`).
-- **Frontend production build:** `npm run build:client`.
-- **Legacy CLI script & tests:** Archived at `legacy/script.js` (`npm run legacy:cli`) and `legacy/test/` (`npm run legacy:test`).
+- **Acceptance sync isn't automated yet:** The `Accepted` status currently records 1st-degree connections encountered during a Send run; scanning LinkedIn to detect newly accepted invites is not implemented.
+- **Personal desktop use only:** The server binds to `127.0.0.1` by default and has no multi-user auth.
+- **LinkedIn markup changes:** DOM selectors are centralized in `server/automation/selectors.js` with fallback chains so future LinkedIn UI updates stay contained in one file.
