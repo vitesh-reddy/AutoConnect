@@ -35,7 +35,7 @@ npm run ensure:browser
 *(The server also checks Chromium on startup and exposes `browserReady` on `GET /api/health`.)*
 
 ### 3. Configure `.env`
-Copy [`.env.example`](file:///c:/Users/klvit/Documents/Web%20Projects/LinkedIn%20Request%20Automater/.env.example) to `.env` in the repo root and fill in your MongoDB Atlas URI:
+Copy [`.env.example`](.env.example) to `.env` in the repo root and fill in your MongoDB Atlas URI:
 
 ```env
 HOST=127.0.0.1
@@ -78,7 +78,7 @@ npm run dev
 
 ## First-Time LinkedIn Login
 
-When you click **Fetch Profiles** on a new device, a visible Chromium window opens using `./playwright-profile`. If LinkedIn shows `/login`, 2FA, or a CAPTCHA:
+When you click **Fetch profiles** on a new device, a visible Chromium window opens using `./playwright-profile`. If LinkedIn shows `/login`, 2FA, or a CAPTCHA:
 1. Complete authentication directly in the Chromium window.
 2. Click **Resume** in the web UI.
 
@@ -90,4 +90,4 @@ Your session persists locally in `./playwright-profile` for future runs.
 
 - **Server unit tests:** `npm test` (runs `node --test` inside `server/`).
 - **Frontend production build:** `npm run build:client`.
-- **Legacy CLI script:** Archived at `legacy/script.js` for reference (`npm run legacy:cli`).
+- **Legacy CLI script & tests:** Archived at `legacy/script.js` (`npm run legacy:cli`) and `legacy/test/` (`npm run legacy:test`).

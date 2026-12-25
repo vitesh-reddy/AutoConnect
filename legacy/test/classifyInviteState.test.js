@@ -1,5 +1,5 @@
 // Unit tests for classifyInviteState — the pure decision logic that decides what to do
-// on the LinkedIn invite page. Run with: node test/classifyInviteState.test.js
+// on the LinkedIn invite page. Run with: node legacy/test/classifyInviteState.test.js
 const assert = require('assert');
 const { classifyInviteState } = require('../script');
 
