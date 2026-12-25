@@ -1,0 +1,27 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { WorkbenchProvider } from './context/WorkbenchContext.jsx';
+import AppShell from './components/AppShell.jsx';
+import SearchPage from './pages/SearchPage.jsx';
+import ReviewPage from './pages/ReviewPage.jsx';
+import ActivityPage from './pages/ActivityPage.jsx';
+import HistoryPage from './pages/HistoryPage.jsx';
+import GuidePage from './pages/GuidePage.jsx';
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <WorkbenchProvider>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/" element={<SearchPage />} />
+            <Route path="/review" element={<ReviewPage />} />
+            <Route path="/activity" element={<ActivityPage />} />
+            <Route path="/history" element={<HistoryPage />} />
+            <Route path="/guide" element={<GuidePage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </WorkbenchProvider>
+    </BrowserRouter>
+  );
+}
