@@ -4,6 +4,7 @@ import { api } from '../api/client.js';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
 import ProfileAvatar from '../components/ProfileAvatar.jsx';
 import SoftCapModal from '../components/SoftCapModal.jsx';
+import ConfirmModal from '../components/ConfirmModal.jsx';
 
 export default function ReviewPage() {
   const navigate = useNavigate();
@@ -20,7 +21,9 @@ export default function ReviewPage() {
     setSavedNotice,
     dirtyDecisions,
     setDirtyDecisions,
-    clearReview,
+    discardQueue,
+    resetSearchForm,
+    refreshHistoryCount,
     isJobActive,
     startSendJob,
     jobError,
@@ -33,6 +36,7 @@ export default function ReviewPage() {
   const [showSkippedBefore, setShowSkippedBefore] = useState(false);
   const [savingDecisions, setSavingDecisions] = useState(false);
   const [softCapOpen, setSoftCapOpen] = useState(false);
+  const [confirmMode, setConfirmMode] = useState(null); // 'discard' | 'new_search' | null
   const [focusNoteUrl, setFocusNoteUrl] = useState(null);
   const noteInputRefs = useRef({});
 
@@ -164,6 +168,7 @@ export default function ReviewPage() {
       });
       setDirtyDecisions(false);
       setSavedNotice(`Saved ${res.savedLaterCount} later, ${res.savedSkippedCount} skipped.`);
+      refreshHistoryCount();
     } catch (err) {
       setJobError(err.message);
     } finally {
@@ -185,6 +190,7 @@ export default function ReviewPage() {
         searchContext: activeQuery || {},
         fetchedCount: reviewData?.totalScraped ?? freshProfiles.length,
         label: activeQuery?.queryPreview || `${selectedProfiles.length} invites`,
+        fromReview: true,
       });
       navigate('/activity');
     } catch (err) {
@@ -201,13 +207,25 @@ export default function ReviewPage() {
     executeSend();
   };
 
+  const performConfirmAction = () => {
+    const mode = confirmMode;
+    setConfirmMode(null);
+    discardQueue();
+    if (mode === 'discard') resetSearchForm();
+    navigate('/');
+  };
+
   const handleNewSearch = () => {
     if (dirtyDecisions) {
-      const ok = window.confirm('Discard unsaved Later / Skip choices and start a new search?');
-      if (!ok) return;
+      setConfirmMode('new_search');
+      return;
     }
-    clearReview();
+    discardQueue();
     navigate('/');
+  };
+
+  const handleDiscardSearch = () => {
+    setConfirmMode('discard');
   };
 
   if (!reviewData) {
@@ -256,10 +274,17 @@ export default function ReviewPage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleNewSearch}
-              className="h-8 cursor-pointer rounded-control border border-line bg-surface px-3 text-[12.5px] font-medium text-quiet hover:text-ink"
+              onClick={handleDiscardSearch}
+              className="h-8 cursor-pointer rounded-control border border-line bg-surface px-3 text-[12.5px] font-medium text-danger hover:bg-[var(--danger-soft)]"
             >
-              New search
+              Discard search
+            </button>
+            <button
+              type="button"
+              onClick={handleNewSearch}
+              className="h-8 cursor-pointer rounded-control border border-line-strong bg-surface px-3 text-[12.5px] font-medium text-ink hover:bg-hover"
+            >
+              Edit / new search
             </button>
           </div>
         </header>
@@ -334,7 +359,7 @@ export default function ReviewPage() {
               onClick={() => bulkSet('send')}
               className="cursor-pointer text-[12.5px] font-medium text-accent hover:underline"
             >
-              Set all to Send
+              Set non-skipped to Send
             </button>
             <button
               type="button"
@@ -361,9 +386,23 @@ export default function ReviewPage() {
         {/* Profile List (clean hairline rows, no nested boxes) */}
         {rows.length === 0 ? (
           <div className="py-14 text-center text-[13.5px] text-faint">
-            {freshProfiles.length === 0 && (previouslyLater.length > 0 || previouslySkipped.length > 0)
-              ? 'No brand-new profiles matched. Toggle saved-for-later or previously-skipped above to review them.'
-              : 'No profiles match your current filter.'}
+            <p>
+              {freshProfiles.length === 0 && (previouslyLater.length > 0 || previouslySkipped.length > 0)
+                ? 'No brand-new profiles matched. Toggle saved-for-later or previously-skipped above to review them.'
+                : 'No profiles match your current filter.'}
+            </p>
+            {(filterTab !== 'all' || searchText.trim()) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterTab('all');
+                  setSearchText('');
+                }}
+                className="mt-3 cursor-pointer text-[13px] font-medium text-accent hover:underline"
+              >
+                Clear filter
+              </button>
+            )}
           </div>
         ) : (
           <ul className="mt-2 divide-y divide-line">
@@ -544,6 +583,22 @@ export default function ReviewPage() {
         selectedCount={selectedProfiles.length}
         onCancel={() => setSoftCapOpen(false)}
         onProceed={executeSend}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(confirmMode)}
+        title={confirmMode === 'discard' ? 'Discard this search?' : 'Start a new search?'}
+        description={
+          dirtyDecisions
+            ? 'Your staged search results and any unsaved Later or Skip choices will be cleared. Anything already saved in History stays safe.'
+            : confirmMode === 'discard'
+              ? 'This clears your staged Review queue and resets the search form.'
+              : 'This clears your staged Review queue and returns to Search with your current filters.'
+        }
+        confirmLabel={confirmMode === 'discard' ? 'Discard search' : 'Clear queue & edit'}
+        destructive={confirmMode === 'discard' || dirtyDecisions}
+        onCancel={() => setConfirmMode(null)}
+        onConfirm={performConfirmAction}
       />
     </div>
   );

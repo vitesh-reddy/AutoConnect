@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
+import ConfirmModal from '../components/ConfirmModal.jsx';
 import { buildQueryPreview } from '../utils/queryPreview.js';
 
-function LogicSwitch({ value, onChange, ariaLabel, hint }) {
+function LogicSwitch({ value, onChange, ariaLabel, hint, dimmed = false }) {
   return (
-    <div className="flex items-center gap-3 py-2.5 pl-3">
+    <div className={`flex items-center gap-3 py-2.5 pl-3 transition-opacity ${dimmed ? 'opacity-45' : ''}`}>
       <div className="h-5 w-px bg-line-strong" aria-hidden="true" />
       <div
         role="group"
@@ -21,7 +22,9 @@ function LogicSwitch({ value, onChange, ariaLabel, hint }) {
               aria-pressed={active}
               onClick={() => onChange(op)}
               className={`cursor-pointer rounded-[4px] px-2.5 py-0.5 font-semibold transition-colors ${
-                active ? 'bg-surface text-accent shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-inset ring-line' : 'text-faint hover:text-ink'
+                active
+                  ? 'bg-surface text-accent shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-inset ring-line'
+                  : 'text-faint hover:text-ink'
               }`}
             >
               {op}
@@ -44,23 +47,38 @@ export default function SearchPage() {
     recentRuns,
     searchDraft,
     setSearchDraft,
+    resetSearchForm,
     runConfig,
     setRunConfig,
+    resetRunConfigToDefaults,
     updateSettings,
     isJobActive,
     startFetchJob,
     jobError,
     setJobError,
     reviewData,
+    dirtyDecisions,
+    discardQueue,
   } = useWorkbench();
 
   const [submitting, setSubmitting] = useState(false);
   const [savingDefaults, setSavingDefaults] = useState(false);
   const [defaultsNotice, setDefaultsNotice] = useState('');
   const [validationError, setValidationError] = useState('');
+  const [confirmReplaceOpen, setConfirmReplaceOpen] = useState(false);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 
   const preview = useMemo(() => buildQueryPreview(searchDraft), [searchDraft]);
   const hasFilter = preview.hasAny;
+  const stagedCount = reviewData?.freshProfiles?.length ?? 0;
+  const hasStagedQueue = Boolean(
+    reviewData &&
+      (reviewData.freshProfiles?.length ||
+        reviewData.previouslyLater?.length ||
+        reviewData.previouslySkipped?.length)
+  );
+  const locationEmptyWithCompanyAndRole =
+    !searchDraft.location.trim() && searchDraft.company.trim() && searchDraft.role.trim();
 
   const settingsDirty = Boolean(
     settings &&
@@ -84,23 +102,12 @@ export default function SearchPage() {
     return out;
   }, [recentRuns]);
 
-  const handleFetch = async (e) => {
-    if (e) e.preventDefault();
-    setValidationError('');
-    setJobError('');
-
-    if (!hasFilter) {
-      setValidationError('Enter at least one of Company, Location, or Role.');
-      return;
-    }
+  const executeFetch = async () => {
+    setConfirmReplaceOpen(false);
     const maxFetchNum = Number(runConfig.maxFetch);
-    if (!Number.isInteger(maxFetchNum) || maxFetchNum < 1 || maxFetchNum > 150) {
-      setValidationError('Max profiles to fetch must be a whole number between 1 and 150.');
-      return;
-    }
-    if (!dbConnected || !browserReady || isJobActive || submitting) return;
-
-    const activeCount = [searchDraft.company, searchDraft.location, searchDraft.role].filter((v) => v.trim()).length;
+    const activeCount = [searchDraft.company, searchDraft.location, searchDraft.role].filter((v) =>
+      v.trim()
+    ).length;
     const derivedMode =
       activeCount <= 1
         ? 'AND'
@@ -126,6 +133,29 @@ export default function SearchPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleFetch = async (e) => {
+    if (e) e.preventDefault();
+    setValidationError('');
+    setJobError('');
+
+    if (!hasFilter) {
+      setValidationError('Enter at least one of Company, Location, or Role.');
+      return;
+    }
+    const maxFetchNum = Number(runConfig.maxFetch);
+    if (!Number.isInteger(maxFetchNum) || maxFetchNum < 1 || maxFetchNum > 150) {
+      setValidationError('Max profiles to fetch must be a whole number between 1 and 150.');
+      return;
+    }
+    if (!dbConnected || !browserReady || isJobActive || submitting) return;
+
+    if (hasStagedQueue && dirtyDecisions) {
+      setConfirmReplaceOpen(true);
+      return;
+    }
+    executeFetch();
   };
 
   const handleSaveDefaults = async () => {
@@ -156,7 +186,7 @@ export default function SearchPage() {
     setSavingDefaults(true);
     try {
       await updateSettings({ defaultMaxFetch: maxFetch, minDelaySec, maxDelaySec, dailySoftLimit });
-      setDefaultsNotice('Defaults saved to MongoDB Atlas.');
+      setDefaultsNotice('Defaults saved.');
       setTimeout(() => setDefaultsNotice(''), 2500);
     } catch (err) {
       setValidationError(err.message);
@@ -166,9 +196,9 @@ export default function SearchPage() {
   };
 
   const blockedReason = !dbConnected
-    ? 'MongoDB Atlas is offline.'
+    ? 'Database is offline.'
     : !browserReady
-      ? 'Playwright Chromium is missing — run npm run ensure:browser.'
+      ? 'Browser is not installed — see Guide to set it up.'
       : isJobActive
         ? 'Wait for the active run on Activity to finish first.'
         : !hasFilter
@@ -188,17 +218,25 @@ export default function SearchPage() {
         <div>
           <h1 className="text-[26px] font-bold tracking-tight text-ink">Search LinkedIn people</h1>
           <p className="mt-1 text-[13.5px] text-quiet">
-            Scans search results read-only in a visible Chromium window. Nothing is sent until you review.
+            Find people on LinkedIn. Nothing is sent until you review and approve the list.
           </p>
         </div>
-        {reviewData?.freshProfiles?.length > 0 && (
-          <button
-            type="button"
-            onClick={() => navigate('/review')}
-            className="cursor-pointer rounded-control border border-line bg-subtle px-3.5 py-1.5 text-[13px] font-medium text-ink hover:bg-hover"
-          >
-            Resume review ({reviewData.freshProfiles.length})
-          </button>
+        {hasStagedQueue && (
+          <div className="flex items-center gap-2">
+            <Link
+              to="/review"
+              className="inline-flex h-8 items-center rounded-control border border-line bg-subtle px-3 text-[12.5px] font-medium text-ink no-underline hover:bg-hover"
+            >
+              Resume review ({stagedCount || 'saved'})
+            </Link>
+            <button
+              type="button"
+              onClick={() => (dirtyDecisions ? setConfirmDiscardOpen(true) : discardQueue())}
+              className="h-8 cursor-pointer rounded-control px-2.5 text-[12.5px] font-medium text-faint hover:bg-hover hover:text-danger"
+            >
+              Discard
+            </button>
+          </div>
         )}
       </header>
 
@@ -216,9 +254,20 @@ export default function SearchPage() {
         <section aria-label="Search criteria">
           <div className="space-y-0">
             <div>
-              <label htmlFor="search-company" className="mb-1.5 block text-[13px] font-semibold text-ink">
-                Company
-              </label>
+              <div className="mb-1.5 flex items-baseline justify-between">
+                <label htmlFor="search-company" className="text-[13px] font-semibold text-ink">
+                  Company
+                </label>
+                {hasFilter && (
+                  <button
+                    type="button"
+                    onClick={resetSearchForm}
+                    className="cursor-pointer text-[12px] font-medium text-faint hover:text-ink"
+                  >
+                    Clear fields
+                  </button>
+                )}
+              </div>
               <input
                 id="search-company"
                 type="text"
@@ -233,11 +282,7 @@ export default function SearchPage() {
               value={searchDraft.companyLocationOp}
               onChange={(op) => setSearchDraft((prev) => ({ ...prev, companyLocationOp: op }))}
               ariaLabel="Logic between Company and Location"
-              hint={
-                !searchDraft.location.trim() && searchDraft.company.trim() && searchDraft.role.trim()
-                  ? 'Joins Company directly to Role'
-                  : ''
-              }
+              hint={locationEmptyWithCompanyAndRole ? 'Joins Company directly to Role' : ''}
             />
 
             <div>
@@ -258,6 +303,8 @@ export default function SearchPage() {
               value={searchDraft.locationRoleOp}
               onChange={(op) => setSearchDraft((prev) => ({ ...prev, locationRoleOp: op }))}
               ariaLabel="Logic between Location and Role"
+              dimmed={locationEmptyWithCompanyAndRole}
+              hint={locationEmptyWithCompanyAndRole ? 'Used when Location is filled' : ''}
             />
 
             <div>
@@ -284,7 +331,7 @@ export default function SearchPage() {
                 <p className="font-mono text-[12px] text-quiet">{preview.previewText}</p>
                 {preview.nativeFilters.length > 0 && (
                   <p className="text-[12px] text-accent">
-                    Using LinkedIn native filters: {preview.nativeFilters.join(' · ')}
+                    Using LinkedIn filters: {preview.nativeFilters.join(' · ')}
                   </p>
                 )}
               </div>
@@ -324,10 +371,7 @@ export default function SearchPage() {
         </section>
 
         {/* Right: Run Settings (single flat divider column, no nested cards) */}
-        <aside
-          aria-label="Run settings"
-          className="space-y-6 lg:border-l lg:border-line lg:pl-9"
-        >
+        <aside aria-label="Run settings" className="space-y-6 lg:border-l lg:border-line lg:pl-9">
           <div>
             <div className="mb-2 flex items-baseline justify-between gap-2">
               <label htmlFor="cfg-max-fetch" className="text-[13px] font-semibold text-ink">
@@ -444,32 +488,71 @@ export default function SearchPage() {
               disabled={Boolean(blockedReason) || submitting}
               className="h-10 w-full cursor-pointer rounded-control bg-accent px-4 text-[13.5px] font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
             >
-              {submitting ? 'Starting Chromium…' : 'Fetch profiles'}
+              {submitting ? 'Starting browser…' : 'Fetch profiles'}
             </button>
 
             {blockedReason && (
-              <p className="text-[12px] text-faint">{blockedReason}</p>
+              <p className="text-[12px] text-faint">
+                {blockedReason}{' '}
+                {isJobActive && (
+                  <Link to="/activity" className="font-medium text-accent hover:underline">
+                    View Activity
+                  </Link>
+                )}
+              </p>
             )}
 
             {(settingsDirty || defaultsNotice) && (
-              <div className="flex items-center justify-between pt-1 text-[12px]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12px]">
                 {defaultsNotice ? (
                   <span className="font-medium text-ok">{defaultsNotice}</span>
                 ) : (
-                  <button
-                    type="button"
-                    disabled={savingDefaults || !dbConnected}
-                    onClick={handleSaveDefaults}
-                    className="cursor-pointer font-medium text-accent hover:underline disabled:opacity-50"
-                  >
-                    {savingDefaults ? 'Saving…' : 'Save settings as default'}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={savingDefaults || !dbConnected}
+                      onClick={handleSaveDefaults}
+                      className="cursor-pointer font-medium text-accent hover:underline disabled:opacity-50"
+                    >
+                      {savingDefaults ? 'Saving…' : 'Save settings as default'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={resetRunConfigToDefaults}
+                      className="cursor-pointer text-faint hover:text-ink"
+                    >
+                      Reset
+                    </button>
+                  </>
                 )}
               </div>
             )}
           </div>
         </aside>
       </form>
+
+      <ConfirmModal
+        isOpen={confirmReplaceOpen}
+        title="Replace staged Review queue?"
+        description={`You have unsaved Later or Skip choices in your current Review queue (${stagedCount} profiles). Starting a new search discards those unsaved choices.`}
+        confirmLabel="Discard and fetch"
+        destructive
+        onCancel={() => setConfirmReplaceOpen(false)}
+        onConfirm={executeFetch}
+      />
+
+      <ConfirmModal
+        isOpen={confirmDiscardOpen}
+        title="Discard Review queue?"
+        description="Your staged search results and unsaved Later or Skip choices will be cleared. Profiles already saved in History stay untouched."
+        confirmLabel="Discard queue"
+        destructive
+        onCancel={() => setConfirmDiscardOpen(false)}
+        onConfirm={() => {
+          setConfirmDiscardOpen(false);
+          discardQueue();
+        }}
+      />
     </div>
   );
 }

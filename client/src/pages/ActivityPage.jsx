@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
 import ProfileAvatar from '../components/ProfileAvatar.jsx';
+import ConfirmModal from '../components/ConfirmModal.jsx';
 
 const OUTCOME_LABELS = {
   sent: { text: 'Sent', cls: 'text-ok' },
@@ -21,13 +22,31 @@ export default function ActivityPage() {
     needsAttention,
     reconnecting,
     lastJobDone,
+    clearLastJobDone,
+    lastFetchPayload,
+    startFetchJob,
+    discardQueue,
+    resetSearchForm,
+    reviewData,
+    dirtyDecisions,
     resumeActiveJob,
     abortActiveJob,
     recentRuns,
     activeBatchProfiles,
+    dbConnected,
+    browserReady,
   } = useWorkbench();
 
   const [busyAction, setBusyAction] = useState(false);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+
+  const hasStagedProfiles = Boolean(
+    reviewData &&
+      (reviewData.freshProfiles?.length ||
+        reviewData.previouslyLater?.length ||
+        reviewData.previouslySkipped?.length)
+  );
+  const remainingCount = reviewData?.freshProfiles?.length ?? 0;
 
   const handleResume = async () => {
     setBusyAction(true);
@@ -42,6 +61,26 @@ export default function ActivityPage() {
     setBusyAction(true);
     try {
       await abortActiveJob();
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleNewSearch = () => {
+    if (dirtyDecisions) {
+      setConfirmDiscardOpen(true);
+      return;
+    }
+    discardQueue();
+    resetSearchForm();
+    navigate('/');
+  };
+
+  const handleRetryFetch = async () => {
+    if (!lastFetchPayload || !dbConnected || !browserReady) return;
+    setBusyAction(true);
+    try {
+      await startFetchJob(lastFetchPayload);
     } finally {
       setBusyAction(false);
     }
@@ -69,7 +108,7 @@ export default function ActivityPage() {
       <header className="mb-8 border-b border-line pb-5">
         <h1 className="text-[26px] font-bold tracking-tight text-ink">Activity</h1>
         <p className="mt-1 text-[13.5px] text-quiet">
-          Live progress for Chromium search scans and blank invitation batches. You can browse other pages without interrupting a run.
+          Live progress for your search and invitation runs. You can browse other pages without interrupting a run.
         </p>
       </header>
 
@@ -78,7 +117,7 @@ export default function ActivityPage() {
         <section aria-live="polite" className="mb-10">
           {reconnecting && (
             <p className="mb-4 rounded-control bg-[var(--warn-soft)] px-4 py-2 text-[12.5px] font-medium text-warn">
-              Reconnecting to live event stream…
+              Reconnecting…
             </p>
           )}
 
@@ -89,9 +128,9 @@ export default function ActivityPage() {
                   className={`h-2 w-2 rounded-full ${needsAttention ? 'bg-warn' : 'live-dot bg-live'}`}
                 />
                 {needsAttention
-                  ? 'Paused — manual action required in Chromium'
+                  ? 'Paused — action needed in Chrome'
                   : job.type === 'fetch'
-                    ? 'Scanning LinkedIn search results'
+                    ? 'Searching LinkedIn profiles'
                     : 'Sending blank connection requests'}
               </p>
               <h2 className="mt-1 text-[20px] font-bold tracking-tight text-ink">
@@ -99,7 +138,7 @@ export default function ActivityPage() {
                   ? `${fetchProgress?.collected ?? 0} of ${fetchProgress?.target ?? '?'} collected`
                   : sendProgress?.total
                     ? `${sendProgress.index} of ${sendProgress.total} processed`
-                    : 'Opening Chromium…'}
+                    : 'Starting browser…'}
               </h2>
             </div>
 
@@ -185,10 +224,10 @@ export default function ActivityPage() {
 
           {needsAttention && (
             <div className="mt-5 rounded-panel border border-warn/30 bg-[var(--warn-soft)] px-5 py-4 text-[13.5px] text-warn">
-              <p className="font-semibold">Complete verification in the visible Chromium window</p>
+              <p className="font-semibold">Complete verification in Chrome</p>
               <p className="mt-1 opacity-90">
                 {needsAttention.message ||
-                  'LinkedIn requested login, 2FA, or a CAPTCHA check. Finish it directly in Chromium, then click Resume above.'}
+                  'LinkedIn requested sign-in, 2FA, or a security check. Finish it in the Chrome window, then click Resume above.'}
               </p>
             </div>
           )}
@@ -215,29 +254,63 @@ export default function ActivityPage() {
                 ? `Collected ${lastJobDone.summary?.freshCount ?? 0} new profiles ready to review.`
                 : `${lastJobDone.summary?.sentCount ?? 0} sent, ${lastJobDone.summary?.failedCount ?? 0} failed.`)}
           </p>
-          <div className="mt-4 flex flex-wrap gap-2.5">
-            {lastJobDone.type === 'fetch' ? (
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            {lastJobDone.type === 'fetch' && hasStagedProfiles && (
               <button
                 type="button"
                 onClick={() => navigate('/review')}
                 className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover"
               >
-                Review profiles
+                Review profiles ({remainingCount || 'saved'})
               </button>
-            ) : (
+            )}
+            {lastJobDone.type === 'fetch' &&
+              (lastJobDone.status === 'aborted' || lastJobDone.status === 'failed') &&
+              lastFetchPayload && (
+                <button
+                  type="button"
+                  disabled={busyAction || !dbConnected || !browserReady}
+                  onClick={handleRetryFetch}
+                  className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-45"
+                >
+                  Retry search
+                </button>
+              )}
+            {lastJobDone.type === 'send' && hasStagedProfiles && (
+              <button
+                type="button"
+                onClick={() => navigate('/review')}
+                className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover"
+              >
+                Review remaining ({remainingCount})
+              </button>
+            )}
+            {lastJobDone.type === 'send' && (
               <Link
                 to="/history"
-                className="inline-flex h-9 items-center rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent no-underline hover:bg-accent-hover"
+                className={`inline-flex h-9 items-center rounded-control px-4 text-[13px] no-underline ${
+                  hasStagedProfiles
+                    ? 'border border-line-strong bg-surface font-medium text-ink hover:bg-hover'
+                    : 'bg-accent font-semibold text-on-accent hover:bg-accent-hover'
+                }`}
               >
                 View in History
               </Link>
             )}
-            <Link
-              to="/"
-              className="inline-flex h-9 items-center rounded-control border border-line-strong bg-surface px-4 text-[13px] font-medium text-ink no-underline hover:bg-hover"
+            <button
+              type="button"
+              onClick={handleNewSearch}
+              className="h-9 cursor-pointer rounded-control border border-line-strong bg-surface px-4 text-[13px] font-medium text-ink hover:bg-hover"
             >
               New search
-            </Link>
+            </button>
+            <button
+              type="button"
+              onClick={clearLastJobDone}
+              className="h-9 cursor-pointer rounded-control px-3 text-[13px] font-medium text-faint hover:text-ink"
+            >
+              Dismiss
+            </button>
           </div>
         </section>
       )}
@@ -345,6 +418,20 @@ export default function ActivityPage() {
           </ul>
         </section>
       )}
+      <ConfirmModal
+        isOpen={confirmDiscardOpen}
+        title="Discard unsaved Review choices?"
+        description="Starting a new search clears your staged Review queue and any unsaved Later or Skip choices."
+        confirmLabel="Discard and start new"
+        destructive
+        onCancel={() => setConfirmDiscardOpen(false)}
+        onConfirm={() => {
+          setConfirmDiscardOpen(false);
+          discardQueue();
+          resetSearchForm();
+          navigate('/');
+        }}
+      />
     </div>
   );
 }
