@@ -1,17 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getAvatarTone, getInitials } from '../utils/avatar.js';
 
 export default function ProfileAvatar({ name = '', src = '', size = 'md', className = '' }) {
   const [failed, setFailed] = useState(false);
 
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
   const dims =
-    size === 'xl'
-      ? 'h-16 w-16 text-lg'
-      : size === 'lg'
-        ? 'h-11 w-11 text-sm'
-        : size === 'sm'
-          ? 'h-8 w-8 text-[11px]'
-          : 'h-10 w-10 text-xs';
+    size === 'lg'
+      ? 'h-11 w-11 text-sm'
+      : size === 'sm'
+        ? 'h-8 w-8 text-[11px]'
+        : 'h-10 w-10 text-xs';
 
   const tone = getAvatarTone(name || src);
   const showImg = Boolean(src && !failed);

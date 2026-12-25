@@ -282,7 +282,7 @@ export default function ActivityPage() {
                 onClick={() => navigate('/review')}
                 className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover"
               >
-                Review remaining ({remainingCount})
+                Review remaining ({remainingCount || 'saved'})
               </button>
             )}
             {lastJobDone.type === 'send' && (
@@ -346,6 +346,8 @@ export default function ActivityPage() {
           <ul className="divide-y divide-line border-t border-line">
             {sendLog.map((entry) => {
               const label = OUTCOME_LABELS[entry.state] || { text: entry.state, cls: 'text-quiet' };
+              const batchMatch = activeBatchProfiles.find((p) => p.profileUrl === entry.profileUrl);
+              const avatarSrc = batchMatch?.avatarUrl || entry.avatarUrl || '';
               return (
                 <li key={entry.profileUrl} className="flex items-center justify-between gap-4 py-3">
                   <div className="flex min-w-0 items-center gap-3">
@@ -355,7 +357,7 @@ export default function ActivityPage() {
                       rel="noopener noreferrer"
                       className="shrink-0"
                     >
-                      <ProfileAvatar name={entry.name} src={entry.avatarUrl || ''} size="sm" />
+                      <ProfileAvatar name={entry.name} src={avatarSrc} size="sm" />
                     </a>
                     <div className="min-w-0">
                       <a

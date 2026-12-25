@@ -30,7 +30,6 @@ export function WorkbenchProvider({ children }) {
   // System health & settings
   const [dbConnected, setDbConnected] = useState(true);
   const [browserReady, setBrowserReady] = useState(true);
-  const [browserPath, setBrowserPath] = useState('');
   const [checkingHealth, setCheckingHealth] = useState(false);
   const [settings, setSettings] = useState(null);
   const [dailyCount, setDailyCount] = useState({ sentLast24h: 0, dailySoftLimit: 60 });
@@ -75,7 +74,6 @@ export function WorkbenchProvider({ children }) {
   const [job, setJob] = useState(null); // { jobId, type: 'fetch'|'send', label }
   const [fetchProgress, setFetchProgress] = useState(null);
   const [sendProgress, setSendProgress] = useState(null);
-  const [sendOutcomes, setSendOutcomes] = useState({});
   const [sendLog, setSendLog] = useState([]);
   const [delayTick, setDelayTick] = useState(null);
   const [needsAttention, setNeedsAttention] = useState(null);
@@ -221,10 +219,6 @@ export function WorkbenchProvider({ children }) {
             if (payload.state === 'sent' || payload.state === 'already_pending' || payload.state === 'already_connected') {
               sendMetaRef.current.resolvedUrls.add(payload.profileUrl);
             }
-            setSendOutcomes((prev) => ({
-              ...prev,
-              [payload.profileUrl]: { state: payload.state, errorReason: payload.errorReason || null },
-            }));
             setSendLog((prev) => [
               { ...payload, ts: Date.now() },
               ...prev.filter((item) => item.profileUrl !== payload.profileUrl),
@@ -283,7 +277,6 @@ export function WorkbenchProvider({ children }) {
       const connected = health.db === 'connected';
       setDbConnected(connected);
       setBrowserReady(health.browserReady !== false);
-      setBrowserPath(health.browserExecutablePath || '');
       if (connected && !settings) {
         await loadSettingsAndCounts();
       } else if (connected) {
@@ -307,7 +300,6 @@ export function WorkbenchProvider({ children }) {
         const connected = health.db === 'connected';
         setDbConnected(connected);
         setBrowserReady(health.browserReady !== false);
-        setBrowserPath(health.browserExecutablePath || '');
 
         if (health.activeJob?.jobId) {
           attachToJob(health.activeJob.jobId, health.activeJob.type, 'Reconnected active run');
@@ -359,13 +351,10 @@ export function WorkbenchProvider({ children }) {
     setDirtyDecisions(false);
     setLastJobDone(null);
     setSendLog([]);
-    setSendOutcomes({});
     setSendProgress(null);
     setActiveBatchProfiles([]);
     setJobError('');
   }, []);
-
-  const clearReview = discardQueue;
 
   const startFetchJob = useCallback(
     async (payload) => {
@@ -386,7 +375,6 @@ export function WorkbenchProvider({ children }) {
         maxFetch: payload.maxFetch,
         queryPreview: payload.queryPreview || '',
       });
-      setSendOutcomes({});
       setSendLog([]);
       setSendProgress(null);
       setActiveBatchProfiles([]);
@@ -408,7 +396,6 @@ export function WorkbenchProvider({ children }) {
       fromReview = false,
     }) => {
       setJobError('');
-      setSendOutcomes({});
       setSendLog([]);
       setSendProgress(null);
       setActiveBatchProfiles(selectedProfiles);
@@ -451,18 +438,9 @@ export function WorkbenchProvider({ children }) {
     [attachToJob, settings, runConfig, updateSettings]
   );
 
-  const stopActiveJobAndWait = useCallback(async () => {
-    if (!job?.jobId) return;
-    const targetId = job.jobId;
-    await api.abortJob(targetId).catch(() => {});
-    // Give SSE a brief moment to emit job_done and release jobManager lock before clearing.
-    await new Promise((r) => setTimeout(r, 350));
-  }, [job]);
-
   const value = {
     dbConnected,
     browserReady,
-    browserPath,
     checkingHealth,
     refreshHealth,
     settings,
@@ -482,7 +460,6 @@ export function WorkbenchProvider({ children }) {
     refreshRecentRuns,
     refreshHistoryCount,
     reviewData,
-    setReviewData,
     activeQuery,
     decisions,
     setDecisions,
@@ -491,12 +468,10 @@ export function WorkbenchProvider({ children }) {
     dirtyDecisions,
     setDirtyDecisions,
     discardQueue,
-    clearReview,
     job,
     isJobActive: Boolean(job),
     fetchProgress,
     sendProgress,
-    sendOutcomes,
     sendLog,
     delayTick,
     needsAttention,
@@ -509,7 +484,6 @@ export function WorkbenchProvider({ children }) {
     activeBatchProfiles,
     startFetchJob,
     startSendJob,
-    stopActiveJobAndWait,
     resumeActiveJob: () => (job?.jobId ? api.resumeJob(job.jobId) : Promise.resolve()),
     abortActiveJob: () => (job?.jobId ? api.abortJob(job.jobId) : Promise.resolve()),
   };

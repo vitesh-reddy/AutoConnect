@@ -20,18 +20,3 @@ export function getAvatarTone(seed = '') {
   }
   return AVATAR_TONES[hash % AVATAR_TONES.length];
 }
-
-export function normalizeUrlClient(rawUrl = '') {
-  const trimmed = String(rawUrl).trim();
-  if (!trimmed) return '';
-  try {
-    const withHost = trimmed.startsWith('/') ? `https://www.linkedin.com${trimmed}` : trimmed;
-    const parsed = new URL(withHost);
-    if (!parsed.hostname.toLowerCase().endsWith('linkedin.com')) return '';
-    const match = parsed.pathname.match(/^\/in\/([^/]+)/i);
-    if (!match) return '';
-    return `https://www.linkedin.com/in/${decodeURIComponent(match[1]).toLowerCase()}`;
-  } catch {
-    return '';
-  }
-}

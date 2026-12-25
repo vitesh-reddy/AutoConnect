@@ -6,7 +6,6 @@ export default function AppShell() {
   const {
     dbConnected,
     browserReady,
-    browserPath,
     checkingHealth,
     refreshHealth,
     dailyCount,

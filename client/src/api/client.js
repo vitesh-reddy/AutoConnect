@@ -31,8 +31,6 @@ export const api = {
     request(`/api/automation/resume/${encodeURIComponent(jobId)}`, { method: 'POST' }),
   abortJob: (jobId) =>
     request(`/api/automation/abort/${encodeURIComponent(jobId)}`, { method: 'POST' }),
-  saveSkipBatch: (payload) =>
-    request('/api/profiles/skip-batch', { method: 'POST', body: JSON.stringify(payload) }),
   saveDecisions: (payload) =>
     request('/api/profiles/save-decisions', { method: 'POST', body: JSON.stringify(payload) }),
   listProfiles: ({
