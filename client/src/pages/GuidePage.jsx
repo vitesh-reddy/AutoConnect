@@ -18,7 +18,7 @@ export default function GuidePage() {
               First-time guide
             </h1>
             <p className="mt-3 text-[15px] leading-relaxed text-quiet">
-              LinkedIn Outreach is a personal desktop desk for finding relevant people on LinkedIn, reviewing each profile before anything happens, and sending blank connection requests at a calm pace while tracking every decision in MongoDB Atlas.
+              AutoConnect is a personal desktop desk for finding relevant people on LinkedIn, reviewing each profile before anything happens, and sending blank connection requests at a calm pace while tracking every decision in MongoDB Atlas.
             </p>
             <div className="mt-5 flex flex-wrap gap-3">
               <Link

@@ -1,8 +1,8 @@
 {
-  "name": "linkedin-request-automater",
+  "name": "autoconnect",
   "version": "1.0.0",
   "private": true,
-  "description": "Local React + Express + Playwright + MongoDB Atlas LinkedIn outreach workbench",
+  "description": "AutoConnect — local React + Express + Playwright + MongoDB Atlas workbench for LinkedIn outreach",
   "scripts": {
     "install:all": "npm install && npm --prefix server install && npm --prefix server run ensure:browser && npm --prefix client install",
     "ensure:browser": "npm --prefix server run ensure:browser",

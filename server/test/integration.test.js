@@ -48,7 +48,7 @@ test('health, SPA serving, JSON 404, and CORS guards', async () => {
 
   const spa = await apiFetch('/');
   assert.equal(spa.status, 200);
-  assert.match(spa.text, /<title>LinkedIn Outreach<\/title>/);
+  assert.match(spa.text, /<title>AutoConnect<\/title>/);
 
   const missingApi = await apiFetch('/api/does-not-exist');
   assert.equal(missingApi.status, 404);

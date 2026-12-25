@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, subscribeToJob } from '../api/client.js';
 
 const WorkbenchContext = createContext(null);
-const STAGING_KEY = 'outreach_staged_review_v1';
+const STAGING_KEY = 'autoconnect_staged_review_v1';
 
 export const DEFAULT_DRAFT_SEARCH = {
   company: '',

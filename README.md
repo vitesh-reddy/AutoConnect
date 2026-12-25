@@ -1,4 +1,4 @@
-# LinkedIn Outreach Workbench
+# AutoConnect
 
 A local React + Express + Playwright + MongoDB Atlas web app for reviewing LinkedIn profiles before sending paced, blank connection requests (`Send without a note`).
 

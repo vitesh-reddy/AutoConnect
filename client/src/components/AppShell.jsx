@@ -64,7 +64,7 @@ export default function AppShell() {
             className="h-6 w-6 shrink-0"
           />
           <span>
-            <span className="block text-[15px] font-bold leading-tight tracking-tight">LinkedIn Outreach</span>
+            <span className="block text-[15px] font-bold leading-tight tracking-tight">AutoConnect</span>
             <span className="block text-[12px] leading-tight text-faint">Personal desk</span>
           </span>
         </Link>
@@ -187,7 +187,7 @@ export default function AppShell() {
           >
             Menu
           </button>
-          <span className="text-sm font-bold tracking-tight">LinkedIn Outreach</span>
+          <span className="text-sm font-bold tracking-tight">AutoConnect</span>
           <span className="num text-xs text-faint">
             {dailyCount.sentLast24h}/{dailyCount.dailySoftLimit}
           </span>
