@@ -7,6 +7,8 @@ export default function AppShell() {
     dbConnected,
     browserReady,
     browserPath,
+    checkingHealth,
+    refreshHealth,
     dailyCount,
     historyTotal,
     reviewData,
@@ -37,7 +39,7 @@ export default function AppShell() {
     }`;
 
   const liveLabel = needsAttention
-    ? 'Action needed in Chromium — paused'
+    ? 'Action needed in Chrome — paused'
     : job?.type === 'fetch'
       ? `Fetching profiles (${fetchProgress?.collected ?? 0}/${fetchProgress?.target ?? '?'})`
       : job?.type === 'send'
@@ -133,7 +135,7 @@ export default function AppShell() {
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-faint">Chromium</span>
+            <span className="text-faint">Browser</span>
             <span className={`font-medium ${browserReady ? 'text-ok' : 'text-warn'}`}>
               {browserReady ? 'Ready' : 'Missing'}
             </span>
@@ -195,19 +197,38 @@ export default function AppShell() {
         {!dbConnected && (
           <div
             role="alert"
-            className="border-b border-line bg-[var(--danger-soft)] px-6 py-2.5 text-[13px] font-medium text-danger"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-[var(--danger-soft)] px-6 py-2.5 text-[13px] font-medium text-danger"
           >
-            MongoDB Atlas is disconnected. Check <code>MONGODB_URI</code> in <code>.env</code> and restart the server.
+            <span>
+              Database is offline. Check your connection settings and restart the server.
+            </span>
+            <button
+              type="button"
+              disabled={checkingHealth}
+              onClick={refreshHealth}
+              className="cursor-pointer rounded-control border border-danger/35 bg-surface px-2.5 py-1 text-[12px] font-semibold text-danger hover:bg-hover disabled:opacity-50"
+            >
+              {checkingHealth ? 'Checking…' : 'Retry'}
+            </button>
           </div>
         )}
 
         {browserReady === false && (
           <div
             role="alert"
-            className="border-b border-line bg-[var(--warn-soft)] px-6 py-2.5 text-[13px] font-medium text-warn"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-[var(--warn-soft)] px-6 py-2.5 text-[13px] font-medium text-warn"
           >
-            Playwright Chromium is missing ({browserPath || 'executable not found'}). Run{' '}
-            <code>npm run ensure:browser</code> in the repo root, then refresh.
+            <span>
+              Chrome browser is not installed yet. Run <code>npm run ensure:browser</code> in the project folder, then retry.
+            </span>
+            <button
+              type="button"
+              disabled={checkingHealth}
+              onClick={refreshHealth}
+              className="cursor-pointer rounded-control border border-warn/35 bg-surface px-2.5 py-1 text-[12px] font-semibold text-warn hover:bg-hover disabled:opacity-50"
+            >
+              {checkingHealth ? 'Checking…' : 'Retry'}
+            </button>
           </div>
         )}
 

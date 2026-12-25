@@ -40,7 +40,7 @@ export default function GuidePage() {
             <h2 className="text-[19px] font-bold tracking-tight text-ink">Daily workflow</h2>
             <ol className="space-y-5 text-[14px] leading-relaxed text-quiet">
               <li>
-                <p className="font-semibold text-ink">1. Check Database and Chromium in the sidebar</p>
+                <p className="font-semibold text-ink">1. Check Database and Browser in the sidebar</p>
                 <p className="mt-0.5">
                   Both rows at the bottom left should read Connected and Ready. The 24h bar tracks how many invitations were sent in the last 24 hours against your soft warning limit (default 60).
                 </p>
@@ -104,7 +104,7 @@ export default function GuidePage() {
             <h2 className="text-[19px] font-bold tracking-tight text-ink">Troubleshooting</h2>
             <div className="space-y-4 text-[13.5px] leading-relaxed">
               <div>
-                <h3 className="font-semibold text-ink">Chromium says Missing</h3>
+                <h3 className="font-semibold text-ink">Browser says Missing</h3>
                 <p className="mt-0.5 text-quiet">
                   Run <code>npm run ensure:browser</code> in the repo root, then refresh this tab.
                 </p>
