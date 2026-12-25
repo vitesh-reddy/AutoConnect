@@ -35,9 +35,22 @@ export const api = {
     request('/api/profiles/skip-batch', { method: 'POST', body: JSON.stringify(payload) }),
   saveDecisions: (payload) =>
     request('/api/profiles/save-decisions', { method: 'POST', body: JSON.stringify(payload) }),
-  listProfiles: ({ status = 'all', q = '', page = 1, limit = 25 } = {}) => {
+  listProfiles: ({
+    status = 'all',
+    q = '',
+    company = '',
+    location = '',
+    range = 'all',
+    sort = 'newest',
+    page = 1,
+    limit = 25,
+  } = {}) => {
     const params = new URLSearchParams({ status, page: String(page), limit: String(limit) });
     if (q.trim()) params.set('q', q.trim());
+    if (company) params.set('company', company);
+    if (location) params.set('location', location);
+    if (range && range !== 'all') params.set('range', range);
+    if (sort && sort !== 'newest') params.set('sort', sort);
     return request(`/api/profiles?${params.toString()}`);
   },
   updateProfile: (id, payload) =>

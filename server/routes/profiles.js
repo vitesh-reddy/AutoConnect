@@ -62,30 +62,88 @@ export function createProfilesRouter() {
       const status = allowedStatuses.has(statusParam) ? statusParam : 'all';
 
       const q = String(req.query.q || '').trim();
+      const company = String(req.query.company || '').trim();
+      const location = String(req.query.location || '').trim();
+      const range = String(req.query.range || 'all').toLowerCase();
+      const sortParam = String(req.query.sort || 'newest').toLowerCase();
       const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
       const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '25'), 10) || 25));
 
-      const filter = {};
-      if (status !== 'all') filter.status = status;
-      if (q) {
-        const re = new RegExp(escapeRegex(q), 'i');
-        filter.$or = [
-          { name: re },
-          { headline: re },
-          { company: re },
-          { location: re },
-          { skipNote: re },
-        ];
+      const andClauses = [];
+      if (status !== 'all') andClauses.push({ status });
+
+      if (company === '__none__') {
+        andClauses.push({ $or: [{ company: '' }, { company: null }, { company: { $exists: false } }] });
+      } else if (company) {
+        andClauses.push({ company: new RegExp(`^${escapeRegex(company)}$`, 'i') });
       }
 
-      const [items, total, groupedCounts] = await Promise.all([
+      if (location === '__none__') {
+        andClauses.push({ $or: [{ location: '' }, { location: null }, { location: { $exists: false } }] });
+      } else if (location) {
+        andClauses.push({ location: new RegExp(`^${escapeRegex(location)}$`, 'i') });
+      }
+
+      if (range === 'today' || range === '7d' || range === '30d') {
+        const now = new Date();
+        let since;
+        if (range === 'today') {
+          since = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        } else {
+          const days = range === '7d' ? 7 : 30;
+          since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+        }
+        andClauses.push({
+          $or: [{ sentAt: { $gte: since } }, { sentAt: null, updatedAt: { $gte: since } }],
+        });
+      }
+
+      if (q) {
+        const re = new RegExp(escapeRegex(q), 'i');
+        andClauses.push({
+          $or: [
+            { name: re },
+            { headline: re },
+            { company: re },
+            { location: re },
+            { skipNote: re },
+          ],
+        });
+      }
+
+      const filter = andClauses.length > 0 ? { $and: andClauses } : {};
+
+      const sortMap = {
+        newest: { updatedAt: -1 },
+        oldest: { updatedAt: 1 },
+        name_asc: { name: 1, updatedAt: -1 },
+        company_asc: { company: 1, name: 1 },
+      };
+      const sortSpec = sortMap[sortParam] || sortMap.newest;
+
+      // Keep status counts scoped to company/location/range/search or global?
+      // Global status counts on top tabs feel stable and clear while `total` reflects active filters.
+      const [items, total, groupedCounts, companyFacet, locationFacet, blankCompanyCount] = await Promise.all([
         Profile.find(filter)
-          .sort({ updatedAt: -1 })
+          .sort(sortSpec)
           .skip((page - 1) * limit)
           .limit(limit)
           .lean(),
         Profile.countDocuments(filter),
         Profile.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+        Profile.aggregate([
+          { $match: { company: { $nin: ['', null] } } },
+          { $group: { _id: '$company', count: { $sum: 1 } } },
+          { $sort: { count: -1, _id: 1 } },
+          { $limit: 50 },
+        ]),
+        Profile.aggregate([
+          { $match: { location: { $nin: ['', null] } } },
+          { $group: { _id: '$location', count: { $sum: 1 } } },
+          { $sort: { count: -1, _id: 1 } },
+          { $limit: 50 },
+        ]),
+        Profile.countDocuments({ $or: [{ company: '' }, { company: null }, { company: { $exists: false } }] }),
       ]);
 
       const counts = { all: 0, sent: 0, later: 0, skipped: 0, failed: 0, accepted: 0 };
@@ -102,6 +160,11 @@ export function createProfilesRouter() {
         page,
         totalPages: Math.max(1, Math.ceil(total / limit)),
         counts,
+        facets: {
+          companies: companyFacet.map((c) => ({ value: c._id, count: c.count })),
+          locations: locationFacet.map((l) => ({ value: l._id, count: l.count })),
+          blankCompanyCount,
+        },
       });
     } catch (err) {
       next(err);
