@@ -29,7 +29,10 @@ export function createApp() {
         if (!origin || ALLOWED_ORIGINS.has(origin)) {
           return callback(null, true);
         }
-        return callback(new Error(`Origin not allowed by CORS: ${origin}`));
+        const err = new Error(`Origin not allowed by CORS: ${origin}`);
+        err.status = 403;
+        err.code = 'CORS_ORIGIN_DENIED';
+        return callback(err);
       },
     })
   );

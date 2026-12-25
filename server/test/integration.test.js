@@ -48,14 +48,15 @@ test('health, SPA serving, JSON 404, and CORS guards', async () => {
 
   const spa = await apiFetch('/');
   assert.equal(spa.status, 200);
-  assert.match(spa.text, /<title>AutoConnect<\/title>/);
+  assert.match(spa.text, /<title>AutoConnect\b[^<]*<\/title>/);
 
   const missingApi = await apiFetch('/api/does-not-exist');
   assert.equal(missingApi.status, 404);
   assert.equal(missingApi.json.code, 'NOT_FOUND');
 
   const badCors = await apiFetch('/api/health', { headers: { Origin: 'http://evil.example' } });
-  assert.equal(badCors.status, 500);
+  assert.equal(badCors.status, 403);
+  assert.equal(badCors.json.code, 'CORS_ORIGIN_DENIED');
 });
 
 test('all route validation, 409 lock, SSE, CRUD, and pagination branches against MongoDB Atlas', async (t) => {

@@ -2,7 +2,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import { getDbState } from '../config/db.js';
 import { Profile } from '../models/Profile.js';
-import { upsertLaterProfiles, upsertSkippedProfiles } from './automation.js';
+import { upsertLaterProfiles, upsertSkippedProfiles } from '../services/profileDecisions.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -178,18 +178,19 @@ export function createProfilesRouter() {
         return res.status(400).json({ error: 'Invalid profile ID.', code: 'INVALID_ID' });
       }
 
+      const body = req.body || {};
       const update = {};
-      if (req.body.skipNote !== undefined) {
-        const note = String(req.body.skipNote).trim();
+      if (body.skipNote !== undefined) {
+        const note = String(body.skipNote).trim();
         if (note.length > 500) {
           return res.status(400).json({ error: 'skipNote cannot exceed 500 characters.', code: 'NOTE_TOO_LONG' });
         }
         update.skipNote = note;
       }
-      if (req.body.status === 'skipped' || req.body.status === 'later') {
-        update.status = req.body.status;
+      if (body.status === 'skipped' || body.status === 'later') {
+        update.status = body.status;
         update.errorReason = null;
-        if (req.body.status === 'later') {
+        if (body.status === 'later') {
           update.skipNote = '';
         }
       }

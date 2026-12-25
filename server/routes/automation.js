@@ -5,6 +5,12 @@ import { Run } from '../models/Run.js';
 import { getOrCreateSettings } from '../models/Settings.js';
 import { jobManager } from '../services/jobManager.js';
 import { deduplicateProfiles } from '../services/deduplicate.js';
+import {
+  extractProfileMeta,
+  normalizeSearchContext,
+  upsertLaterProfiles,
+  upsertSkippedProfiles,
+} from '../services/profileDecisions.js';
 import { getBrowserPage, getBrowserStatus, closeBrowser } from '../automation/browser.js';
 import { runSearchFetch, buildSearchQuery } from '../automation/search.js';
 import { runConnectBatch } from '../automation/connect.js';
@@ -65,98 +71,6 @@ function sanitizeSearchParams(body = {}) {
   };
 }
 
-function normalizeSearchContext(ctx = {}) {
-  const company = String(ctx.company || '').trim();
-  const location = String(ctx.location || '').trim();
-  const role = String(ctx.role || '').trim();
-  const legacyOp = ctx.mode === 'OR' ? 'OR' : 'AND';
-  const companyLocationOp = ctx.companyLocationOp === 'OR' || ctx.companyLocationOp === 'AND' ? ctx.companyLocationOp : legacyOp;
-  const locationRoleOp = ctx.locationRoleOp === 'OR' || ctx.locationRoleOp === 'AND' ? ctx.locationRoleOp : legacyOp;
-  const built = buildSearchQuery({
-    company,
-    location,
-    role,
-    mode: legacyOp,
-    companyLocationOp,
-    locationRoleOp,
-  });
-  return {
-    company,
-    location,
-    role,
-    mode: built.mode,
-    companyLocationOp: built.companyLocationOp,
-    locationRoleOp: built.locationRoleOp,
-    queryPreview: built.queryPreview,
-  };
-}
-
-function extractProfileMeta(raw = {}) {
-  return {
-    name: String(raw.name || 'Unknown').trim() || 'Unknown',
-    headline: String(raw.headline || '').trim(),
-    company: String(raw.company || '').trim(),
-    location: String(raw.location || '').trim(),
-    avatarUrl: String(raw.avatarUrl || '').trim(),
-    degree: String(raw.degree || '').trim(),
-    isVerified: Boolean(raw.isVerified),
-    snippet: String(raw.snippet || '').trim(),
-    mutualText: String(raw.mutualText || '').trim(),
-    mutualAvatars: Array.isArray(raw.mutualAvatars) ? raw.mutualAvatars.slice(0, 3) : [],
-  };
-}
-
-export async function upsertLaterProfiles(laterProfiles = [], searchContext = {}) {
-  let savedCount = 0;
-  const cleanCtx = normalizeSearchContext(searchContext);
-  for (const raw of laterProfiles) {
-    const profileUrl = normalizeLinkedInUrl(raw.profileUrl);
-    if (!profileUrl) continue;
-
-    await Profile.updateOne(
-      { profileUrl },
-      {
-        $set: {
-          ...extractProfileMeta(raw),
-          status: 'later',
-          skipNote: '',
-          searchContext: cleanCtx,
-          errorReason: null,
-        },
-      },
-      { upsert: true }
-    );
-    savedCount++;
-  }
-  return savedCount;
-}
-
-export async function upsertSkippedProfiles(skippedProfiles = [], searchContext = {}) {
-  let savedCount = 0;
-  const cleanCtx = normalizeSearchContext(searchContext);
-  for (const raw of skippedProfiles) {
-    const profileUrl = normalizeLinkedInUrl(raw.profileUrl);
-    if (!profileUrl) continue;
-    const skipNote = String(raw.skipNote || '').trim().slice(0, 500);
-
-    await Profile.updateOne(
-      { profileUrl },
-      {
-        $set: {
-          ...extractProfileMeta(raw),
-          status: 'skipped',
-          skipNote,
-          searchContext: cleanCtx,
-          errorReason: null,
-        },
-      },
-      { upsert: true }
-    );
-    savedCount++;
-  }
-  return savedCount;
-}
-
 export function createAutomationRouter() {
   const router = express.Router();
 
@@ -204,6 +118,7 @@ export function createAutomationRouter() {
         type: 'fetch',
         runner: async ({ signal, emit, requestManualAttention }) => {
           let fetchCompleted = false;
+          let browserClosed = false;
           try {
             emit('fetch_progress', { collected: 0, target: searchParams.maxFetch, page: 0 });
             const { page } = await getBrowserPage();
@@ -214,6 +129,7 @@ export function createAutomationRouter() {
             });
             fetchCompleted = !signal.aborted;
             const deduped = await deduplicateProfiles(profiles);
+            browserClosed = true;
             await closeBrowser();
             emit('fetch_complete', deduped);
             emit('job_done', {
@@ -229,7 +145,7 @@ export function createAutomationRouter() {
               message: `Fetched ${deduped.totalScraped} profiles (${deduped.freshProfiles.length} new).`,
             });
           } finally {
-            if (fetchCompleted) {
+            if (fetchCompleted && !browserClosed) {
               await closeBrowser();
             }
           }
@@ -278,11 +194,19 @@ export function createAutomationRouter() {
         });
       }
 
-      // Check concurrency lock before mutating DB or creating a Run document.
+      // Check concurrency lock and browser availability BEFORE mutating MongoDB or creating a Run.
       if (jobManager.getActiveJobSummary()) {
         return res.status(409).json({
           error: 'Another browser run is already active. Wait for it to finish or click Stop Run.',
           code: 'JOB_CONFLICT',
+        });
+      }
+
+      const browserStatus = getBrowserStatus();
+      if (!browserStatus.ready) {
+        return res.status(500).json({
+          error: 'Playwright Chromium is not installed. Run "npm run ensure:browser" from the repo root.',
+          code: 'BROWSER_NOT_INSTALLED',
         });
       }
 
@@ -302,14 +226,6 @@ export function createAutomationRouter() {
       const settings = await getOrCreateSettings();
 
       const cleanContext = normalizeSearchContext(searchContext);
-
-      const browserStatus = getBrowserStatus();
-      if (!browserStatus.ready) {
-        return res.status(500).json({
-          error: 'Playwright Chromium is not installed. Run "npm run ensure:browser" from the repo root.',
-          code: 'BROWSER_NOT_INSTALLED',
-        });
-      }
 
       const run = await Run.create({
         startedAt: new Date(),
