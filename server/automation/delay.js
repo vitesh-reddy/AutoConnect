@@ -16,8 +16,9 @@ export function randomIntInclusive(min, max) {
  * @param {number} seconds
  * @param {AbortSignal} [signal]
  * @param {(remainingSec: number, totalDelaySec: number) => void} [onTick]
+ * @param {number} [tickMs] Real length of one tick; only tests shorten it.
  */
-export async function interruptibleDelay(seconds, signal, onTick) {
+export async function interruptibleDelay(seconds, signal, onTick, tickMs = 1000) {
   const totalDelaySec = Math.max(0, Math.round(seconds));
   if (totalDelaySec === 0) return;
   if (signal?.aborted) throw createAbortError();
@@ -29,7 +30,7 @@ export async function interruptibleDelay(seconds, signal, onTick) {
       const timer = setTimeout(() => {
         if (signal) signal.removeEventListener('abort', onAbort);
         resolve();
-      }, 1000);
+      }, tickMs);
 
       const onAbort = () => {
         clearTimeout(timer);

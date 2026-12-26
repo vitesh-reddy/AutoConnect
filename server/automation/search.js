@@ -1,4 +1,11 @@
-import { SELECTORS, GEO_REGIONS, GEO_ALIASES, COMPANY_ID_MAP, findFirstVisible } from './selectors.js';
+import {
+  SELECTORS,
+  GEO_REGIONS,
+  GEO_ALIASES,
+  COMPANY_ID_MAP,
+  findFirstVisible,
+  isWindowGone,
+} from './selectors.js';
 import { ensureAuthenticated } from './checkpoint.js';
 import { interruptibleDelay, randomIntInclusive, createAbortError } from './delay.js';
 import { normalizeLinkedInUrl } from '../utils/normalizeUrl.js';
@@ -204,25 +211,25 @@ export function extractCompanyFromCard(headline = '', snippet = '') {
   return '';
 }
 
-async function scrapeCardsOnPage(page) {
-  let cardsLocator = null;
+async function findResultCards(page) {
   for (const selector of SELECTORS.searchResultCards) {
     const loc = page.locator(selector);
-    if ((await loc.count().catch(() => 0)) > 0) {
-      cardsLocator = loc;
-      break;
-    }
+    if ((await loc.count().catch(() => 0)) > 0) return loc;
   }
-  if (!cardsLocator) return { rawCount: 0, profiles: [], fingerprint: '' };
+  return null;
+}
+
+async function scrapeCardsOnPage(page) {
+  const cardsLocator = await findResultCards(page);
+  if (!cardsLocator) return { rawCount: 0, profiles: [] };
 
   const count = await cardsLocator.count();
   const extracted = [];
-  let fingerprint = '';
 
   for (let i = 0; i < count; i++) {
     const card = cardsLocator.nth(i);
     const raw = await card.evaluate(
-      (el, { linkSelectors, snippetSelectors }) => {
+      (el, { linkSelectors, snippetSelectors, verifiedSelectors, mutualListSelectors }) => {
         const findEl = (selectors) => {
           for (const sel of selectors) {
             const node = el.querySelector(sel);
@@ -241,11 +248,6 @@ async function scrapeCardsOnPage(page) {
               const txt = (node.textContent || '').replace(/\s+/g, ' ').trim();
               if (txt) return node;
             }
-          }
-          // Fallback for mock DOMs where evaluate stubs querySelector.
-          for (const sel of selectors) {
-            const node = el.querySelector(sel);
-            if (node) return node;
           }
           return null;
         };
@@ -278,9 +280,7 @@ async function scrapeCardsOnPage(page) {
         if (hasPendingBtn) return null;
 
         // Extract Verified shield badge if present on the card.
-        const isVerified = Boolean(
-          el.querySelector('[aria-label="Verified"], svg#verified-small, svg#verified-medium')
-        );
+        const isVerified = Boolean(findEl(verifiedSelectors));
 
         // Extract the person's avatar ONLY (never images inside mutual-connections <ul>).
         const isHttpImg = (src) => Boolean(src && /^https?:\/\//i.test(src));
@@ -297,7 +297,7 @@ async function scrapeCardsOnPage(page) {
         // Extract mutual connections text and up to 3 tiny avatars.
         let mutualText = '';
         const mutualAvatars = [];
-        const mutualList = el.querySelector('ul[role="presentation"], ul');
+        const mutualList = findEl(mutualListSelectors);
         if (mutualList) {
           for (const img of mutualList.querySelectorAll('img')) {
             const src = img.getAttribute('src') || '';
@@ -350,14 +350,12 @@ async function scrapeCardsOnPage(page) {
       {
         linkSelectors: SELECTORS.searchProfileLink,
         snippetSelectors: SELECTORS.searchSnippet,
+        verifiedSelectors: SELECTORS.searchVerifiedBadge,
+        mutualListSelectors: SELECTORS.searchMutualList,
       }
     ).catch(() => null);
 
     if (!raw) continue;
-
-    if (!fingerprint && raw.href) {
-      fingerprint = String(raw.href);
-    }
 
     const profileUrl = normalizeLinkedInUrl(raw.href);
     if (!profileUrl) continue;
@@ -377,97 +375,98 @@ async function scrapeCardsOnPage(page) {
     });
   }
 
-  return { rawCount: count, profiles: extracted, fingerprint };
+  return { rawCount: count, profiles: extracted };
 }
 
-async function waitForPageChange(page, prevUrl, prevFingerprint, signal) {
-  const deadline = Date.now() + 5000;
+function isResultsPage(rawUrl) {
+  return new URL(rawUrl).pathname.startsWith('/search/results/people');
+}
+
+function resultsPageUrl(resultsUrl, pageNumber) {
+  const url = new URL(resultsUrl);
+  if (pageNumber > 1) url.searchParams.set('page', String(pageNumber));
+  return url.toString();
+}
+
+/** Identifies the results on screen by the first few people linked, whether or not we collect them. */
+async function readResultsFingerprint(page) {
+  const cards = await findResultCards(page);
+  if (!cards) return '';
+  return cards
+    .evaluateAll((els, linkSelector) => {
+      const hrefs = els.map((el) => el.querySelector(linkSelector)?.getAttribute('href')?.split('?')[0]);
+      return hrefs.filter(Boolean).slice(0, 3).join('|');
+    }, SELECTORS.searchProfileLink.join(', '))
+    .catch(() => '');
+}
+
+/** Waits for the next page's people, not just its URL, which can change before the cards do. */
+async function waitForPageChange(page, prevUrl, prevFingerprint, signal, waitScale) {
+  const deadline = Date.now() + 5000 * waitScale;
   while (Date.now() < deadline) {
     if (signal?.aborted) throw createAbortError();
-    if (page.url() !== prevUrl) return true;
+    if (!isResultsPage(page.url())) return true;
 
-    for (const selector of SELECTORS.searchResultCards) {
-      const loc = page.locator(selector);
-      const count = await loc.count().catch(() => 0);
-      if (count === 0) continue;
-      for (let i = 0; i < Math.min(count, 3); i++) {
-        const res = await loc
-          .nth(i)
-          .evaluate((el) => {
-            const a = el.querySelector('p a[href*="/in/"], a[href*="/in/"]');
-            return a ? a.getAttribute('href') || a.href || '' : '';
-          })
-          .catch(() => '');
-        const key = typeof res === 'string' ? res : res?.href || '';
-        if (key) {
-          if (key !== prevFingerprint) return true;
-          break;
-        }
-      }
-      break;
-    }
+    const fingerprint = await readResultsFingerprint(page);
+    if (fingerprint && fingerprint !== prevFingerprint) return true;
 
-    await interruptibleDelay(1, signal);
+    await interruptibleDelay(1, signal, undefined, 1000 * waitScale);
   }
-  return false;
+  return page.url() !== prevUrl;
 }
 
-async function scrollPageSmoothly(page, signal) {
+async function scrollPageSmoothly(page, signal, waitScale) {
   for (let step = 0; step < 3; step++) {
     if (signal?.aborted) throw createAbortError();
     await page.evaluate((idx) => {
       const target = Math.floor((document.body.scrollHeight * (idx + 1)) / 3);
       window.scrollTo({ top: target, behavior: 'smooth' });
     }, step).catch(() => {});
-    await interruptibleDelay(1, signal);
+    await interruptibleDelay(1, signal, undefined, 1000 * waitScale);
   }
 }
 
-async function tryApplyCurrentCompanyFilter(page, companyName, signal) {
-  const pill = await findFirstVisible(page, SELECTORS.searchCompanyPill, 2500);
+/** "Acme Pvt. Ltd." and "Acme" are one company; "Acme" and "Acme Labs" are not. */
+function companyKey(name) {
+  const words = name.toLowerCase().replace(/[.,()]/g, ' ').split(/\s+/).filter(Boolean);
+  while (words.length > 1 && /^(inc|incorporated|llc|llp|ltd|limited|pvt|private|plc|corp|corporation|gmbh)$/.test(words.at(-1))) {
+    words.pop();
+  }
+  return words.join(' ');
+}
+
+async function tryApplyCurrentCompanyFilter(page, companyName, signal, waitScale) {
+  const pill = await findFirstVisible(page, SELECTORS.searchCompanyPill, 2500 * waitScale);
   if (!pill) return false;
 
   await pill.click({ timeout: 5000 }).catch(() => {});
-  const input = await findFirstVisible(page, SELECTORS.searchCompanyInput, 2500);
+  const input = await findFirstVisible(page, SELECTORS.searchCompanyInput, 2500 * waitScale);
   if (!input) {
     await page.keyboard.press('Escape').catch(() => {});
     return false;
   }
 
   await input.fill(companyName, { timeout: 5000 }).catch(() => {});
-  await interruptibleDelay(1, signal);
+  await interruptibleDelay(1, signal, undefined, 1000 * waitScale);
 
-  // Pick exact case-insensitive company match first, then starts-with, then first matching option.
+  // Only the company itself: a similar name would fill Review with another company's people,
+  // while the caller's keyword search still finds the right ones.
   let picked = false;
   for (const selector of SELECTORS.searchTypeaheadOption) {
     const options = page.locator(selector);
     const count = await options.count().catch(() => 0);
     if (count === 0) continue;
 
-    const target = companyName.trim().toLowerCase();
-    let bestIdx = -1;
-    let bestRank = 99;
+    const target = companyKey(companyName);
     for (let i = 0; i < Math.min(count, 8); i++) {
-      const txt = (await options.nth(i).innerText().catch(() => '')).replace(/\s+/g, ' ').trim().toLowerCase();
-      if (!txt) continue;
-      if (txt === target) {
-        bestIdx = i;
-        bestRank = 0;
-        break;
-      }
-      if (txt.startsWith(target) && bestRank > 1) {
-        bestIdx = i;
-        bestRank = 1;
-      } else if (txt.includes(target) && bestRank > 2) {
-        bestIdx = i;
-        bestRank = 2;
-      }
-    }
-    if (bestIdx >= 0) {
-      await options.nth(bestIdx).click({ timeout: 5000 }).catch(() => {});
+      // The first line is the name; the rest is "Company • Industry".
+      const [name] = (await options.nth(i).innerText().catch(() => '')).trim().split('\n');
+      if (companyKey(name) !== target) continue;
+      await options.nth(i).click({ timeout: 5000 }).catch(() => {});
       picked = true;
       break;
     }
+    if (picked) break;
   }
 
   if (!picked) {
@@ -475,7 +474,7 @@ async function tryApplyCurrentCompanyFilter(page, companyName, signal) {
     return false;
   }
 
-  const applyBtn = await findFirstVisible(page, SELECTORS.searchApplyResults, 2500);
+  const applyBtn = await findFirstVisible(page, SELECTORS.searchApplyResults, 2500 * waitScale);
   if (!applyBtn) {
     await page.keyboard.press('Escape').catch(() => {});
     return false;
@@ -483,26 +482,30 @@ async function tryApplyCurrentCompanyFilter(page, companyName, signal) {
 
   await applyBtn.click({ timeout: 5000 }).catch(() => {});
   await page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
-  await interruptibleDelay(1, signal);
+  await interruptibleDelay(1, signal, undefined, 1000 * waitScale);
   return page.url().includes('currentCompany=');
 }
 
-/**
- * Step 1: Strictly read-only LinkedIn People search and pagination scraper.
- */
-export async function runSearchFetch(
-  page,
-  params,
-  { signal, emit, requestManualAttention }
-) {
-  const maxFetch = Math.min(150, Math.max(1, Number.parseInt(String(params.maxFetch ?? 50), 10) || 50));
-  const query = buildSearchQuery(params);
-  const collectedMap = new Map();
+/** Reads result pages into `collectedMap` until a stop condition is met, and returns which one. */
+async function collectResults(page, query, maxFetch, collectedMap, { signal, emit, requestManualAttention, waitScale }) {
+  const auth = { signal, requestManualAttention, waitScale };
   const maxPages = Math.min(40, Math.max(10, Math.ceil(maxFetch / 4) + 6));
   const maxEmptyPages = 5;
   let consecutiveEmptyPages = 0;
 
-  const initialUrl = query.companyFacetBaseUrl || query.url;
+  const onResults = async () => !(await ensureAuthenticated(page, auth)) && isResultsPage(page.url());
+  const openResults = async (url) => {
+    for (let redirects = 0; redirects < 2; redirects++) {
+      do {
+        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      } while (await ensureAuthenticated(page, auth));
+      if (isResultsPage(page.url())) return;
+      log.debug('Redirected off search page, re-navigating', { currentUrl: page.url() });
+    }
+    throw new Error('LinkedIn did not open the search results page.');
+  };
+
+  let resultsUrl = query.companyFacetBaseUrl || query.url;
   log.info('Starting search fetch', {
     maxFetch,
     maxPages,
@@ -511,48 +514,45 @@ export async function runSearchFetch(
     geoUrns: query.geoUrns,
     companyIds: query.companyIds,
     unmappedAndCompany: query.unmappedAndCompany || undefined,
-    initialUrl,
+    initialUrl: resultsUrl,
   });
-  await page.goto(initialUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await ensureAuthenticated(page, { signal, requestManualAttention });
-
-  // If auth redirect took us away from search results, navigate back once authenticated.
-  if (!page.url().includes('/search/results/people')) {
-    log.debug('Redirected off search page after auth, re-navigating', { currentUrl: page.url() });
-    await page.goto(initialUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  }
+  await openResults(resultsUrl);
 
   // Dynamically apply LinkedIn's native "Current companies" filter for any unmapped company in AND mode.
   // Avoids dumping "Amazon" etc. into `keywords` (which pulls certifications & past mentions).
   if (query.unmappedAndCompany) {
-    const applied = await tryApplyCurrentCompanyFilter(page, query.unmappedAndCompany, signal);
+    const applied = await tryApplyCurrentCompanyFilter(page, query.unmappedAndCompany, signal, waitScale);
     log.info('Dynamic Current companies filter result', {
       company: query.unmappedAndCompany,
       applied,
       finalUrl: page.url(),
     });
-    if (!applied) {
-      await page.goto(query.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    }
+    resultsUrl = applied ? page.url() : query.url;
+    if (!applied) await openResults(resultsUrl);
   }
 
-  let stopReason = 'max_pages_reached';
+  let resultsPage = 1;
   for (let pageNum = 1; pageNum <= maxPages; pageNum++) {
-    if (signal?.aborted) {
-      stopReason = 'aborted';
-      throw createAbortError();
+    if (signal?.aborted) throw createAbortError();
+
+    // Checked again once the cards have had time to load, because LinkedIn can redirect late.
+    let ready = await onResults();
+    for (let attempt = 1; ; attempt++) {
+      if (!ready) await openResults(resultsPageUrl(resultsUrl, resultsPage));
+      await page
+        .waitForSelector(SELECTORS.searchResultCards.join(', '), { timeout: 15000 * waitScale })
+        .catch(() => {});
+      await scrollPageSmoothly(page, signal, waitScale);
+      ready = await onResults();
+      if (ready) break;
+      if (attempt === 5) throw new Error('LinkedIn kept interrupting the search.');
     }
-    await ensureAuthenticated(page, { signal, requestManualAttention });
+    resultsUrl = page.url();
 
-    // Wait briefly for search cards to appear.
-    await page.waitForSelector(SELECTORS.searchResultCards.join(', '), { timeout: 15000 }).catch(() => {});
-    await scrollPageSmoothly(page, signal);
-
-    const { rawCount, profiles: cards, fingerprint } = await scrapeCardsOnPage(page);
+    const { rawCount, profiles: cards } = await scrapeCardsOnPage(page);
     if (rawCount === 0) {
-      stopReason = 'no_cards_found';
       log.debug('No search cards found on page', { pageNum, url: page.url() });
-      break;
+      return 'no_cards_found';
     }
 
     let addedOnPage = 0;
@@ -580,48 +580,82 @@ export async function runSearchFetch(
       page: pageNum,
     });
 
-    if (collectedMap.size >= maxFetch) {
-      stopReason = 'reached_max_fetch';
-      break;
-    }
+    if (collectedMap.size >= maxFetch) return 'reached_max_fetch';
 
     if (addedOnPage === 0) {
       consecutiveEmptyPages++;
       // Keep advancing past pages full of 1st-degree / Pending / duplicate cards,
       // but stop after several empty pages so stuck pagination never loops forever.
-      if (consecutiveEmptyPages >= maxEmptyPages) {
-        stopReason = 'max_empty_pages';
-        break;
-      }
+      if (consecutiveEmptyPages >= maxEmptyPages) return 'max_empty_pages';
     } else {
       consecutiveEmptyPages = 0;
     }
 
-    const nextBtn = await findFirstVisible(page, SELECTORS.searchNextButton, 2000);
-    if (!nextBtn) {
-      stopReason = 'next_button_missing';
-      break;
-    }
+    const nextBtn = await findFirstVisible(page, SELECTORS.searchNextButton, 2000 * waitScale);
+    if (!nextBtn) return 'next_button_missing';
 
     const isDisabled =
       (await nextBtn.isDisabled().catch(() => true)) ||
       (await nextBtn.getAttribute('aria-disabled').catch(() => null)) === 'true';
-    if (isDisabled) {
-      stopReason = 'next_button_disabled';
-      break;
-    }
+    if (isDisabled) return 'next_button_disabled';
 
     const prevUrl = page.url();
+    const fingerprint = await readResultsFingerprint(page);
     await nextBtn.click({ timeout: 8000 }).catch(() => null);
-    const changed = await waitForPageChange(page, prevUrl, fingerprint, signal);
+    const changed = await waitForPageChange(page, prevUrl, fingerprint, signal, waitScale);
+    if (changed) resultsPage++;
     log.debug('Paginated to next page', { fromPage: pageNum, changed, url: page.url() });
-    await interruptibleDelay(randomIntInclusive(1, 2), signal);
+    await interruptibleDelay(randomIntInclusive(1, 2), signal, undefined, 1000 * waitScale);
     await page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
   }
+
+  return 'max_pages_reached';
+}
+
+/**
+ * Step 1: Strictly read-only LinkedIn People search and pagination scraper.
+ * An interrupted fetch still returns what it collected; it throws only if that is nothing.
+ * @returns {Promise<{profiles: object[], query: object, stopReason: string}>}
+ */
+export async function runSearchFetch(
+  page,
+  params,
+  // waitScale multiplies every wait; only tests lower it.
+  { signal, emit, requestManualAttention, waitScale = 1 }
+) {
+  const maxFetch = Math.min(150, Math.max(1, Number.parseInt(String(params.maxFetch ?? 50), 10) || 50));
+  const query = buildSearchQuery(params);
+  const collectedMap = new Map();
+
+  let stopReason;
+  let failure = null;
+  try {
+    stopReason = await collectResults(page, query, maxFetch, collectedMap, {
+      signal,
+      emit,
+      requestManualAttention,
+      waitScale,
+    });
+  } catch (err) {
+    failure = err;
+    stopReason = 'interrupted';
+  }
+
+  if (signal?.aborted) {
+    failure = createAbortError();
+    stopReason = 'aborted';
+  } else if (await isWindowGone(page, failure)) {
+    // A closed window mostly shows up as a page without cards, not as an error.
+    failure = new Error('The browser window was closed before the search finished.');
+    stopReason = 'window_closed';
+  }
+  if (failure && collectedMap.size === 0) throw failure;
+  if (failure) log.warn('Search fetch interrupted, keeping what was collected', { error: failure.message });
 
   log.info('Search fetch complete', { collected: collectedMap.size, maxFetch, stopReason });
   return {
     profiles: [...collectedMap.values()],
     query,
+    stopReason,
   };
 }
