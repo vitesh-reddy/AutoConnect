@@ -5,10 +5,19 @@ import { useWorkbench } from '../context/WorkbenchContext.jsx';
 import ProfileAvatar from '../components/ProfileAvatar.jsx';
 import PastRunsDrawer from '../components/PastRunsDrawer.jsx';
 import SoftCapModal from '../components/SoftCapModal.jsx';
+import { exceedsSoftCap, sendSettingsError } from '../utils/runSettings.js';
 import ConfirmModal from '../components/ConfirmModal.jsx';
-
-const ACTIONABLE_STATUSES = new Set(['later', 'failed', 'skipped']);
-const SENDABLE_STATUSES = new Set(['later', 'failed']);
+import { formatDateGroupLabel, formatDateTime, formatSearchTag } from './lib/format.js';
+import { nextSearchQuery, pageWindow, withCurrentOption } from './lib/historyQuery.js';
+import {
+  bulkResultMessage,
+  confirmStillSendable,
+  isActionable,
+  mergeNoteDrafts,
+  pickSendable,
+  reconcileSelection,
+  sharedSearchContext,
+} from './lib/historyRows.js';
 
 function IndeterminateCheckbox({ checked, indeterminate, disabled, onChange, ariaLabel }) {
   const ref = useRef(null);
@@ -67,41 +76,15 @@ const VIEW_MODES = [
 
 const LIMIT_OPTIONS = [25, 50, 100];
 
-function formatDateTime(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+const optionLabel = ({ value, count }) => (count === null ? value : `${value} (${count})`);
 
+/** The server sorts and filters by the same date: SHOWN_DATE in server/routes/profiles.js. */
 function getItemDate(item) {
   return item.status === 'accepted'
     ? item.acceptedAt || item.updatedAt
     : item.status === 'sent'
       ? item.sentAt || item.updatedAt
       : item.updatedAt;
-}
-
-function formatDateGroupLabel(value) {
-  if (!value) return 'Unknown date';
-  const d = new Date(value);
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startOfItem = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const dayDiff = Math.round((startOfToday - startOfItem) / 86400000);
-  if (dayDiff === 0) return 'Today';
-  if (dayDiff === 1) return 'Yesterday';
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-}
-
-function formatSearchTag(ctx = {}) {
-  if (ctx.queryPreview) return ctx.queryPreview;
-  const parts = [ctx.company, ctx.location, ctx.role].filter(Boolean);
-  return parts.length > 0 ? parts.join(' · ') : '—';
 }
 
 export default function HistoryPage() {
@@ -113,6 +96,9 @@ export default function HistoryPage() {
     dailyCount,
     runConfig,
     isJobActive,
+    job,
+    activeBatchProfiles,
+    refreshDailyCount,
     startSendJob,
     refreshHistoryCount,
   } = useWorkbench();
@@ -136,8 +122,22 @@ export default function HistoryPage() {
   const pageParam = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
   const queryParam = searchParams.get('q') || '';
 
+  const query = useMemo(
+    () => ({
+      status: statusParam,
+      q: queryParam,
+      company: companyParam,
+      location: locationParam,
+      range: rangeParam,
+      sort: sortParam,
+    }),
+    [statusParam, queryParam, companyParam, locationParam, rangeParam, sortParam]
+  );
+  const listKey = JSON.stringify([query, pageParam, limitParam]);
+
   const [searchInput, setSearchInput] = useState(queryParam);
   const [data, setData] = useState({
+    listKey: '',
     items: [],
     total: 0,
     page: 1,
@@ -147,8 +147,14 @@ export default function HistoryPage() {
   });
   const [loading, setLoading] = useState(false);
   const [bulkLoading, setBulkLoading] = useState(false);
-  const [bulkNotice, setBulkNotice] = useState('');
+  const [bulkNotice, setBulkNotice] = useState(null); // { text, complete }
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const loadSeqRef = useRef(0);
+  const busyRef = useRef(false);
+  const noticeTimerRef = useRef(null);
+  const ownQueryRef = useRef(queryParam);
+  const skipNoteSaveRef = useRef(false);
 
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const lastClickedIdRef = useRef(null);
@@ -159,7 +165,7 @@ export default function HistoryPage() {
   const [noteDrafts, setNoteDrafts] = useState({});
   const [noteStatus, setNoteStatus] = useState({});
   const [confirmRemoveId, setConfirmRemoveId] = useState(null);
-  const [pendingSend, setPendingSend] = useState(null);
+  const [pendingSend, setPendingSend] = useState(null); // { items, label, listParams }
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [runs, setRuns] = useState([]);
@@ -167,87 +173,114 @@ export default function HistoryPage() {
   const [runsError, setRunsError] = useState('');
 
   const updateParams = useCallback(
-    (patch) => {
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          for (const [k, v] of Object.entries(patch)) {
-            const isDefault =
-              !v ||
-              (k === 'status' && v === 'all') ||
-              (k === 'range' && v === 'all') ||
-              (k === 'sort' && v === 'newest') ||
-              (k === 'view' && v === 'list') ||
-              (k === 'limit' && String(v) === '25') ||
-              (k === 'page' && String(v) === '1');
-            if (isDefault) next.delete(k);
-            else next.set(k, String(v));
-          }
-          return next;
-        },
-        { replace: true }
-      );
+    (patch, { replace = false } = {}) => {
+      const next = new URLSearchParams(searchParams);
+      for (const [k, v] of Object.entries(patch)) {
+        const isDefault =
+          !v ||
+          (k === 'status' && v === 'all') ||
+          (k === 'range' && v === 'all') ||
+          (k === 'sort' && v === 'newest') ||
+          (k === 'view' && v === 'list') ||
+          (k === 'limit' && String(v) === '25') ||
+          (k === 'page' && String(v) === '1');
+        if (isDefault) next.delete(k);
+        else next.set(k, String(v));
+      }
+      if (!replace) setError('');
+      if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace });
     },
-    [setSearchParams]
+    [searchParams, setSearchParams]
   );
 
-  // Sync URL query param back into input on browser Back / Forward navigation.
+  // Back / Forward moves the query into the input. Our own debounced write must not: the input is already ahead of it.
   useEffect(() => {
+    if (ownQueryRef.current === queryParam) return;
+    ownQueryRef.current = queryParam;
     setSearchInput(queryParam);
   }, [queryParam]);
 
-  // Clear stale selection & inline delete confirmation whenever view/filter/page changes.
+  // Clear stale selection & inline delete confirmation whenever filter/page changes.
   useEffect(() => {
     setConfirmRemoveId(null);
     setSelectedIds(new Set());
     lastClickedIdRef.current = null;
-  }, [statusParam, companyParam, locationParam, rangeParam, sortParam, limitParam, pageParam, queryParam]);
+  }, [listKey]);
 
   // Sync debounced search text into the URL query string.
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (searchInput !== queryParam) {
-        updateParams({ q: searchInput.trim(), page: 1 });
-      }
+      const next = nextSearchQuery(searchInput, queryParam);
+      if (next === null) return;
+      ownQueryRef.current = next;
+      updateParams({ q: next, page: 1 }, { replace: true });
     }, 280);
     return () => clearTimeout(timer);
   }, [searchInput, queryParam, updateParams]);
 
-  const loadProfiles = useCallback(async () => {
+  useEffect(
+    () => () => {
+      clearTimeout(noticeTimerRef.current);
+      loadSeqRef.current += 1; // A late response must not move the URL after the user has left this page.
+    },
+    []
+  );
+
+  const loadProfiles = async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
-    setError('');
+    setLoadError('');
     try {
-      const res = await api.listProfiles({
-        status: statusParam,
-        q: queryParam,
-        company: companyParam,
-        location: locationParam,
-        range: rangeParam,
-        sort: sortParam,
-        page: pageParam,
-        limit: limitParam,
-      });
+      const res = await api.listProfiles({ ...query, page: pageParam, limit: limitParam });
+      if (seq !== loadSeqRef.current) return;
       if (res.page > res.totalPages && pageParam > 1) {
-        updateParams({ page: Math.max(1, res.totalPages) });
+        updateParams({ page: Math.max(1, res.totalPages) }, { replace: true });
         return;
       }
+      setNoteDrafts((prev) => mergeNoteDrafts(prev, data.items, res.items));
+      setSelectedIds((prev) => reconcileSelection(prev, res.items));
       setData({
         ...res,
+        listKey,
         facets: res.facets || { companies: [], locations: [], blankCompanyCount: 0 },
       });
-      const drafts = {};
-      for (const item of res.items) drafts[item._id] = item.skipNote || '';
-      setNoteDrafts(drafts);
     } catch (err) {
-      setError(err.message);
+      if (seq === loadSeqRef.current) setLoadError(err.message);
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
-  }, [statusParam, queryParam, companyParam, locationParam, rangeParam, sortParam, pageParam, limitParam, updateParams]);
+  };
+  // Timers, awaits and effects below must refresh the list on screen now, not the one they started from.
+  const loadProfilesRef = useRef(loadProfiles);
+  loadProfilesRef.current = loadProfiles;
+  const refreshList = useCallback(() => loadProfilesRef.current(), []);
 
   useEffect(() => {
-    loadProfiles();
-  }, [loadProfiles]);
+    refreshList();
+  }, [listKey, refreshList]);
+
+  // A finished run changed these rows, and a returning database can answer a load that failed.
+  const wasRef = useRef({ isJobActive, dbConnected });
+  useEffect(() => {
+    const was = wasRef.current;
+    wasRef.current = { isJobActive, dbConnected };
+    if ((was.isJobActive && !isJobActive) || (!was.dbConnected && dbConnected && loadError)) refreshList();
+  }, [isJobActive, dbConnected, loadError, refreshList]);
+
+  // Rows of another filter or page stay out of sight, so they can never be selected or acted on.
+  const isCurrent = data.listKey === listKey;
+  const rows = useMemo(() => (isCurrent ? data.items : []), [isCurrent, data.items]);
+  const total = isCurrent ? data.total : 0;
+
+  // The run has already picked these people: skipping or removing them here would not stop their invites.
+  const queuedUrls = useMemo(
+    () => new Set(job?.type === 'send' ? activeBatchProfiles.map((p) => p.profileUrl) : []),
+    [job, activeBatchProfiles]
+  );
+  const canEdit = useCallback(
+    (item) => isActionable(item) && !queuedUrls.has(item.profileUrl),
+    [queuedUrls]
+  );
 
   const hasActiveFilters = Boolean(
     statusParam !== 'all' ||
@@ -277,6 +310,7 @@ export default function HistoryPage() {
       const res = await api.listRuns(25);
       setRuns(res.items || []);
     } catch (err) {
+      setRuns([]);
       setRunsError(err.message);
     } finally {
       setRunsLoading(false);
@@ -293,6 +327,9 @@ export default function HistoryPage() {
         ...prev,
         items: prev.items.map((row) => (row._id === item._id ? updated : row)),
       }));
+      setNoteDrafts((prev) =>
+        (prev[item._id] ?? '').trim() === nextNote ? { ...prev, [item._id]: updated.skipNote || '' } : prev
+      );
       setNoteStatus((prev) => ({ ...prev, [item._id]: { saved: true, error: '' } }));
       setTimeout(() => {
         setNoteStatus((prev) => (prev[item._id]?.saved ? { ...prev, [item._id]: { saved: false, error: '' } } : prev));
@@ -302,105 +339,115 @@ export default function HistoryPage() {
     }
   };
 
-  const handleMoveToSkip = async (id) => {
-    try {
-      await api.updateProfile(id, { status: 'skipped' });
-      loadProfiles();
-      refreshHistoryCount();
-    } catch (err) {
-      setError(err.message);
-    }
+  const showNotice = (text, complete = true) => {
+    clearTimeout(noticeTimerRef.current);
+    setBulkNotice({ text, complete });
+    noticeTimerRef.current = setTimeout(() => setBulkNotice(null), complete ? 3000 : 8000);
   };
 
-  const handleMoveToLater = async (id) => {
-    try {
-      await api.updateProfile(id, { status: 'later' });
-      loadProfiles();
-      refreshHistoryCount();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  const flashBulkNotice = (message) => {
-    setBulkNotice(message);
-    setTimeout(() => {
-      setBulkNotice((cur) => (cur === message ? '' : cur));
-    }, 3000);
-  };
-
-  const handleRemove = async (id) => {
-    try {
-      await api.deleteProfile(id);
-      setConfirmRemoveId(null);
-      setSelectedIds((prev) => {
-        if (!prev.has(id)) return prev;
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
-      loadProfiles();
-      refreshHistoryCount();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  const executePendingSend = async (items, label) => {
-    setPendingSend(null);
-    setError('');
-    try {
-      await startSendJob({
-        selectedProfiles: items,
-        laterProfiles: [],
-        skippedProfiles: [],
-        searchContext: {},
-        fetchedCount: items.length,
-        label,
-        fromReview: false,
-      });
-      navigate('/activity');
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  const sendProfilesNow = async (items, label) => {
-    if (!items || items.length === 0) return;
-    if (dailyCount.sentLast24h + items.length > runConfig.dailySoftLimit) {
-      setPendingSend({ items, label });
-      return;
-    }
-    await executePendingSend(items, label);
-  };
-
-  const handleSendAllForStatus = async (targetStatus, label) => {
+  /** One action at a time: a double click must not send, skip or remove twice. Resolves true on success. */
+  const runExclusive = async (action) => {
+    if (busyRef.current) return false;
+    busyRef.current = true;
     setBulkLoading(true);
     setError('');
     try {
-      const res = await api.listProfiles({
-        status: targetStatus,
-        q: queryParam,
-        company: companyParam,
-        location: locationParam,
-        range: rangeParam,
-        sort: sortParam,
-        page: 1,
-        limit: 100,
-      });
-      if (res.items.length === 0) return;
-      await sendProfilesNow(res.items, label);
+      await action();
+      return true;
     } catch (err) {
       setError(err.message);
+      return false;
     } finally {
+      busyRef.current = false;
       setBulkLoading(false);
     }
   };
 
+  const finishAction = (verb, done, items, suffix) => {
+    showNotice(bulkResultMessage(verb, done, items.length, suffix), done >= items.length);
+    setSelectedIds((prev) => new Set([...prev].filter((id) => !items.some((item) => item._id === id))));
+    refreshList();
+    refreshHistoryCount();
+  };
+
+  // Single rows use the bulk routes too: those refuse a row that was sent or accepted after this list loaded.
+  const moveToLater = (items) =>
+    runExclusive(async () => {
+      const res = await api.bulkUpdateProfiles({ ids: items.map((r) => r._id), status: 'later' });
+      finishAction('Moved', res.updatedCount, items, ' to Later');
+    });
+
+  const moveToSkipped = (items, skipNote = '') =>
+    runExclusive(async () => {
+      const payload = { ids: items.map((r) => r._id), status: 'skipped' };
+      if (skipNote) payload.skipNote = skipNote;
+      const res = await api.bulkUpdateProfiles(payload);
+      finishAction('Skipped', res.updatedCount, items);
+    });
+
+  const removeRows = (items) =>
+    runExclusive(async () => {
+      const res = await api.bulkDeleteProfiles(items.map((r) => r._id));
+      setConfirmRemoveId(null);
+      finishAction('Removed', res.deletedCount, items);
+    });
+
+  const executeSend = ({ items, label, listParams }) =>
+    runExclusive(async () => {
+      setPendingSend(null);
+      // A run, another tab or a wait on the soft cap may have changed these people since the list loaded.
+      const fresh = await api.listProfiles(listParams);
+      const ready = confirmStillSendable(items, fresh.items);
+      if (!ready) {
+        refreshList();
+        throw new Error('Nothing was sent: this list has changed since it loaded. Check the updated rows, then send again.');
+      }
+      await startSendJob({
+        selectedProfiles: ready,
+        laterProfiles: [],
+        skippedProfiles: [],
+        searchContext: sharedSearchContext(ready),
+        fetchedCount: ready.length,
+        label,
+        fromReview: false,
+      });
+      navigate('/activity');
+    });
+
+  const sendProfilesNow = async (items, label, listParams = { ...query, page: pageParam, limit: limitParam }) => {
+    if (items.length === 0) return;
+    const send = { items, label, listParams };
+    let overCap = false;
+    const checked = await runExclusive(async () => {
+      // The count in memory can be hours old, or miss invites sent from another tab.
+      const { sentLast24h } = (await refreshDailyCount()) || dailyCount;
+      const usage = { sentLast24h, dailySoftLimit: runConfig.dailySoftLimit };
+      // startSendJob reports invalid settings; a limit that is not a number can't be compared here.
+      overCap = !sendSettingsError(runConfig) && exceedsSoftCap(usage, items.length);
+    });
+    if (!checked) return;
+    if (overCap) setPendingSend(send);
+    else await executeSend(send);
+  };
+
+  const handleSendAllForStatus = async (targetStatus, label) => {
+    const listParams = { ...query, status: targetStatus, page: 1, limit: 100 };
+    let items = [];
+    await runExclusive(async () => {
+      const res = await api.listProfiles(listParams);
+      if (res.total !== total) {
+        refreshList();
+        throw new Error('Nothing was sent: this list has changed since it loaded. Check the updated count, then send again.');
+      }
+      items = res.items;
+    });
+    await sendProfilesNow(items, label, listParams);
+  };
+
   const groupedSections = useMemo(() => {
-    if (viewParam === 'list') return [{ key: 'all', label: '', items: data.items }];
+    if (viewParam === 'list') return [{ key: 'all', label: '', items: rows }];
     const map = new Map();
-    for (const item of data.items) {
+    for (const item of rows) {
       const label =
         viewParam === 'company'
           ? item.company || 'No company listed'
@@ -409,26 +456,23 @@ export default function HistoryPage() {
       map.get(label).push(item);
     }
     return [...map.entries()].map(([label, items]) => ({ key: label, label, items }));
-  }, [data.items, viewParam]);
+  }, [rows, viewParam]);
 
   const orderedActionableIds = useMemo(() => {
     const ids = [];
     for (const section of groupedSections) {
       for (const item of section.items) {
-        if (ACTIONABLE_STATUSES.has(item.status)) ids.push(item._id);
+        if (canEdit(item)) ids.push(item._id);
       }
     }
     return ids;
-  }, [groupedSections]);
+  }, [groupedSections, canEdit]);
 
   const selectedRows = useMemo(
-    () => data.items.filter((item) => ACTIONABLE_STATUSES.has(item.status) && selectedIds.has(item._id)),
-    [data.items, selectedIds]
+    () => rows.filter((item) => canEdit(item) && selectedIds.has(item._id)),
+    [rows, canEdit, selectedIds]
   );
-  const selectedSendable = useMemo(
-    () => selectedRows.filter((item) => SENDABLE_STATUSES.has(item.status)),
-    [selectedRows]
-  );
+  const selectedSendable = useMemo(() => pickSendable(selectedRows), [selectedRows]);
   const selectedToLater = useMemo(
     () => selectedRows.filter((item) => item.status === 'skipped' || item.status === 'failed'),
     [selectedRows]
@@ -497,63 +541,19 @@ export default function HistoryPage() {
   };
 
   const handleBulkMoveToLater = async () => {
-    if (selectedToLater.length === 0 || bulkLoading) return;
-    setBulkLoading(true);
-    setError('');
-    try {
-      const ids = selectedToLater.map((r) => r._id);
-      const res = await api.bulkUpdateProfiles({ ids, status: 'later' });
-      clearSelection();
-      flashBulkNotice(`Moved ${res.updatedCount ?? ids.length} to Later.`);
-      loadProfiles();
-      refreshHistoryCount();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBulkLoading(false);
-    }
+    if (await moveToLater(selectedToLater)) clearSelection();
   };
 
   const handleBulkSkipConfirm = async () => {
-    if (selectedToSkip.length === 0 || bulkLoading) return;
     setBulkModal(null);
-    setBulkLoading(true);
-    setError('');
-    try {
-      const ids = selectedToSkip.map((r) => r._id);
-      const payload = { ids, status: 'skipped' };
-      if (bulkSkipNote.trim()) payload.skipNote = bulkSkipNote.trim();
-      const res = await api.bulkUpdateProfiles(payload);
-      setBulkSkipNote('');
-      clearSelection();
-      flashBulkNotice(`Skipped ${res.updatedCount ?? ids.length} profile${(res.updatedCount ?? ids.length) === 1 ? '' : 's'}.`);
-      loadProfiles();
-      refreshHistoryCount();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBulkLoading(false);
-    }
+    if (selectedToSkip.length === 0) return;
+    if (await moveToSkipped(selectedToSkip, bulkSkipNote.trim())) clearSelection();
   };
 
   const handleBulkRemoveConfirm = async () => {
-    if (selectedRows.length === 0 || bulkLoading) return;
     setBulkModal(null);
-    setBulkLoading(true);
-    setError('');
-    try {
-      const ids = selectedRows.map((r) => r._id);
-      const res = await api.bulkDeleteProfiles(ids);
-      clearSelection();
-      const count = res.deletedCount ?? ids.length;
-      flashBulkNotice(`Removed ${count} profile${count === 1 ? '' : 's'}.`);
-      loadProfiles();
-      refreshHistoryCount();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBulkLoading(false);
-    }
+    if (selectedRows.length === 0) return;
+    if (await removeRows(selectedRows)) clearSelection();
   };
 
   const sendSelectedNow = () => {
@@ -580,25 +580,25 @@ export default function HistoryPage() {
   const allSelectedAreSkipped =
     selectedRows.length > 0 && selectedRows.every((r) => r.status === 'skipped');
 
-  const startIdx = data.total === 0 ? 0 : (data.page - 1) * limitParam + 1;
-  const endIdx = Math.min(data.total, data.page * limitParam);
-  const showActionsCol = orderedActionableIds.length > 0;
+  const { start: startIdx, end: endIdx } = pageWindow({ page: data.page, total, limit: limitParam });
+  const showActionsCol = rows.some(isActionable);
   const colSpan = showActionsCol ? 7 : 5;
-  const canSend = dbConnected && browserReady && !isJobActive && !bulkLoading;
-  const bulkCount = Math.min(100, data.total);
+  const canChange = dbConnected && !bulkLoading;
+  const canSend = canChange && browserReady && !isJobActive;
+  const bulkCount = Math.min(100, total);
 
   const renderRow = (item) => {
     const avatarSrc = item.avatarUrl || '';
     const displayDate = getItemDate(item);
     const ns = noteStatus[item._id] || {};
-    const isActionable = ACTIONABLE_STATUSES.has(item.status);
-    const isSelected = isActionable && selectedIds.has(item._id);
+    const isEditable = canEdit(item);
+    const isSelected = isEditable && selectedIds.has(item._id);
 
     return (
       <tr key={item._id} className={isSelected ? 'bg-accent-soft/45' : 'hover:bg-hover/60'}>
         {showActionsCol && (
           <td className="w-10 py-3 pr-2 align-middle">
-            {isActionable && (
+            {isEditable && (
               <input
                 type="checkbox"
                 checked={isSelected}
@@ -622,6 +622,7 @@ export default function HistoryPage() {
               href={item.profileUrl}
               target="_blank"
               rel="noopener noreferrer"
+              aria-label={`Open ${item.name} on LinkedIn`}
               className="shrink-0"
             >
               <ProfileAvatar name={item.name} src={avatarSrc} size="sm" />
@@ -669,11 +670,16 @@ export default function HistoryPage() {
                   onChange={(e) =>
                     setNoteDrafts((prev) => ({ ...prev, [item._id]: e.target.value }))
                   }
-                  onBlur={() => saveNote(item)}
+                  onBlur={() => {
+                    if (!skipNoteSaveRef.current) saveNote(item);
+                    skipNoteSaveRef.current = false;
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') e.currentTarget.blur();
                     else if (e.key === 'Escape') {
+                      skipNoteSaveRef.current = true;
                       setNoteDrafts((prev) => ({ ...prev, [item._id]: item.skipNote || '' }));
+                      setNoteStatus((prev) => ({ ...prev, [item._id]: { saved: false, error: '' } }));
                       e.currentTarget.blur();
                     }
                   }}
@@ -704,13 +710,19 @@ export default function HistoryPage() {
         </td>
         {showActionsCol && (
           <td className="whitespace-nowrap py-3 text-right align-middle text-[12px]">
-            {item.status === 'skipped' &&
+            {queuedUrls.has(item.profileUrl) && isActionable(item) && (
+              <span className="text-faint">In the current run</span>
+            )}
+
+            {isEditable &&
+              item.status === 'skipped' &&
               (confirmRemoveId === item._id ? (
                 <div className="inline-flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => handleRemove(item._id)}
-                    className="cursor-pointer font-semibold text-danger hover:underline"
+                    disabled={!canChange}
+                    onClick={() => removeRows([item])}
+                    className="cursor-pointer font-semibold text-danger hover:underline disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     Confirm
                   </button>
@@ -726,8 +738,9 @@ export default function HistoryPage() {
                 <div className="inline-flex items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => handleMoveToLater(item._id)}
-                    className="cursor-pointer font-medium text-accent hover:underline"
+                    disabled={!canChange}
+                    onClick={() => moveToLater([item])}
+                    className="cursor-pointer font-medium text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     Later
                   </button>
@@ -741,13 +754,15 @@ export default function HistoryPage() {
                 </div>
               ))}
 
-            {(item.status === 'later' || item.status === 'failed') &&
+            {isEditable &&
+              item.status !== 'skipped' &&
               (confirmRemoveId === item._id ? (
                 <div className="inline-flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => handleRemove(item._id)}
-                    className="cursor-pointer font-semibold text-danger hover:underline"
+                    disabled={!canChange}
+                    onClick={() => removeRows([item])}
+                    className="cursor-pointer font-semibold text-danger hover:underline disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     Remove
                   </button>
@@ -776,8 +791,9 @@ export default function HistoryPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleMoveToSkip(item._id)}
-                    className="cursor-pointer text-quiet hover:text-ink"
+                    disabled={!canChange}
+                    onClick={() => moveToSkipped([item])}
+                    className="cursor-pointer text-quiet hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     Skip
                   </button>
@@ -797,7 +813,7 @@ export default function HistoryPage() {
   };
 
   return (
-    <div className={`mx-auto max-w-6xl px-6 pt-8 lg:px-10 lg:pt-10 ${selectedRows.length > 0 ? 'pb-28' : 'pb-10'}`}>
+    <div className={`mx-auto max-w-6xl px-6 pt-8 lg:px-10 lg:pt-10 ${selectedRows.length > 0 ? 'pb-44 sm:pb-28' : 'pb-10'}`}>
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
         <div>
           <h1 className="text-[26px] font-bold tracking-tight text-ink">History</h1>
@@ -807,7 +823,7 @@ export default function HistoryPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {statusParam === 'later' && data.total > 0 && (
+          {statusParam === 'later' && total > 0 && (
             <button
               type="button"
               disabled={!canSend}
@@ -817,7 +833,7 @@ export default function HistoryPage() {
               {bulkLoading ? 'Loading…' : `Send all later (${bulkCount})`}
             </button>
           )}
-          {statusParam === 'failed' && data.total > 0 && (
+          {statusParam === 'failed' && total > 0 && (
             <button
               type="button"
               disabled={!canSend}
@@ -854,8 +870,8 @@ export default function HistoryPage() {
                 }`}
               >
                 {tab.label}{' '}
-                <span className="num ml-0.5 text-[12px] opacity-75">
-                  {data.counts?.[tab.id] ?? 0}
+                <span className="num ml-0.5 text-[12px]">
+                  {data.counts?.[tab.id] ?? '–'}
                 </span>
                 {active && (
                   <span className="absolute inset-x-0 bottom-0 h-0.5 bg-accent" aria-hidden="true" />
@@ -877,20 +893,20 @@ export default function HistoryPage() {
 
       {/* Segregation toolbar: company, location, date range, sort, grouping */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-3 text-[12.5px]">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <select
             aria-label="Filter by company"
             value={companyParam}
             onChange={(e) => updateParams({ company: e.target.value, page: 1 })}
-            className="h-8 rounded-control border border-line bg-subtle px-2.5 text-[12.5px] text-ink"
+            className="h-8 max-w-full sm:max-w-60 rounded-control border border-line bg-subtle px-2.5 text-[12.5px] text-ink"
           >
             <option value="">All companies</option>
-            {data.facets.companies.map((c) => (
+            {withCurrentOption(data.facets.companies, companyParam).map((c) => (
               <option key={c.value} value={c.value}>
-                {c.value} ({c.count})
+                {optionLabel(c)}
               </option>
             ))}
-            {data.facets.blankCompanyCount > 0 && (
+            {(data.facets.blankCompanyCount > 0 || companyParam === '__none__') && (
               <option value="__none__">No company ({data.facets.blankCompanyCount})</option>
             )}
           </select>
@@ -899,12 +915,12 @@ export default function HistoryPage() {
             aria-label="Filter by location"
             value={locationParam}
             onChange={(e) => updateParams({ location: e.target.value, page: 1 })}
-            className="h-8 rounded-control border border-line bg-subtle px-2.5 text-[12.5px] text-ink"
+            className="h-8 max-w-full sm:max-w-60 rounded-control border border-line bg-subtle px-2.5 text-[12.5px] text-ink"
           >
             <option value="">All locations</option>
-            {data.facets.locations.map((l) => (
+            {withCurrentOption(data.facets.locations, locationParam).map((l) => (
               <option key={l.value} value={l.value}>
-                {l.value} ({l.count})
+                {optionLabel(l)}
               </option>
             ))}
             <option value="__none__">No location</option>
@@ -973,21 +989,42 @@ export default function HistoryPage() {
         </div>
       </div>
 
-      {bulkNotice && (
-        <p className="mt-4 rounded-control bg-[var(--ok-soft)] px-4 py-2.5 text-[13px] font-medium text-ok">
-          {bulkNotice}
+      <div role="status">
+        {bulkNotice && (
+          <p
+            className={`mt-4 rounded-control px-4 py-2.5 text-[13px] font-medium ${
+              bulkNotice.complete ? 'bg-[var(--ok-soft)] text-ok' : 'bg-[var(--warn-soft)] text-warn'
+            }`}
+          >
+            {bulkNotice.text}
+          </p>
+        )}
+      </div>
+
+      {error && (
+        <p
+          role="alert"
+          className="mt-4 rounded-control bg-[var(--danger-soft)] px-4 py-2.5 text-[13px] font-medium text-danger"
+        >
+          {error}
         </p>
       )}
 
-      {error && (
-        <p className="mt-4 rounded-control bg-[var(--danger-soft)] px-4 py-2.5 text-[13px] font-medium text-danger">
-          {error}
+      {loadError && (
+        <p
+          role="alert"
+          className="mt-4 rounded-control bg-[var(--danger-soft)] px-4 py-2.5 text-[13px] font-medium text-danger"
+        >
+          {isCurrent ? 'This list could not be refreshed' : 'This list could not be loaded'}: {loadError}{' '}
+          <button type="button" onClick={refreshList} className="cursor-pointer font-semibold underline">
+            Try again
+          </button>
         </p>
       )}
 
       {/* Open Table (flat or grouped by company / date) */}
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-[13.5px]">
+        <table aria-busy={loading} className="w-full min-w-[860px] border-collapse text-left text-[13.5px]">
           <thead className="border-b border-line text-[11.5px] font-semibold text-faint">
             <tr>
               {showActionsCol && (
@@ -1010,17 +1047,21 @@ export default function HistoryPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {loading && (
+            {!isCurrent && !loadError && (
               <tr>
                 <td colSpan={colSpan} className="py-12 text-center text-[13px] text-faint">
                   Loading profiles…
                 </td>
               </tr>
             )}
-            {!loading && data.items.length === 0 && (
+            {isCurrent && rows.length === 0 && (
               <tr>
                 <td colSpan={colSpan} className="py-12 text-center text-[13px] text-faint">
-                  <p>No profiles match these filters.</p>
+                  <p>
+                    {hasActiveFilters
+                      ? 'No profiles match these filters.'
+                      : 'No profiles yet. Everyone you send, save for later or skip is listed here.'}
+                  </p>
                   {hasActiveFilters && (
                     <button
                       type="button"
@@ -1033,10 +1074,10 @@ export default function HistoryPage() {
                 </td>
               </tr>
             )}
-            {!loading &&
+            {rows.length > 0 &&
               groupedSections.map((group) => {
                 const groupActionableIds = group.items
-                  .filter((item) => ACTIONABLE_STATUSES.has(item.status))
+                  .filter(canEdit)
                   .map((item) => item._id);
                 const groupAllSelected =
                   groupActionableIds.length > 0 &&
@@ -1077,7 +1118,7 @@ export default function HistoryPage() {
       <footer className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-[12.5px] text-quiet">
         <div className="flex flex-wrap items-center gap-3">
           <span className="num">
-            Showing {startIdx}–{endIdx} of {data.total}
+            {isCurrent ? `Showing ${startIdx}–${endIdx} of ${total}` : loading ? 'Loading…' : 'Not loaded'}
           </span>
           <select
             aria-label="Rows per page"
@@ -1103,11 +1144,12 @@ export default function HistoryPage() {
             Previous
           </button>
           <span className="num px-1">
-            Page {data.page} of {data.totalPages}
+            Page {pageParam}
+            {isCurrent ? ` of ${data.totalPages}` : ''}
           </span>
           <button
             type="button"
-            disabled={pageParam >= data.totalPages}
+            disabled={!isCurrent || pageParam >= data.totalPages}
             onClick={() => updateParams({ page: Math.min(data.totalPages, pageParam + 1) })}
             className="h-8 cursor-pointer rounded-control border border-line bg-surface px-3 font-medium text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-45"
           >
@@ -1137,7 +1179,7 @@ export default function HistoryPage() {
                 Clear
               </button>
               {allPageSelected &&
-                data.total > data.items.length &&
+                total > rows.length &&
                 (statusParam === 'later' || statusParam === 'failed') && (
                   <span className="text-[12px] text-faint">
                     Use &ldquo;{statusParam === 'later' ? `Send all later (${bulkCount})` : `Retry all failed (${bulkCount})`}&rdquo; above for all pages.
@@ -1149,7 +1191,7 @@ export default function HistoryPage() {
               {selectedToLater.length > 0 && (
                 <button
                   type="button"
-                  disabled={bulkLoading || !dbConnected}
+                  disabled={!canChange}
                   onClick={handleBulkMoveToLater}
                   className="num h-9 cursor-pointer rounded-control border border-line-strong bg-surface px-3.5 text-[13px] font-medium text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-45"
                 >
@@ -1159,7 +1201,7 @@ export default function HistoryPage() {
               {selectedToSkip.length > 0 && (
                 <button
                   type="button"
-                  disabled={bulkLoading || !dbConnected}
+                  disabled={!canChange}
                   onClick={() => {
                     setBulkSkipNote('');
                     setBulkModal('skip');
@@ -1171,7 +1213,7 @@ export default function HistoryPage() {
               )}
               <button
                 type="button"
-                disabled={bulkLoading || !dbConnected}
+                disabled={!canChange}
                 onClick={() => setBulkModal('remove')}
                 className="num h-9 cursor-pointer rounded-control border border-danger/35 bg-surface px-3.5 text-[13px] font-medium text-danger hover:bg-[var(--danger-soft)] disabled:cursor-not-allowed disabled:opacity-45"
               >
@@ -1206,7 +1248,7 @@ export default function HistoryPage() {
         dailySoftLimit={runConfig.dailySoftLimit}
         selectedCount={pendingSend?.items?.length ?? 0}
         onCancel={() => setPendingSend(null)}
-        onProceed={() => pendingSend && executePendingSend(pendingSend.items, pendingSend.label)}
+        onProceed={() => pendingSend && executeSend(pendingSend)}
       />
 
       <ConfirmModal

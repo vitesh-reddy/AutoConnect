@@ -15,6 +15,7 @@
   --color-faint: var(--ink-muted);
   --color-line: var(--line);
   --color-edge: var(--line-strong);
+  --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);
@@ -39,7 +40,7 @@
 
   --ink: #121619;
   --ink-secondary: #485258;
-  --ink-muted: #6c767c;
+  --ink-muted: #646e74;
 
   --line: #e4e7e8;
   --line-strong: #c8cfd2;
@@ -73,15 +74,15 @@
   --bg-hover: #2e343a;
 
   --ink: #cfd5da;
-  --ink-secondary: #9aa3ab;
-  --ink-muted: #78828a;
+  --ink-secondary: #a6afb6;
+  --ink-muted: #939da5;
 
   --line: #30363c;
   --line-strong: #414951;
 
   --accent: #4f9da4;
   --accent-hover: #60aeb5;
-  --accent-soft: #1f3336;
+  --accent-soft: #1a2b2e;
   --accent-ink: #101d1f;
 
   --ok: #64b386;
@@ -141,6 +142,13 @@ textarea:focus-visible {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* These have no border to recolour, so the rule above would leave them without a visible focus ring. */
+input[type="checkbox"]:focus-visible,
+input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 input[type="range"].desk-range {

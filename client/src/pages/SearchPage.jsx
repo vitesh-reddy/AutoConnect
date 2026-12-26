@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
 import ConfirmModal from '../components/ConfirmModal.jsx';
+import { hasStagedRows } from '../context/stagedQueue.js';
 import { buildQueryPreview } from '../utils/queryPreview.js';
+import { maxFetchError, sendSettingsError } from '../utils/runSettings.js';
 
 function LogicSwitch({ value, onChange, ariaLabel, hint, dimmed = false }) {
   return (
@@ -57,7 +59,6 @@ export default function SearchPage() {
     jobError,
     setJobError,
     reviewData,
-    dirtyDecisions,
     discardQueue,
   } = useWorkbench();
 
@@ -71,12 +72,7 @@ export default function SearchPage() {
   const preview = useMemo(() => buildQueryPreview(searchDraft), [searchDraft]);
   const hasFilter = preview.hasAny;
   const stagedCount = reviewData?.freshProfiles?.length ?? 0;
-  const hasStagedQueue = Boolean(
-    reviewData &&
-      (reviewData.freshProfiles?.length ||
-        reviewData.previouslyLater?.length ||
-        reviewData.previouslySkipped?.length)
-  );
+  const hasStagedQueue = hasStagedRows(reviewData);
   const locationEmptyWithCompanyAndRole =
     !searchDraft.location.trim() && searchDraft.company.trim() && searchDraft.role.trim();
 
@@ -144,14 +140,14 @@ export default function SearchPage() {
       setValidationError('Enter at least one of Company, Location, or Role.');
       return;
     }
-    const maxFetchNum = Number(runConfig.maxFetch);
-    if (!Number.isInteger(maxFetchNum) || maxFetchNum < 1 || maxFetchNum > 150) {
-      setValidationError('Max profiles to fetch must be a whole number between 1 and 150.');
+    const fetchProblem = maxFetchError(runConfig.maxFetch);
+    if (fetchProblem) {
+      setValidationError(fetchProblem);
       return;
     }
     if (!dbConnected || !browserReady || isJobActive || submitting) return;
 
-    if (hasStagedQueue && dirtyDecisions) {
+    if (hasStagedQueue) {
       setConfirmReplaceOpen(true);
       return;
     }
@@ -161,31 +157,20 @@ export default function SearchPage() {
   const handleSaveDefaults = async () => {
     setValidationError('');
     setDefaultsNotice('');
-    const maxFetch = Number(runConfig.maxFetch);
-    const minDelaySec = Number(runConfig.minDelaySec);
-    const maxDelaySec = Number(runConfig.maxDelaySec);
-    const dailySoftLimit = Number(runConfig.dailySoftLimit);
-
-    if (!Number.isInteger(maxFetch) || maxFetch < 1 || maxFetch > 150) {
-      setValidationError('Max fetch must be between 1 and 150.');
-      return;
-    }
-    if (!Number.isInteger(minDelaySec) || minDelaySec < 5 || minDelaySec > 120) {
-      setValidationError('Minimum delay must be between 5 and 120 seconds.');
-      return;
-    }
-    if (!Number.isInteger(maxDelaySec) || maxDelaySec < 5 || maxDelaySec > 300 || minDelaySec > maxDelaySec) {
-      setValidationError('Maximum delay must be between minimum delay and 300 seconds.');
-      return;
-    }
-    if (!Number.isInteger(dailySoftLimit) || dailySoftLimit < 1 || dailySoftLimit > 200) {
-      setValidationError('Daily soft limit must be between 1 and 200.');
+    const problem = maxFetchError(runConfig.maxFetch) || sendSettingsError(runConfig);
+    if (problem) {
+      setValidationError(problem);
       return;
     }
 
     setSavingDefaults(true);
     try {
-      await updateSettings({ defaultMaxFetch: maxFetch, minDelaySec, maxDelaySec, dailySoftLimit });
+      await updateSettings({
+        defaultMaxFetch: Number(runConfig.maxFetch),
+        minDelaySec: Number(runConfig.minDelaySec),
+        maxDelaySec: Number(runConfig.maxDelaySec),
+        dailySoftLimit: Number(runConfig.dailySoftLimit),
+      });
       setDefaultsNotice('Defaults saved.');
       setTimeout(() => setDefaultsNotice(''), 2500);
     } catch (err) {
@@ -231,7 +216,7 @@ export default function SearchPage() {
             </Link>
             <button
               type="button"
-              onClick={() => (dirtyDecisions ? setConfirmDiscardOpen(true) : discardQueue())}
+              onClick={() => setConfirmDiscardOpen(true)}
               className="h-8 cursor-pointer rounded-control px-2.5 text-[12.5px] font-medium text-faint hover:bg-hover hover:text-danger"
             >
               Discard
@@ -534,7 +519,7 @@ export default function SearchPage() {
       <ConfirmModal
         isOpen={confirmReplaceOpen}
         title="Replace staged Review queue?"
-        description={`You have unsaved Later or Skip choices in your current Review queue (${stagedCount} profiles). Starting a new search discards those unsaved choices.`}
+        description="Your staged search results and any unsaved Later or Skip choices will be cleared. Profiles already saved in History stay untouched."
         confirmLabel="Discard and fetch"
         destructive
         onCancel={() => setConfirmReplaceOpen(false)}
@@ -544,7 +529,7 @@ export default function SearchPage() {
       <ConfirmModal
         isOpen={confirmDiscardOpen}
         title="Discard Review queue?"
-        description="Your staged search results and unsaved Later or Skip choices will be cleared. Profiles already saved in History stay untouched."
+        description="Your staged search results and any unsaved Later or Skip choices will be cleared. Profiles already saved in History stay untouched."
         confirmLabel="Discard queue"
         destructive
         onCancel={() => setConfirmDiscardOpen(false)}

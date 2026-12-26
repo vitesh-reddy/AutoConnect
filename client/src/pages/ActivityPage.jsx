@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
 import ProfileAvatar from '../components/ProfileAvatar.jsx';
 import ConfirmModal from '../components/ConfirmModal.jsx';
+import { sendProgressView } from './lib/activityProgress.js';
+import { RUN_STATUS_CLASS, formatDateTime, formatRunStatus, formatSearchTag } from './lib/format.js';
 
 const OUTCOME_LABELS = {
   sent: { text: 'Sent', cls: 'text-ok' },
@@ -28,7 +30,6 @@ export default function ActivityPage() {
     discardQueue,
     resetSearchForm,
     reviewData,
-    dirtyDecisions,
     resumeActiveJob,
     abortActiveJob,
     recentRuns,
@@ -38,7 +39,12 @@ export default function ActivityPage() {
   } = useWorkbench();
 
   const [busyAction, setBusyAction] = useState(false);
-  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [pendingDiscard, setPendingDiscard] = useState(null); // 'new' | 'retry' | null
+
+  useEffect(() => {
+    setActionError('');
+  }, [job]);
 
   const hasStagedProfiles = Boolean(
     reviewData &&
@@ -48,52 +54,41 @@ export default function ActivityPage() {
   );
   const remainingCount = reviewData?.freshProfiles?.length ?? 0;
 
-  const handleResume = async () => {
+  const runAction = async (failure, action) => {
     setBusyAction(true);
+    setActionError('');
     try {
-      await resumeActiveJob();
+      await action();
+    } catch (err) {
+      setActionError(`${failure}: ${err.message}`);
     } finally {
       setBusyAction(false);
     }
   };
 
-  const handleAbort = async () => {
-    setBusyAction(true);
-    try {
-      await abortActiveJob();
-    } finally {
-      setBusyAction(false);
-    }
+  const discardActions = {
+    new: () => {
+      discardQueue();
+      resetSearchForm();
+      navigate('/');
+    },
+    retry: () => runAction('Could not retry the search', () => startFetchJob(lastFetchPayload)),
   };
 
-  const handleNewSearch = () => {
-    if (dirtyDecisions) {
-      setConfirmDiscardOpen(true);
-      return;
-    }
-    discardQueue();
-    resetSearchForm();
-    navigate('/');
-  };
-
-  const handleRetryFetch = async () => {
-    if (!lastFetchPayload || !dbConnected || !browserReady) return;
-    setBusyAction(true);
-    try {
-      await startFetchJob(lastFetchPayload);
-    } finally {
-      setBusyAction(false);
-    }
+  // Both actions clear the staged Review queue. `dirtyDecisions` can't guard it: a reload resets that flag.
+  const confirmThenRun = (action) => {
+    if (hasStagedProfiles) setPendingDiscard(action);
+    else discardActions[action]();
   };
 
   const fetchPct =
     fetchProgress?.target > 0
       ? Math.min(100, Math.round(((fetchProgress.collected ?? 0) / fetchProgress.target) * 100))
       : 0;
-  const sendPct =
-    sendProgress?.total > 0
-      ? Math.min(100, Math.round(((sendProgress.index ?? 0) / sendProgress.total) * 100))
-      : 0;
+  const sendView = sendProgressView(sendProgress);
+  const pct = job?.type === 'fetch' ? fetchPct : sendView.pct;
+
+  const sendTotals = `${lastJobDone?.summary?.sentCount ?? 0} sent, ${lastJobDone?.summary?.failedCount ?? 0} failed.`;
 
   const activeProfile =
     sendProgress?.profileUrl
@@ -111,6 +106,15 @@ export default function ActivityPage() {
           Live progress for your search and invitation runs. You can browse other pages without interrupting a run.
         </p>
       </header>
+
+      {actionError && (
+        <p
+          role="alert"
+          className="mb-6 rounded-control bg-[var(--danger-soft)] px-4 py-2.5 text-[13px] font-medium text-danger"
+        >
+          {actionError}
+        </p>
+      )}
 
       {/* Active Job */}
       {job && (
@@ -136,8 +140,8 @@ export default function ActivityPage() {
               <h2 className="mt-1 text-[20px] font-bold tracking-tight text-ink">
                 {job.type === 'fetch'
                   ? `${fetchProgress?.collected ?? 0} of ${fetchProgress?.target ?? '?'} collected`
-                  : sendProgress?.total
-                    ? `${sendProgress.index} of ${sendProgress.total} processed`
+                  : sendView.total
+                    ? `${sendView.done} of ${sendView.total} processed`
                     : 'Starting browser…'}
               </h2>
             </div>
@@ -147,7 +151,7 @@ export default function ActivityPage() {
                 <button
                   type="button"
                   disabled={busyAction}
-                  onClick={handleResume}
+                  onClick={() => runAction('Could not resume', resumeActiveJob)}
                   className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50"
                 >
                   Resume
@@ -156,7 +160,7 @@ export default function ActivityPage() {
               <button
                 type="button"
                 disabled={busyAction}
-                onClick={handleAbort}
+                onClick={() => runAction('Could not stop the run', abortActiveJob)}
                 className="h-9 cursor-pointer rounded-control border border-danger/35 bg-surface px-4 text-[13px] font-medium text-danger hover:bg-[var(--danger-soft)] disabled:opacity-50"
               >
                 Stop run
@@ -164,12 +168,19 @@ export default function ActivityPage() {
             </div>
           </div>
 
-          <div className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-line">
+          <div
+            role="progressbar"
+            aria-label="Run progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={pct}
+            className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-line"
+          >
             <div
               className={`h-full rounded-full transition-[width] duration-300 ${
                 needsAttention ? 'bg-warn' : 'bg-accent'
               }`}
-              style={{ width: `${job.type === 'fetch' ? fetchPct : sendPct}%` }}
+              style={{ width: `${pct}%` }}
             />
           </div>
 
@@ -182,11 +193,12 @@ export default function ActivityPage() {
           {job.type === 'send' && (
             <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
               {activeProfile ? (
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 items-center gap-3">
                   <a
                     href={activeProfile.profileUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    aria-label={`Open ${activeProfile.name} on LinkedIn`}
                     className="shrink-0"
                   >
                     <ProfileAvatar
@@ -195,12 +207,12 @@ export default function ActivityPage() {
                       size="md"
                     />
                   </a>
-                  <div>
+                  <div className="min-w-0">
                     <a
                       href={activeProfile.profileUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-[14px] font-semibold text-ink hover:text-accent hover:underline"
+                      className="block truncate text-[14px] font-semibold text-ink hover:text-accent hover:underline"
                     >
                       {activeProfile.name}
                     </a>
@@ -214,7 +226,10 @@ export default function ActivityPage() {
               )}
 
               {delayTick && (
-                <div className="num rounded-control border border-line bg-subtle px-3 py-1.5 text-[12.5px] text-ink">
+                <div
+                  aria-live="off"
+                  className="num min-w-0 truncate rounded-control border border-line bg-subtle px-3 py-1.5 text-[12.5px] text-ink"
+                >
                   Next invite in <strong>{delayTick.remainingSec}s</strong>
                   {delayTick.nextProfileName ? ` (${delayTick.nextProfileName})` : ''}
                 </div>
@@ -246,14 +261,17 @@ export default function ActivityPage() {
                   : 'text-warn'
             }`}
           >
-            Last {lastJobDone.type} run · {String(lastJobDone.status || '').replace('_', ' ')}
+            Last {lastJobDone.type} run · {formatRunStatus(lastJobDone.status)}
           </p>
-          <p className="mt-1.5 text-[18px] font-bold tracking-tight text-ink">
+          <p className="mt-1.5 break-words text-[18px] font-bold tracking-tight text-ink">
             {lastJobDone.message ||
               (lastJobDone.type === 'fetch'
                 ? `Collected ${lastJobDone.summary?.freshCount ?? 0} new profiles ready to review.`
-                : `${lastJobDone.summary?.sentCount ?? 0} sent, ${lastJobDone.summary?.failedCount ?? 0} failed.`)}
+                : sendTotals)}
           </p>
+          {lastJobDone.type === 'send' && lastJobDone.status !== 'completed' && lastJobDone.message && (
+            <p className="num mt-1 text-[13px] text-quiet">{sendTotals}</p>
+          )}
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
             {lastJobDone.type === 'fetch' && hasStagedProfiles && (
               <button
@@ -270,7 +288,7 @@ export default function ActivityPage() {
                 <button
                   type="button"
                   disabled={busyAction || !dbConnected || !browserReady}
-                  onClick={handleRetryFetch}
+                  onClick={() => confirmThenRun('retry')}
                   className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-45"
                 >
                   Retry search
@@ -299,7 +317,7 @@ export default function ActivityPage() {
             )}
             <button
               type="button"
-              onClick={handleNewSearch}
+              onClick={() => confirmThenRun('new')}
               className="h-9 cursor-pointer rounded-control border border-line-strong bg-surface px-4 text-[13px] font-medium text-ink hover:bg-hover"
             >
               New search
@@ -355,6 +373,7 @@ export default function ActivityPage() {
                       href={entry.profileUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      aria-label={`Open ${entry.name} on LinkedIn`}
                       className="shrink-0"
                     >
                       <ProfileAvatar name={entry.name} src={avatarSrc} size="sm" />
@@ -364,12 +383,14 @@ export default function ActivityPage() {
                         href={entry.profileUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="truncate text-[13.5px] font-semibold text-ink hover:text-accent hover:underline"
+                        className="block truncate text-[13.5px] font-semibold text-ink hover:text-accent hover:underline"
                       >
                         {entry.name}
                       </a>
                       {entry.errorReason && (
-                        <p className="truncate text-[12px] text-faint">{entry.errorReason}</p>
+                        <p className="truncate text-[12px] text-faint" title={entry.errorReason}>
+                          {entry.errorReason}
+                        </p>
                       )}
                     </div>
                   </div>
@@ -396,23 +417,16 @@ export default function ActivityPage() {
             {recentRuns.slice(0, 5).map((r) => (
               <li key={r._id} className="flex flex-wrap items-baseline justify-between gap-3 py-3 text-[13px]">
                 <div className="min-w-0">
-                  <p className="truncate font-mono text-[12px] text-ink">
-                    {r.searchParams?.queryPreview ||
-                      [r.searchParams?.company, r.searchParams?.location, r.searchParams?.role]
-                        .filter(Boolean)
-                        .join(' · ') ||
-                      '—'}
-                  </p>
+                  <p className="truncate font-mono text-[12px] text-ink">{formatSearchTag(r.searchParams)}</p>
                   <p className="num mt-0.5 text-[12px] text-faint">
-                    {new Date(r.startedAt).toLocaleString('en-GB', {
-                      day: '2-digit',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    {formatDateTime(r.startedAt)}
                   </p>
                 </div>
                 <p className="num text-[12.5px] text-quiet">
+                  <span className={`font-semibold capitalize ${RUN_STATUS_CLASS[r.status] || 'text-quiet'}`}>
+                    {formatRunStatus(r.status)}
+                  </span>
+                  {' · '}
                   {r.sentCount ?? 0}/{r.targetCount ?? 0} sent · {r.failedCount ?? 0} failed
                 </p>
               </li>
@@ -421,17 +435,15 @@ export default function ActivityPage() {
         </section>
       )}
       <ConfirmModal
-        isOpen={confirmDiscardOpen}
-        title="Discard unsaved Review choices?"
-        description="Starting a new search clears your staged Review queue and any unsaved Later or Skip choices."
-        confirmLabel="Discard and start new"
+        isOpen={pendingDiscard !== null}
+        title="Discard the Review queue?"
+        description="Starting a new search clears the profiles waiting in Review and any unsaved Later or Skip choices."
+        confirmLabel={pendingDiscard === 'retry' ? 'Discard and retry' : 'Discard and start new'}
         destructive
-        onCancel={() => setConfirmDiscardOpen(false)}
+        onCancel={() => setPendingDiscard(null)}
         onConfirm={() => {
-          setConfirmDiscardOpen(false);
-          discardQueue();
-          resetSearchForm();
-          navigate('/');
+          setPendingDiscard(null);
+          discardActions[pendingDiscard]();
         }}
       />
     </div>

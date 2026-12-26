@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useDialog } from '../pages/lib/useDialog.js';
 
 export default function SoftCapModal({
   isOpen,
@@ -8,14 +8,7 @@ export default function SoftCapModal({
   onCancel,
   onProceed,
 }) {
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const onKey = (e) => {
-      if (e.key === 'Escape') onCancel();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onCancel]);
+  const { dialogRef, onBackdropMouseDown } = useDialog(isOpen, onCancel);
 
   if (!isOpen) return null;
 
@@ -27,12 +20,12 @@ export default function SoftCapModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="soft-cap-title"
-      onClick={onCancel}
+      ref={dialogRef}
+      onMouseDown={onBackdropMouseDown}
     >
       <div
         className="w-full max-w-md rounded-panel border border-edge bg-surface p-6"
         style={{ boxShadow: 'var(--shadow-float)' }}
-        onClick={(e) => e.stopPropagation()}
       >
         <h2 id="soft-cap-title" className="text-[18px] font-bold tracking-tight text-ink">
           24-hour soft limit reached

@@ -35,7 +35,7 @@ Instead of manually clicking through pages of search results or risking blind au
 
 ## Prerequisites
 
-- **Node.js 20+** (tested on Node `v22.24.0`)
+- **Node.js 20+** (tested on Node `v22.24.0`; `npm test` needs 20.19 or later)
 - **MongoDB Atlas** URI (used to store your history, skip notes, run logs, and default settings; allowlist your IP under **Network Access**)
 - **Playwright Chromium** (installed automatically during setup)
 
@@ -109,7 +109,8 @@ npm run import:legacy
 | `npm run build:client` | Build the production React bundle into `client/dist` |
 | `npm run ensure:browser` | Check and install the pinned Playwright Chromium binary if missing |
 | `npm run import:legacy` | Idempotently import `Live Request Sent` rows from `data/profiles_log.md` |
-| `npm test` | Run server unit tests and `integration.test.js` (Atlas CRUD runs when `MONGODB_URI` connects, otherwise skips) |
+| `npm test` | Run the server and client tests. They never read `.env`, reach your Atlas database, or open LinkedIn: the server tests use a throwaway local MongoDB (downloaded once, about 85 MB) and a headless browser that sees small test pages instead of LinkedIn |
+| `npm run test:server` / `npm run test:client` | Run only one side's tests |
 | `npm run legacy:test` | Run unit tests for the archived CLI script |
 | `npm run legacy:cli` | Run the archived CLI script at `legacy/script.js` |
 
@@ -120,22 +121,24 @@ npm run import:legacy
 ```text
 ├── client/                  # React 18 + Vite + Tailwind v4 frontend
 │   ├── public/favicon.svg
-│   └── src/
-│       ├── api/client.js    # REST helpers and SSE subscription wrapper
-│       ├── components/      # AppShell, ConfirmModal, PastRunsDrawer, ProfileAvatar, SoftCapModal
-│       ├── context/         # WorkbenchContext (health, settings, staging, live job state)
-│       ├── pages/           # SearchPage, ReviewPage, ActivityPage, HistoryPage, GuidePage
-│       ├── styles/          # tokens.css (light/dark themes, reduced-motion rules)
-│       └── utils/           # Avatar initials/tone and client-side query preview
+│   ├── src/
+│   │   ├── api/             # client.js (REST helpers), jobStream.js (live run events and reconnecting)
+│   │   ├── components/      # AppShell, ConfirmModal, PastRunsDrawer, ProfileAvatar, SoftCapModal
+│   │   ├── context/         # WorkbenchContext, plus the live run (jobState) and saved Review queue (stagedQueue)
+│   │   ├── pages/           # SearchPage, ReviewPage, ActivityPage, HistoryPage, GuidePage, and their helpers in lib/
+│   │   ├── styles/          # tokens.css (light/dark themes, reduced-motion rules)
+│   │   └── utils/           # Avatar initials/tone, query preview, run settings checks
+│   └── test/                # Client unit tests
 ├── server/                  # Express + Mongoose + Playwright API server
 │   ├── automation/          # browser, checkpoint, connect, delay, search, selectors
 │   ├── config/              # env and MongoDB connection helpers
 │   ├── models/              # Profile, Run, Settings schemas
 │   ├── routes/              # health, settings, automation, profiles, runs
 │   ├── scripts/             # ensureBrowser.js, importLegacyLog.js
-│   ├── services/            # jobManager, deduplicate, profileDecisions
-│   ├── test/                # Unit and Atlas integration test suites
-│   └── utils/               # Canonical LinkedIn URL normalization
+│   ├── services/            # jobManager, deduplicate, profileDecisions, interruptedRuns, requestGuard, shutdown
+│   ├── test/                # API, database, and browser automation tests
+│   ├── test-helpers/        # Isolated test environment, throwaway MongoDB, offline browser
+│   └── utils/               # Canonical LinkedIn URL normalization and the debug logger
 ├── legacy/                  # Archived CLI script and its unit tests
 │   ├── script.js
 │   └── test/

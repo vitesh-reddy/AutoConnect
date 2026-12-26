@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
+import { useDialog } from '../pages/lib/useDialog.js';
 
 export default function AppShell() {
   const {
@@ -19,7 +20,14 @@ export default function AppShell() {
     toggleTheme,
   } = useWorkbench();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const { dialogRef: drawerRef } = useDialog(mobileNavOpen, () => setMobileNavOpen(false));
   const location = useLocation();
+  const navigationType = useNavigationType();
+
+  // Back and Forward keep the position the browser restores.
+  useEffect(() => {
+    if (navigationType !== 'POP') window.scrollTo(0, 0);
+  }, [location.pathname, navigationType]);
 
   const stagedCount = reviewData?.freshProfiles?.length ?? 0;
   const pct =
@@ -87,6 +95,7 @@ export default function AppShell() {
                   className={`h-2 w-2 rounded-full ${
                     needsAttention ? 'bg-warn' : 'live-dot bg-live'
                   }`}
+                  role="img"
                   aria-label="Job active"
                 />
               )}
@@ -169,7 +178,13 @@ export default function AppShell() {
             aria-hidden="true"
             onClick={() => setMobileNavOpen(false)}
           />
-          <aside className="relative z-10 h-full w-[248px] border-r border-line bg-rail">
+          <aside
+            ref={drawerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu"
+            className="relative z-10 h-full w-[248px] overflow-y-auto border-r border-line bg-rail"
+          >
             {SidebarContent}
           </aside>
         </div>
@@ -181,6 +196,7 @@ export default function AppShell() {
         <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-line bg-rail px-4 md:hidden">
           <button
             type="button"
+            aria-expanded={mobileNavOpen}
             onClick={() => setMobileNavOpen(true)}
             className="cursor-pointer rounded-control border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink"
           >

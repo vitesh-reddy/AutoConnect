@@ -5,6 +5,7 @@ import { useWorkbench } from '../context/WorkbenchContext.jsx';
 import ProfileAvatar from '../components/ProfileAvatar.jsx';
 import SoftCapModal from '../components/SoftCapModal.jsx';
 import ConfirmModal from '../components/ConfirmModal.jsx';
+import { exceedsSoftCap, sendSettingsError } from '../utils/runSettings.js';
 
 export default function ReviewPage() {
   const navigate = useNavigate();
@@ -23,6 +24,7 @@ export default function ReviewPage() {
     setDirtyDecisions,
     discardQueue,
     resetSearchForm,
+    refreshDailyCount,
     refreshHistoryCount,
     isJobActive,
     startSendJob,
@@ -35,6 +37,7 @@ export default function ReviewPage() {
   const [showLaterBefore, setShowLaterBefore] = useState(false);
   const [showSkippedBefore, setShowSkippedBefore] = useState(false);
   const [savingDecisions, setSavingDecisions] = useState(false);
+  const [startingSend, setStartingSend] = useState(false);
   const [softCapOpen, setSoftCapOpen] = useState(false);
   const [confirmMode, setConfirmMode] = useState(null); // 'discard' | 'new_search' | null
   const [focusNoteUrl, setFocusNoteUrl] = useState(null);
@@ -129,11 +132,12 @@ export default function ReviewPage() {
   };
 
   const bulkSet = (targetStatus) => {
+    if (rows.length === 0) return;
     setDirtyDecisions(true);
     setSavedNotice('');
     setDecisions((prev) => {
       const next = { ...prev };
-      for (const p of freshProfiles) {
+      for (const p of rows) {
         const cur = next[p.profileUrl] || { status: 'send', note: '', saved: false };
         if (targetStatus === 'send' && cur.status === 'skip') continue;
         next[p.profileUrl] = {
@@ -150,6 +154,7 @@ export default function ReviewPage() {
     if (unsavedLaterProfiles.length === 0 && unsavedSkippedProfiles.length === 0) return;
     setSavingDecisions(true);
     setJobError('');
+    setDirtyDecisions(false); // Before the request, so an edit made while it runs marks the queue unsaved again.
     try {
       const res = await api.saveDecisions({
         laterProfiles: unsavedLaterProfiles,
@@ -162,14 +167,16 @@ export default function ReviewPage() {
       setDecisions((prev) => {
         const next = { ...prev };
         for (const p of [...unsavedLaterProfiles, ...unsavedSkippedProfiles]) {
-          next[p.profileUrl] = { ...next[p.profileUrl], saved: true };
+          // Rows edited while the request was running still hold unsaved changes.
+          if (prev[p.profileUrl] !== decisions[p.profileUrl]) continue;
+          next[p.profileUrl] = { ...prev[p.profileUrl], saved: true };
         }
         return next;
       });
-      setDirtyDecisions(false);
       setSavedNotice(`Saved ${res.savedLaterCount} later, ${res.savedSkippedCount} skipped.`);
       refreshHistoryCount();
     } catch (err) {
+      setDirtyDecisions(true);
       setJobError(err.message);
     } finally {
       setSavingDecisions(false);
@@ -178,7 +185,7 @@ export default function ReviewPage() {
 
   const executeSend = async () => {
     setSoftCapOpen(false);
-    setJobError('');
+    setStartingSend(true);
     try {
       await startSendJob({
         selectedProfiles,
@@ -195,12 +202,23 @@ export default function ReviewPage() {
       navigate('/activity');
     } catch (err) {
       setJobError(err.message);
+    } finally {
+      setStartingSend(false);
     }
   };
 
-  const handleSendClick = () => {
-    if (selectedProfiles.length === 0 || !dbConnected || !browserReady || isJobActive) return;
-    if (dailyCount.sentLast24h + selectedProfiles.length > runConfig.dailySoftLimit) {
+  const sendBlocked = selectedProfiles.length === 0 || !dbConnected || !browserReady || isJobActive || startingSend;
+
+  const handleSendClick = async () => {
+    if (sendBlocked) return;
+    setJobError('');
+    setStartingSend(true);
+    // The count in memory can be hours old, or miss invites sent from another tab.
+    const { sentLast24h } = (await refreshDailyCount()) || dailyCount;
+    setStartingSend(false);
+    const usage = { sentLast24h, dailySoftLimit: runConfig.dailySoftLimit };
+    // startSendJob reports invalid settings; a limit that is not a number can't be compared here.
+    if (!sendSettingsError(runConfig) && exceedsSoftCap(usage, selectedProfiles.length)) {
       setSoftCapOpen(true);
       return;
     }
@@ -216,12 +234,7 @@ export default function ReviewPage() {
   };
 
   const handleNewSearch = () => {
-    if (dirtyDecisions) {
-      setConfirmMode('new_search');
-      return;
-    }
-    discardQueue();
-    navigate('/');
+    setConfirmMode('new_search');
   };
 
   const handleDiscardSearch = () => {
@@ -235,6 +248,11 @@ export default function ReviewPage() {
         <p className="mt-2 text-[14px] text-quiet">
           Run a people search first to collect candidates into this queue before deciding who to invite.
         </p>
+        {jobError && (
+          <p role="alert" className="mt-4 rounded-control border border-line bg-subtle px-4 py-2 text-[12.5px] text-warn">
+            {jobError}
+          </p>
+        )}
         <Link
           to="/"
           className="mt-6 inline-flex h-10 items-center rounded-control bg-accent px-5 text-[13.5px] font-semibold text-on-accent no-underline hover:bg-accent-hover"
@@ -290,7 +308,10 @@ export default function ReviewPage() {
         </header>
 
         {jobError && (
-          <div className="mt-4 rounded-control border border-line bg-subtle px-4 py-2 text-[12.5px] text-warn">
+          <div
+            role="alert"
+            className="mt-4 rounded-control border border-line bg-subtle px-4 py-2 text-[12.5px] text-warn"
+          >
             {jobError}
           </div>
         )}
@@ -344,7 +365,7 @@ export default function ReviewPage() {
                     active ? 'text-ink' : 'text-faint hover:text-ink'
                   }`}
                 >
-                  {tab.label} <span className="num ml-0.5 text-[12px] opacity-75">{counts[tab.id]}</span>
+                  {tab.label} <span className="num ml-0.5 text-[12px]">{counts[tab.id]}</span>
                   {active && (
                     <span className="absolute inset-x-0 bottom-0 h-0.5 bg-accent" aria-hidden="true" />
                   )}
@@ -356,6 +377,7 @@ export default function ReviewPage() {
           <div className="flex flex-wrap items-center gap-3 pb-2">
             <button
               type="button"
+              disabled={startingSend}
               onClick={() => bulkSet('send')}
               className="cursor-pointer text-[12.5px] font-medium text-accent hover:underline"
             >
@@ -363,6 +385,7 @@ export default function ReviewPage() {
             </button>
             <button
               type="button"
+              disabled={startingSend}
               onClick={() => bulkSet('later')}
               className="cursor-pointer text-[12.5px] font-medium text-quiet hover:text-ink"
             >
@@ -416,9 +439,7 @@ export default function ReviewPage() {
               return (
                 <li
                   key={p.profileUrl}
-                  className={`py-4 transition-colors ${
-                    dec.status === 'skip' ? 'opacity-70' : ''
-                  }`}
+                  className="py-4"
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex min-w-0 flex-1 items-start gap-3.5">
@@ -437,7 +458,9 @@ export default function ReviewPage() {
                             href={p.profileUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-[14.5px] font-semibold text-ink no-underline decoration-accent/50 underline-offset-2 hover:text-accent hover:underline"
+                            className={`text-[14.5px] font-semibold no-underline decoration-accent/50 underline-offset-2 hover:text-accent hover:underline ${
+                              dec.status === 'skip' ? 'text-quiet' : 'text-ink'
+                            }`}
                           >
                             {p.name}
                           </a>
@@ -484,6 +507,7 @@ export default function ReviewPage() {
                               }}
                               type="text"
                               maxLength={500}
+                              aria-label={`Skip reason for ${p.name}`}
                               placeholder="Skip reason (optional, e.g. Recruiter)"
                               value={dec.note || ''}
                               onChange={(e) => setRowNote(p.profileUrl, e.target.value)}
@@ -517,6 +541,7 @@ export default function ReviewPage() {
                             key={opt.id}
                             type="button"
                             aria-pressed={active}
+                            disabled={startingSend}
                             onClick={() => setRowStatus(p.profileUrl, opt.id)}
                             className={`h-7 cursor-pointer rounded-[4px] px-3 text-[12.5px] font-medium transition-colors ${
                               active ? activeCls : 'text-quiet hover:text-ink'
@@ -566,7 +591,7 @@ export default function ReviewPage() {
             </button>
             <button
               type="button"
-              disabled={selectedProfiles.length === 0 || !dbConnected || !browserReady || isJobActive}
+              disabled={sendBlocked}
               onClick={handleSendClick}
               className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
             >

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 
 const SECTIONS = [
   { id: 'overview', label: 'How it works' },
+  { id: 'setup', label: 'First-time setup' },
   { id: 'workflow', label: 'Daily workflow' },
   { id: 'statuses', label: 'Statuses' },
   { id: 'safety', label: 'Safety notes' },
@@ -36,37 +37,61 @@ export default function GuidePage() {
             </div>
           </header>
 
-          <section id="workflow" className="space-y-6">
+          <section id="setup" className="space-y-6">
+            <h2 className="text-[19px] font-bold tracking-tight text-ink">First-time setup</h2>
+            <ol className="space-y-5 text-[14px] leading-relaxed text-quiet">
+              <li>
+                <p className="font-semibold text-ink">1. Install</p>
+                <p className="mt-0.5">
+                  With Node.js 20 or newer, run <code>npm run install:all</code> in the project folder. It also downloads the Playwright Chromium browser that AutoConnect drives, which other pages call Chrome.
+                </p>
+              </li>
+              <li>
+                <p className="font-semibold text-ink">2. Connect the database</p>
+                <p className="mt-0.5">
+                  Copy <code>.env.example</code> to <code>.env</code> and set <code>MONGODB_URI</code> to your MongoDB Atlas connection string. Allow your IP address under Network Access in Atlas.
+                </p>
+              </li>
+              <li>
+                <p className="font-semibold text-ink">3. Start the app</p>
+                <p className="mt-0.5">
+                  Run <code>npm start</code>, then open <code>http://127.0.0.1:4000</code> (or the <code>PORT</code> you set in <code>.env</code>).
+                </p>
+              </li>
+              <li>
+                <p className="font-semibold text-ink">4. Sign in to LinkedIn once</p>
+                <p className="mt-0.5">
+                  Your first search opens a Chromium window and pauses. Sign in there, including any 2FA or CAPTCHA, then click Resume on Activity. AutoConnect never asks for your LinkedIn password. The session stays on this computer in <code>./playwright-profile</code>, so you only repeat this when LinkedIn signs you out.
+                </p>
+              </li>
+            </ol>
+          </section>
+
+          <section id="workflow" className="space-y-6 border-t border-line pt-10">
             <h2 className="text-[19px] font-bold tracking-tight text-ink">Daily workflow</h2>
             <ol className="space-y-5 text-[14px] leading-relaxed text-quiet">
               <li>
                 <p className="font-semibold text-ink">1. Check Database and Browser in the sidebar</p>
                 <p className="mt-0.5">
-                  Both rows at the bottom left should read Connected and Ready. The 24h bar tracks how many invitations were sent in the last 24 hours against your soft warning limit (default 60).
+                  Both rows at the bottom left should read Connected and Ready. The 24h bar tracks how many invitations were sent in the last 24 hours against your soft warning limit (default 60). Going over it asks you to confirm; it never blocks you.
                 </p>
               </li>
               <li>
-                <p className="font-semibold text-ink">2. Log in once inside Chromium</p>
+                <p className="font-semibold text-ink">2. Search read-only on Search (/)</p>
                 <p className="mt-0.5">
-                  This app never asks for your LinkedIn password and never stores credentials in <code>.env</code>. The first time Chromium opens, sign in (or complete 2FA / CAPTCHA) directly in that browser window, then click Resume on the Activity page. Your session stays saved locally in <code>./playwright-profile</code>.
+                  Fill any combination of Company, Location, or Role / Title, and flip the AND / OR switch between fields. Watch the live query preview update immediately: <code>"Google" AND "Hyderabad"</code> returns only people matching both, while <code>"Google" OR "Hyderabad"</code> returns either. Press Enter or click Fetch profiles.
                 </p>
               </li>
               <li>
-                <p className="font-semibold text-ink">3. Search read-only on Search (/)</p>
+                <p className="font-semibold text-ink">3. Decide every person on Review (/review)</p>
                 <p className="mt-0.5">
-                  Fill any combination of Company, Location, or Role / Title, and flip the AND / OR switch between fields. Watch the live query preview update immediately: <code>Google AND Hyderabad</code> returns only people matching both, while <code>Google OR Hyderabad</code> returns either. Press Enter or click Fetch profiles.
+                  Anyone already invited is hidden automatically. Every fresh row defaults to <strong>Send</strong>. Switch exceptions to <strong>Later</strong> (saves to History → Later for another day) or <strong>Skip</strong> (hides the person from future searches, with an optional reason). Later and Skip choices are stored when you click Save or Send.
                 </p>
               </li>
               <li>
-                <p className="font-semibold text-ink">4. Decide every person on Review (/review)</p>
+                <p className="font-semibold text-ink">4. Monitor safely on Activity (/activity)</p>
                 <p className="mt-0.5">
-                  Anyone already invited is hidden automatically. Every fresh row defaults to <strong>Send</strong>. Switch exceptions to <strong>Later</strong> (saves to History → Later for another day) or <strong>Skip</strong> (hides permanently with an optional reason field that appears only when Skip is active).
-                </p>
-              </li>
-              <li>
-                <p className="font-semibold text-ink">5. Monitor safely on Activity (/activity)</p>
-                <p className="mt-0.5">
-                  Clicking Send opens each profile one by one in Chromium, sends a blank invite (no note cap hit), saves the outcome straight to MongoDB Atlas, and waits a random 15–45s pause before the next profile. You can browse History or Guide mid-run without interrupting it, and Stop run aborts immediately.
+                  Clicking Send opens each profile one by one in Chromium, sends a blank invite (no note cap hit), saves the outcome straight to MongoDB Atlas, and waits a random pause (15–45s unless you change it on Search) before the next profile. You can browse History or Guide mid-run without interrupting it. Stop run ends the batch and leaves anyone not reached yet as they were.
                 </p>
               </li>
             </ol>
@@ -78,7 +103,7 @@ export default function GuidePage() {
               {[
                 ['Sent', 'Blank invitation sent (or already pending on LinkedIn). Hidden from future searches.'],
                 ['Later', 'Saved for a future session. Send individually or in bulk from History → Later.'],
-                ['Skipped', 'Hidden permanently with an optional note. Edit notes inline or click Un-skip anytime.'],
+                ['Skipped', 'Hidden from future results with an optional note; Review can still show them on request. Un-skip in History removes the record, so the person counts as new again.'],
                 ['Failed', 'Could not send (for example, email verification required). Retry from History → Failed.'],
                 ['Accepted', 'Already a 1st-degree connection. Bulk acceptance sync is reserved for Phase 2.'],
               ].map(([term, desc]) => (
@@ -106,7 +131,7 @@ export default function GuidePage() {
               <div>
                 <h3 className="font-semibold text-ink">Browser says Missing</h3>
                 <p className="mt-0.5 text-quiet">
-                  Run <code>npm run ensure:browser</code> in the repo root, then refresh this tab.
+                  Run <code>npm run ensure:browser</code> in the project folder, then click Retry in the banner.
                 </p>
               </div>
               <div>

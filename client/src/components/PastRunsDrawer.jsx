@@ -1,38 +1,8 @@
-import { useEffect } from 'react';
-
-const RUN_STATUS_CLASS = {
-  completed: 'text-ok',
-  running: 'text-live',
-  aborted: 'text-quiet',
-  failed: 'text-danger',
-  rate_limited: 'text-warn',
-};
-
-function formatDate(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatRunQuery(params = {}) {
-  if (params.queryPreview) return params.queryPreview;
-  return [params.company, params.location, params.role].filter(Boolean).join(` ${params.mode || 'AND'} `) || '—';
-}
+import { RUN_STATUS_CLASS, formatDateTime, formatRunStatus, formatSearchTag } from '../pages/lib/format.js';
+import { useDialog } from '../pages/lib/useDialog.js';
 
 export default function PastRunsDrawer({ isOpen, runs, loading, error, onClose }) {
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  const { dialogRef, onBackdropMouseDown } = useDialog(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -42,12 +12,12 @@ export default function PastRunsDrawer({ isOpen, runs, loading, error, onClose }
       role="dialog"
       aria-modal="true"
       aria-label="Past runs"
-      onClick={onClose}
+      ref={dialogRef}
+      onMouseDown={onBackdropMouseDown}
     >
       <div
         className="flex h-full w-full max-w-lg flex-col border-l border-line bg-surface"
         style={{ boxShadow: 'var(--shadow-float)' }}
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
           <div>
@@ -79,17 +49,17 @@ export default function PastRunsDrawer({ isOpen, runs, loading, error, onClose }
               {runs.map((run) => (
                 <li key={run._id} className="py-4 first:pt-1">
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="num text-[12px] text-faint">{formatDate(run.startedAt)}</span>
+                    <span className="num text-[12px] text-faint">{formatDateTime(run.startedAt)}</span>
                     <span
                       className={`text-[12px] font-semibold capitalize ${
                         RUN_STATUS_CLASS[run.status] || 'text-quiet'
                       }`}
                     >
-                      {String(run.status || '').replace('_', ' ')}
+                      {formatRunStatus(run.status)}
                     </span>
                   </div>
-                  <p className="mt-1.5 font-mono text-[12px] text-ink">
-                    {formatRunQuery(run.searchParams)}
+                  <p className="mt-1.5 break-words font-mono text-[12px] text-ink">
+                    {formatSearchTag(run.searchParams, ` ${run.searchParams?.mode || 'AND'} `)}
                   </p>
                   <p className="num mt-1.5 text-[12.5px] text-quiet">
                     {run.sentCount ?? 0} sent of {run.targetCount ?? 0}
@@ -101,7 +71,7 @@ export default function PastRunsDrawer({ isOpen, runs, loading, error, onClose }
                     {run.failedCount ?? 0} failed
                   </p>
                   {run.abortReason && (
-                    <p className="mt-1.5 text-[12px] text-danger">{run.abortReason}</p>
+                    <p className="mt-1.5 break-words text-[12px] text-danger">{run.abortReason}</p>
                   )}
                 </li>
               ))}

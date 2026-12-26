@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useDialog } from '../pages/lib/useDialog.js';
 
 export default function ConfirmModal({
   isOpen,
@@ -14,14 +14,7 @@ export default function ConfirmModal({
   onCancel,
   onConfirm,
 }) {
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const onKey = (e) => {
-      if (e.key === 'Escape') onCancel?.();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onCancel]);
+  const { dialogRef, onBackdropMouseDown } = useDialog(isOpen, onCancel);
 
   if (!isOpen) return null;
 
@@ -31,12 +24,12 @@ export default function ConfirmModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-modal-title"
-      onClick={onCancel}
+      ref={dialogRef}
+      onMouseDown={onBackdropMouseDown}
     >
       <div
         className="w-full max-w-md rounded-panel border border-edge bg-surface p-6"
         style={{ boxShadow: 'var(--shadow-float)' }}
-        onClick={(e) => e.stopPropagation()}
       >
         <h2 id="confirm-modal-title" className="text-[18px] font-bold tracking-tight text-ink">
           {title}
@@ -56,7 +49,6 @@ export default function ConfirmModal({
               id="confirm-modal-input"
               type="text"
               maxLength={500}
-              autoFocus
               placeholder={inputPlaceholder || ''}
               value={inputValue ?? ''}
               onChange={(e) => onInputChange(e.target.value)}
@@ -81,7 +73,7 @@ export default function ConfirmModal({
             onClick={onConfirm}
             className={`h-9 cursor-pointer rounded-control px-4 text-[13px] font-semibold transition-colors ${
               destructive
-                ? 'bg-danger text-white hover:brightness-95'
+                ? 'bg-danger text-on-accent hover:brightness-95'
                 : 'bg-accent text-on-accent hover:bg-accent-hover'
             }`}
           >
