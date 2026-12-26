@@ -15,6 +15,9 @@ import { getBrowserPage, getBrowserStatus, closeBrowser } from '../automation/br
 import { runSearchFetch, buildSearchQuery } from '../automation/search.js';
 import { runConnectBatch } from '../automation/connect.js';
 import { normalizeLinkedInUrl } from '../utils/normalizeUrl.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('route:automation');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -239,6 +242,7 @@ export function createAutomationRouter() {
         skippedCount,
         status: 'running',
       });
+      log.info('Created send run', { runId: String(run._id), targetCount: normalizedSelected.length, laterCount, skippedCount });
 
       let startedJob;
       try {

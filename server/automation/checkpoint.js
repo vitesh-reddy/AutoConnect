@@ -1,5 +1,8 @@
 import { SELECTORS, findFirstVisible } from './selectors.js';
 import { createAbortError } from './delay.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('checkpoint');
 
 const AUTH_GATE_PREFIXES = ['/login', '/uas/login', '/checkpoint', '/authwall', '/challenge'];
 
@@ -51,10 +54,12 @@ export async function ensureAuthenticated(page, { signal, requestManualAttention
     const issue = await detectCheckpoint(page);
     if (!issue) return;
 
+    log.warn('Checkpoint detected', { reason: issue.reason, url: page.url() });
     await requestManualAttention(issue);
     if (signal?.aborted) throw createAbortError();
 
     // Give LinkedIn a moment to finish redirecting after manual completion.
     await page.waitForTimeout(800);
+    log.debug('Re-checking page after manual resume', { url: page.url() });
   }
 }

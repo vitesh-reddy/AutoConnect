@@ -12,6 +12,8 @@ client/dist/
 # Legacy local runtime data and HTML snapshots
 data/
 debug/
+logs/
+debug.log
 
 specs/
 

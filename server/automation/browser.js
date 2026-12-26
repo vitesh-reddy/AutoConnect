@@ -1,6 +1,9 @@
 import fs from 'fs';
 import { chromium } from 'playwright';
 import { env } from '../config/env.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('browser');
 
 let activeContext = null;
 let activePage = null;
@@ -38,6 +41,7 @@ export function getBrowserStatus() {
 export async function getBrowserPage() {
   const status = getBrowserStatus();
   if (!status.ready) {
+    log.error('Chromium binary missing', { executablePath: status.executablePath });
     const err = new Error(
       `Playwright Chromium executable not found (${status.executablePath || 'unknown path'}). Run "npm run ensure:browser" from the repo root to install it.`
     );
@@ -48,6 +52,7 @@ export async function getBrowserPage() {
 
   if (!isContextUsable(activeContext)) {
     fs.mkdirSync(env.userDataDir, { recursive: true });
+    log.info('Launching persistent Chromium context', { userDataDir: env.userDataDir, executablePath: status.executablePath });
 
     activeContext = await chromium.launchPersistentContext(env.userDataDir, {
       headless: false,
@@ -56,6 +61,7 @@ export async function getBrowserPage() {
     });
 
     activeContext.on('close', () => {
+      log.debug('Chromium context closed event');
       activeContext = null;
       activePage = null;
     });
@@ -83,8 +89,9 @@ export async function closeBrowser() {
   if (ctx) {
     try {
       await ctx.close();
-    } catch {
-      // Context may already have been closed manually by the user.
+      log.info('Closed persistent Chromium context');
+    } catch (err) {
+      log.debug('Browser close ignored (already closed)', { error: err?.message });
     }
   }
 }

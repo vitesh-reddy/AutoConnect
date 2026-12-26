@@ -2,6 +2,9 @@ import { SELECTORS, GEO_REGIONS, GEO_ALIASES, COMPANY_ID_MAP, findFirstVisible }
 import { ensureAuthenticated } from './checkpoint.js';
 import { interruptibleDelay, randomIntInclusive, createAbortError } from './delay.js';
 import { normalizeLinkedInUrl } from '../utils/normalizeUrl.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('search');
 
 function quoteTerm(term) {
   return `"${String(term).replace(/"/g, '').trim()}"`;
@@ -500,11 +503,22 @@ export async function runSearchFetch(
   let consecutiveEmptyPages = 0;
 
   const initialUrl = query.companyFacetBaseUrl || query.url;
+  log.info('Starting search fetch', {
+    maxFetch,
+    maxPages,
+    mode: query.mode,
+    keywords: query.keywords,
+    geoUrns: query.geoUrns,
+    companyIds: query.companyIds,
+    unmappedAndCompany: query.unmappedAndCompany || undefined,
+    initialUrl,
+  });
   await page.goto(initialUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await ensureAuthenticated(page, { signal, requestManualAttention });
 
   // If auth redirect took us away from search results, navigate back once authenticated.
   if (!page.url().includes('/search/results/people')) {
+    log.debug('Redirected off search page after auth, re-navigating', { currentUrl: page.url() });
     await page.goto(initialUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
   }
 
@@ -512,13 +526,22 @@ export async function runSearchFetch(
   // Avoids dumping "Amazon" etc. into `keywords` (which pulls certifications & past mentions).
   if (query.unmappedAndCompany) {
     const applied = await tryApplyCurrentCompanyFilter(page, query.unmappedAndCompany, signal);
+    log.info('Dynamic Current companies filter result', {
+      company: query.unmappedAndCompany,
+      applied,
+      finalUrl: page.url(),
+    });
     if (!applied) {
       await page.goto(query.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
     }
   }
 
+  let stopReason = 'max_pages_reached';
   for (let pageNum = 1; pageNum <= maxPages; pageNum++) {
-    if (signal?.aborted) throw createAbortError();
+    if (signal?.aborted) {
+      stopReason = 'aborted';
+      throw createAbortError();
+    }
     await ensureAuthenticated(page, { signal, requestManualAttention });
 
     // Wait briefly for search cards to appear.
@@ -526,7 +549,11 @@ export async function runSearchFetch(
     await scrollPageSmoothly(page, signal);
 
     const { rawCount, profiles: cards, fingerprint } = await scrapeCardsOnPage(page);
-    if (rawCount === 0) break;
+    if (rawCount === 0) {
+      stopReason = 'no_cards_found';
+      log.debug('No search cards found on page', { pageNum, url: page.url() });
+      break;
+    }
 
     let addedOnPage = 0;
     for (const profile of cards) {
@@ -536,38 +563,63 @@ export async function runSearchFetch(
       if (collectedMap.size >= maxFetch) break;
     }
 
+    log.debug('Scraped search page', {
+      pageNum,
+      rawCount,
+      validCards: cards.length,
+      addedOnPage,
+      collected: collectedMap.size,
+      maxFetch,
+      consecutiveEmptyPages,
+      url: page.url(),
+    });
+
     emit('fetch_progress', {
       collected: collectedMap.size,
       target: maxFetch,
       page: pageNum,
     });
 
-    if (collectedMap.size >= maxFetch) break;
+    if (collectedMap.size >= maxFetch) {
+      stopReason = 'reached_max_fetch';
+      break;
+    }
 
     if (addedOnPage === 0) {
       consecutiveEmptyPages++;
       // Keep advancing past pages full of 1st-degree / Pending / duplicate cards,
       // but stop after several empty pages so stuck pagination never loops forever.
-      if (consecutiveEmptyPages >= maxEmptyPages) break;
+      if (consecutiveEmptyPages >= maxEmptyPages) {
+        stopReason = 'max_empty_pages';
+        break;
+      }
     } else {
       consecutiveEmptyPages = 0;
     }
 
     const nextBtn = await findFirstVisible(page, SELECTORS.searchNextButton, 2000);
-    if (!nextBtn) break;
+    if (!nextBtn) {
+      stopReason = 'next_button_missing';
+      break;
+    }
 
     const isDisabled =
       (await nextBtn.isDisabled().catch(() => true)) ||
       (await nextBtn.getAttribute('aria-disabled').catch(() => null)) === 'true';
-    if (isDisabled) break;
+    if (isDisabled) {
+      stopReason = 'next_button_disabled';
+      break;
+    }
 
     const prevUrl = page.url();
     await nextBtn.click({ timeout: 8000 }).catch(() => null);
-    await waitForPageChange(page, prevUrl, fingerprint, signal);
+    const changed = await waitForPageChange(page, prevUrl, fingerprint, signal);
+    log.debug('Paginated to next page', { fromPage: pageNum, changed, url: page.url() });
     await interruptibleDelay(randomIntInclusive(1, 2), signal);
     await page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
   }
 
+  log.info('Search fetch complete', { collected: collectedMap.size, maxFetch, stopReason });
   return {
     profiles: [...collectedMap.values()],
     query,

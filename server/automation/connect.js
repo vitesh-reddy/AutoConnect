@@ -8,6 +8,9 @@ import {
 } from './selectors.js';
 import { ensureAuthenticated } from './checkpoint.js';
 import { interruptibleDelay, randomIntInclusive, createAbortError } from './delay.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('connect');
 
 /**
  * Pure classification helper for invite confirmation modal state.
@@ -115,6 +118,7 @@ async function handleInviteDialogOrConfirm(page) {
     hasEmailInput: Boolean(emailInput),
     bodyText,
   });
+  log.debug('Classified invite modal', { hasModal: Boolean(modal), action: decision.action, errorReason: decision.errorReason || null, url: page.url() });
 
   if (decision.action === 'rate_limited') {
     if (modal) await dismissModal(page, modal);
@@ -176,6 +180,7 @@ async function processSingleProfile(page, authCtx) {
   // 2. Direct Connect button/link in primary action bar.
   const directConnect = await findFirstVisible(scope, SELECTORS.primaryConnect, 1500);
   if (directConnect) {
+    log.debug('Using direct Connect button', { url: page.url() });
     await triggerConnectElement(page, directConnect);
     if (authCtx) await ensureAuthenticated(page, authCtx);
     return handleInviteDialogOrConfirm(page);
@@ -190,6 +195,7 @@ async function processSingleProfile(page, authCtx) {
     if (menuScope) {
       const menuConnect = await findFirstVisible(menuScope, SELECTORS.menuConnect, 1200);
       if (menuConnect) {
+        log.debug('Using More menu Connect option', { url: page.url() });
         await triggerConnectElement(page, menuConnect);
         if (authCtx) await ensureAuthenticated(page, authCtx);
         return handleInviteDialogOrConfirm(page);
@@ -222,6 +228,7 @@ export async function runConnectBatch(
   let failedCount = 0;
   let finalStatus = 'completed';
   let abortReason = null;
+  log.info('Starting connect batch', { total: profiles.length, minDelaySec, maxDelaySec });
 
   for (let i = 0; i < profiles.length; i++) {
     if (signal?.aborted) {
@@ -265,6 +272,7 @@ export async function runConnectBatch(
     if (outcome.state === 'rate_limited') {
       finalStatus = 'rate_limited';
       abortReason = outcome.errorReason || 'LinkedIn weekly invitation limit reached';
+      log.warn('Weekly invitation limit detected — halting batch', { index: i + 1, total: profiles.length, name: profile.name, profileUrl: profile.profileUrl });
       emit('send_progress', {
         index: i + 1,
         total: profiles.length,
@@ -280,6 +288,14 @@ export async function runConnectBatch(
 
     if (outcome.state === 'sent') sentCount++;
     if (outcome.state === 'failed') failedCount++;
+    log.info('Profile processed', {
+      index: i + 1,
+      total: profiles.length,
+      name: profile.name,
+      profileUrl: profile.profileUrl,
+      state: outcome.state,
+      errorReason: outcome.errorReason || null,
+    });
 
     // Persist immediately BEFORE waiting for the next profile (ADR-007).
     await onProfileComplete({
@@ -307,6 +323,7 @@ export async function runConnectBatch(
     const delaySec = isShortSkip
       ? randomIntInclusive(2, 4)
       : randomIntInclusive(minDelaySec, maxDelaySec);
+    log.debug('Waiting before next profile', { delaySec, nextProfileName, isShortSkip });
 
     try {
       await interruptibleDelay(delaySec, signal, (remainingSec, totalDelaySec) => {
@@ -322,5 +339,6 @@ export async function runConnectBatch(
     }
   }
 
+  log.info('Connect batch finished', { status: finalStatus, abortReason, sentCount, failedCount });
   return { status: finalStatus, abortReason, sentCount, failedCount };
 }

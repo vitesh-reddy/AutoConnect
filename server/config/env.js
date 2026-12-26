@@ -10,12 +10,14 @@ export const REPO_ROOT = path.resolve(__dirname, '..', '..');
 dotenv.config({ path: path.join(REPO_ROOT, '.env') });
 
 const rawUserDataDir = process.env.PLAYWRIGHT_USER_DATA_DIR || './playwright-profile';
+const rawLogFile = process.env.LOG_FILE || './logs/app.log';
 
 export const env = {
   host: (process.env.HOST || '127.0.0.1').trim(),
   port: Number.parseInt(process.env.PORT || '4000', 10) || 4000,
   mongoUri: (process.env.MONGODB_URI || '').trim(),
   userDataDir: path.resolve(REPO_ROOT, rawUserDataDir),
+  logFile: path.resolve(REPO_ROOT, rawLogFile),
   legacyLogPath: path.join(REPO_ROOT, 'data', 'profiles_log.md'),
 };
 

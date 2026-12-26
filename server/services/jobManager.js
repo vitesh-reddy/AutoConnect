@@ -1,5 +1,8 @@
 import crypto from 'crypto';
 import { createAbortError } from '../automation/delay.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('job');
 
 const MAX_REPLAY_EVENTS = 250;
 const HEARTBEAT_MS = 15000;
@@ -48,6 +51,9 @@ export class JobManager {
     };
 
     const emit = (event, data) => {
+      if (event === 'job_done') {
+        log.info('Job finished', { jobId, type, status: data?.status, summary: data?.summary, message: data?.message });
+      }
       const entry = { event, data, ts: Date.now() };
       job.events.push(entry);
       if (job.events.length > MAX_REPLAY_EVENTS) {
@@ -66,6 +72,7 @@ export class JobManager {
     const requestManualAttention = async ({ reason, message }) => {
       if (abortController.signal.aborted) throw createAbortError();
       job.state = 'paused_for_attention';
+      log.warn('Job paused for manual attention', { jobId, type, reason, message });
       emit('needs_attention', { reason, message });
 
       let resolveResume;
@@ -83,6 +90,7 @@ export class JobManager {
       try {
         await Promise.race([resumePromise, abortPromise]);
         job.state = 'running';
+        log.info('Job resumed', { jobId, type });
         emit('resumed', { message: 'Resuming automation...' });
       } finally {
         abortController.signal.removeEventListener('abort', onAbort);
@@ -103,6 +111,7 @@ export class JobManager {
 
     this.activeJob = job;
     this.jobs.set(jobId, job);
+    log.info('Job started', { jobId, type });
 
     job.completionPromise = (async () => {
       try {
@@ -114,6 +123,8 @@ export class JobManager {
         });
       } catch (err) {
         const isAbort = err.name === 'AbortError' || abortController.signal.aborted;
+        if (isAbort) log.info('Job aborted', { jobId, type });
+        else log.error('Job runner failed', { jobId, type, error: err });
         emit('job_done', {
           type,
           status: isAbort ? 'aborted' : 'failed',
@@ -168,6 +179,7 @@ export class JobManager {
       return { ok: true, status: 'idle' };
     }
     job.state = 'aborting';
+    log.info('Job abort requested', { jobId, type: job.type });
     job.abortController.abort();
     return { ok: true, status: 'aborting' };
   }

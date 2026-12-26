@@ -12,6 +12,9 @@ import { createProfilesRouter } from './routes/profiles.js';
 import { createRunsRouter } from './routes/runs.js';
 import { jobManager } from './services/jobManager.js';
 import { closeBrowser, getBrowserStatus } from './automation/browser.js';
+import { createLogger } from './utils/logger.js';
+
+const log = createLogger('server');
 
 const ALLOWED_ORIGINS = new Set([
   'http://127.0.0.1:5173',
@@ -66,8 +69,17 @@ export function createApp() {
   }
 
   // eslint-disable-next-line no-unused-vars
-  app.use((err, _req, res, _next) => {
+  app.use((err, req, res, _next) => {
     const status = err.status || (err.name === 'ValidationError' ? 400 : 500);
+    const meta = {
+      method: req.method,
+      url: req.originalUrl,
+      status,
+      code: err.code || 'INTERNAL_ERROR',
+      error: status >= 500 ? err : err.message,
+    };
+    if (status >= 500) log.error('Unhandled request error', meta);
+    else log.warn('Request rejected', meta);
     res.status(status).json({
       error: err.message || 'Internal server error.',
       code: err.code || 'INTERNAL_ERROR',
@@ -87,6 +99,7 @@ if (isDirectRun) {
   const shutdown = async (signal) => {
     if (shuttingDown) return;
     shuttingDown = true;
+    log.info('Shutdown initiated', { signal });
     console.log(`\nReceived ${signal}. Shutting down cleanly...`);
 
     try {
@@ -120,9 +133,23 @@ if (isDirectRun) {
 
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('unhandledRejection', (reason) => {
+    log.error('Unhandled promise rejection', { error: reason });
+  });
+  process.on('uncaughtException', (err) => {
+    log.error('Uncaught exception', { error: err });
+    console.error(`Uncaught exception: ${err.message}`);
+    process.exit(1);
+  });
 
   (async () => {
     const browserStatus = getBrowserStatus();
+    log.info('Server booting', {
+      host: env.host,
+      port: env.port,
+      browserReady: browserStatus.ready,
+      logFile: env.logFile,
+    });
     if (browserStatus.ready) {
       console.log(`✅ Playwright Chromium ready: ${browserStatus.executablePath}`);
     } else {
@@ -133,7 +160,9 @@ if (isDirectRun) {
     }
     await connectDb();
     server = app.listen(env.port, env.host, () => {
+      log.info('Server listening', { url: `http://${env.host}:${env.port}` });
       console.log(`Server listening on http://${env.host}:${env.port}`);
+      console.log(`Debug log file: ${env.logFile}`);
     });
   })();
 }
