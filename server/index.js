@@ -1,6 +1,6 @@
 import express from 'express';
-import cors from 'cors';
 import fs from 'fs';
+import mongoose from 'mongoose';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { env, REPO_ROOT } from './config/env.js';
@@ -10,40 +10,32 @@ import { createSettingsRouter } from './routes/settings.js';
 import { createAutomationRouter } from './routes/automation.js';
 import { createProfilesRouter } from './routes/profiles.js';
 import { createRunsRouter } from './routes/runs.js';
+import { closeInterruptedRuns, STALE_RUN_MS } from './services/interruptedRuns.js';
 import { jobManager } from './services/jobManager.js';
+import { requestGuard } from './services/requestGuard.js';
+import { handleShutdown } from './services/shutdown.js';
 import { closeBrowser, getBrowserStatus } from './automation/browser.js';
 import { createLogger } from './utils/logger.js';
 
 const log = createLogger('server');
 
-const ALLOWED_ORIGINS = new Set([
-  'http://127.0.0.1:5173',
-  'http://localhost:5173',
-  `http://${env.host}:${env.port}`,
-  `http://localhost:${env.port}`,
-]);
+const DEFAULT_CLIENT_DIST = path.join(REPO_ROOT, 'client', 'dist');
 
-export function createApp() {
+export function createApp({ clientDist = DEFAULT_CLIENT_DIST, jobs = jobManager, automation } = {}) {
   const app = express();
 
-  app.use(
-    cors({
-      origin(origin, callback) {
-        if (!origin || ALLOWED_ORIGINS.has(origin)) {
-          return callback(null, true);
-        }
-        const err = new Error(`Origin not allowed by CORS: ${origin}`);
-        err.status = 403;
-        err.code = 'CORS_ORIGIN_DENIED';
-        return callback(err);
-      },
-    })
-  );
+  app.use(requestGuard);
   app.use(express.json({ limit: '2mb' }));
 
-  app.use('/api/health', createHealthRouter({ getActiveJob: () => jobManager.getActiveJobSummary() }));
+  app.use(
+    '/api/health',
+    createHealthRouter({
+      getActiveJob: () => jobs.getActiveJobSummary(),
+      browserStatus: automation?.getBrowserStatus,
+    })
+  );
   app.use('/api/settings', createSettingsRouter());
-  app.use('/api/automation', createAutomationRouter());
+  app.use('/api/automation', createAutomationRouter({ jobs, automation }));
   app.use('/api/profiles', createProfilesRouter());
   app.use('/api/runs', createRunsRouter());
 
@@ -52,7 +44,7 @@ export function createApp() {
   });
 
   // Serve built React app from client/dist for single-host `npm start`.
-  const clientDistDir = path.join(REPO_ROOT, 'client', 'dist');
+  const clientDistDir = path.resolve(clientDist);
   const clientIndexPath = path.join(clientDistDir, 'index.html');
   if (fs.existsSync(clientIndexPath)) {
     app.use(express.static(clientDistDir));
@@ -71,18 +63,19 @@ export function createApp() {
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, _next) => {
     const status = err.status || (err.name === 'ValidationError' ? 400 : 500);
+    const code = err.code || (err.type === 'entity.parse.failed' ? 'INVALID_JSON' : 'INTERNAL_ERROR');
     const meta = {
       method: req.method,
       url: req.originalUrl,
       status,
-      code: err.code || 'INTERNAL_ERROR',
+      code,
       error: status >= 500 ? err : err.message,
     };
     if (status >= 500) log.error('Unhandled request error', meta);
     else log.warn('Request rejected', meta);
     res.status(status).json({
       error: err.message || 'Internal server error.',
-      code: err.code || 'INTERNAL_ERROR',
+      code,
     });
   });
 
@@ -94,52 +87,27 @@ const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURL
 if (isDirectRun) {
   const app = createApp();
   let server = null;
-  let shuttingDown = false;
 
-  const shutdown = async (signal) => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    log.info('Shutdown initiated', { signal });
-    console.log(`\nReceived ${signal}. Shutting down cleanly...`);
-
-    try {
-      await Promise.race([
-        jobManager.abortActiveJob(),
-        new Promise((resolve) => setTimeout(resolve, 5000)),
-      ]);
-    } catch (err) {
-      console.error(`Error aborting active job: ${err.message}`);
-    }
-
-    try {
-      await closeBrowser();
-    } catch (err) {
-      console.error(`Error closing browser: ${err.message}`);
-    }
-
-    try {
-      await disconnectDb();
-    } catch (err) {
-      console.error(`Error closing MongoDB connection: ${err.message}`);
-    }
-
-    if (server) {
-      server.close(() => process.exit(0));
-      setTimeout(() => process.exit(0), 2000).unref();
-    } else {
-      process.exit(0);
-    }
-  };
-
-  process.on('SIGINT', () => shutdown('SIGINT'));
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
-  process.on('unhandledRejection', (reason) => {
-    log.error('Unhandled promise rejection', { error: reason });
+  handleShutdown({
+    abortJob: () => jobManager.abortActiveJob(),
+    closeBrowser,
+    disconnectDb,
+    closeServer: () =>
+      new Promise((resolve) => {
+        if (!server) return resolve();
+        server.close(resolve);
+        server.closeAllConnections();
+      }),
   });
-  process.on('uncaughtException', (err) => {
-    log.error('Uncaught exception', { error: err });
-    console.error(`Uncaught exception: ${err.message}`);
-    process.exit(1);
+
+  // Runs once the database is first reachable, then again when a run that crashed just before this
+  // start is old enough to be told apart from one still going on another device.
+  const bootedAt = new Date();
+  mongoose.connection.once('connected', () => {
+    const cleanUp = () =>
+      closeInterruptedRuns(bootedAt).catch((err) => log.error('Could not close interrupted runs', { error: err }));
+    cleanUp();
+    setTimeout(cleanUp, STALE_RUN_MS).unref();
   });
 
   (async () => {

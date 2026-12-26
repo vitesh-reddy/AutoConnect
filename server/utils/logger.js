@@ -6,7 +6,7 @@ const MAX_LOG_BYTES = 5 * 1024 * 1024; // 5 MB active + 1 rotated backup (.1.log
 const SECRET_KEY_RE = /uri|password|passwd|secret|token|cookie|authorization/i;
 const MONGO_URI_RE = /mongodb(?:\+srv)?:\/\/[^\s"'`]+/gi;
 
-function redactString(value) {
+export function redactString(value) {
   return String(value).replace(MONGO_URI_RE, 'mongodb://<redacted>');
 }
 
