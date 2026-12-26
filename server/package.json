@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "test": "node --test",
+    "test": "node --import ./test-helpers/testEnv.js --test",
     "ensure:browser": "playwright install chromium",
     "postinstall": "node scripts/ensureBrowser.js",
     "import:legacy": "node scripts/importLegacyLog.js"
@@ -17,5 +17,8 @@
     "express": "^4.21.2",
     "mongoose": "^8.9.5",
     "playwright": "1.60.0"
+  },
+  "devDependencies": {
+    "mongodb-memory-server-core": "^12.1.0"
   }
 }
