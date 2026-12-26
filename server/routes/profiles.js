@@ -3,6 +3,33 @@ import mongoose from 'mongoose';
 import { getDbState } from '../config/db.js';
 import { Profile } from '../models/Profile.js';
 import { upsertLaterProfiles, upsertSkippedProfiles } from '../services/profileDecisions.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('route:profiles');
+
+const ACTIONABLE_STATUSES = ['later', 'failed', 'skipped'];
+
+function parseValidObjectIds(rawIds) {
+  if (!Array.isArray(rawIds) || rawIds.length === 0) {
+    return { error: 'ids must be a non-empty array.' };
+  }
+  if (rawIds.length > 500) {
+    return { error: 'Cannot update more than 500 profiles at once.' };
+  }
+  const unique = [];
+  const seen = new Set();
+  for (const raw of rawIds) {
+    const str = String(raw || '').trim();
+    if (!mongoose.isValidObjectId(str)) {
+      return { error: `Invalid profile ID: ${str || '(empty)'}.` };
+    }
+    if (!seen.has(str)) {
+      seen.add(str);
+      unique.push(new mongoose.Types.ObjectId(str));
+    }
+  }
+  return { ids: unique };
+}
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -166,6 +193,67 @@ export function createProfilesRouter() {
           blankCompanyCount,
         },
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/bulk-update', async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const parsed = parseValidObjectIds(body.ids);
+      if (parsed.error) {
+        return res.status(400).json({ error: parsed.error, code: 'INVALID_IDS' });
+      }
+      if (body.status !== 'later' && body.status !== 'skipped') {
+        return res.status(400).json({
+          error: 'status must be "later" or "skipped".',
+          code: 'INVALID_STATUS',
+        });
+      }
+
+      const setFields = {
+        status: body.status,
+        errorReason: null,
+      };
+      if (body.status === 'later') {
+        setFields.skipNote = '';
+      } else if (body.skipNote !== undefined) {
+        const note = String(body.skipNote).trim();
+        if (note.length > 500) {
+          return res.status(400).json({ error: 'skipNote cannot exceed 500 characters.', code: 'NOTE_TOO_LONG' });
+        }
+        setFields.skipNote = note;
+      }
+
+      const result = await Profile.updateMany(
+        { _id: { $in: parsed.ids }, status: { $in: ACTIONABLE_STATUSES } },
+        { $set: setFields }
+      );
+      log.info('Bulk updated profiles', { status: body.status, requested: parsed.ids.length, updatedCount: result.modifiedCount ?? 0 });
+      res.json({
+        matchedCount: result.matchedCount ?? 0,
+        updatedCount: result.modifiedCount ?? 0,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/bulk-delete', async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const parsed = parseValidObjectIds(body.ids);
+      if (parsed.error) {
+        return res.status(400).json({ error: parsed.error, code: 'INVALID_IDS' });
+      }
+
+      const result = await Profile.deleteMany({
+        _id: { $in: parsed.ids },
+        status: { $in: ACTIONABLE_STATUSES },
+      });
+      log.info('Bulk deleted profiles', { requested: parsed.ids.length, deletedCount: result.deletedCount ?? 0 });
+      res.json({ deletedCount: result.deletedCount ?? 0 });
     } catch (err) {
       next(err);
     }

@@ -247,9 +247,70 @@ test('all route validation, 409 lock, SSE, CRUD, and pagination branches against
     assert.equal(deleted.status, 200);
     assert.equal(deleted.json.deleted, true);
     createdProfileId = null;
+
+    // --- Bulk update & delete (must skip sent/accepted records) ---
+    assert.equal((await apiFetch('/api/profiles/bulk-update', { method: 'POST', body: JSON.stringify({}) })).status, 400);
+    assert.equal((await apiFetch('/api/profiles/bulk-update', { method: 'POST', body: JSON.stringify({ ids: ['bad'], status: 'later' }) })).status, 400);
+    assert.equal((await apiFetch('/api/profiles/bulk-update', { method: 'POST', body: JSON.stringify({ ids: ['000000000000000000000000'], status: 'sent' }) })).status, 400);
+    assert.equal((await apiFetch('/api/profiles/bulk-delete', { method: 'POST', body: JSON.stringify({}) })).status, 400);
+
+    const bulkSeed = await apiFetch('/api/profiles/save-decisions', {
+      method: 'POST',
+      body: JSON.stringify({
+        laterProfiles: [
+          { profileUrl: 'https://www.linkedin.com/in/__bulk-test-1__', name: 'Bulk One', company: 'BulkCo' },
+          { profileUrl: 'https://www.linkedin.com/in/__bulk-test-2__', name: 'Bulk Two', company: 'BulkCo' },
+        ],
+        skippedProfiles: [],
+        searchContext: { company: 'BulkCo', mode: 'AND' },
+      }),
+    });
+    assert.equal(bulkSeed.status, 200);
+    const bulkListed = await apiFetch('/api/profiles?status=later&company=BulkCo');
+    assert.equal(bulkListed.json.items.length, 2);
+    const bulkIds = bulkListed.json.items.map((row) => row._id);
+
+    const bulkSkip = await apiFetch('/api/profiles/bulk-update', {
+      method: 'POST',
+      body: JSON.stringify({ ids: bulkIds, status: 'skipped', skipNote: 'Bulk reason' }),
+    });
+    assert.equal(bulkSkip.status, 200);
+    assert.equal(bulkSkip.json.updatedCount, 2);
+
+    const bulkVerifySkipped = await apiFetch('/api/profiles?status=skipped&company=BulkCo');
+    assert.equal(bulkVerifySkipped.json.items.length, 2);
+    assert.equal(bulkVerifySkipped.json.items[0].skipNote, 'Bulk reason');
+
+    const bulkLater = await apiFetch('/api/profiles/bulk-update', {
+      method: 'POST',
+      body: JSON.stringify({ ids: bulkIds, status: 'later' }),
+    });
+    assert.equal(bulkLater.status, 200);
+    assert.equal(bulkLater.json.updatedCount, 2);
+
+    // Ensure bulk-delete cannot remove a `sent` record even if its ID is supplied.
+    const anySent = await apiFetch('/api/profiles?status=sent&limit=1');
+    const guardIds = anySent.json.items.length > 0 ? [...bulkIds, anySent.json.items[0]._id] : bulkIds;
+    const bulkDel = await apiFetch('/api/profiles/bulk-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids: guardIds }),
+    });
+    assert.equal(bulkDel.status, 200);
+    assert.equal(bulkDel.json.deletedCount, 2);
+    if (anySent.json.items.length > 0) {
+      const stillThere = await apiFetch(`/api/profiles?status=sent&q=${encodeURIComponent(anySent.json.items[0].name)}`);
+      assert.ok(stillThere.json.items.some((r) => r._id === anySent.json.items[0]._id));
+    }
   } finally {
     if (createdProfileId) {
       await apiFetch(`/api/profiles/${createdProfileId}`, { method: 'DELETE' }).catch(() => {});
+    }
+    const leftoverBulk = await apiFetch('/api/profiles?company=BulkCo').catch(() => null);
+    if (leftoverBulk?.json?.items?.length) {
+      await apiFetch('/api/profiles/bulk-delete', {
+        method: 'POST',
+        body: JSON.stringify({ ids: leftoverBulk.json.items.map((r) => r._id) }),
+      }).catch(() => {});
     }
     if (originalSettings) {
       await Settings.updateOne(

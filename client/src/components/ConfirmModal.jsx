@@ -7,6 +7,10 @@ export default function ConfirmModal({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   destructive = false,
+  inputLabel,
+  inputPlaceholder,
+  inputValue,
+  onInputChange,
   onCancel,
   onConfirm,
 }) {
@@ -39,6 +43,29 @@ export default function ConfirmModal({
         </h2>
         {description && (
           <p className="mt-2 text-[13.5px] leading-relaxed text-quiet">{description}</p>
+        )}
+
+        {onInputChange && (
+          <div className="mt-4">
+            {inputLabel && (
+              <label htmlFor="confirm-modal-input" className="mb-1.5 block text-[12.5px] font-medium text-ink">
+                {inputLabel}
+              </label>
+            )}
+            <input
+              id="confirm-modal-input"
+              type="text"
+              maxLength={500}
+              autoFocus
+              placeholder={inputPlaceholder || ''}
+              value={inputValue ?? ''}
+              onChange={(e) => onInputChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') onConfirm?.();
+              }}
+              className="h-9 w-full rounded-control border border-line-strong bg-subtle px-3 text-[13px] text-ink placeholder:text-faint"
+            />
+          </div>
         )}
 
         <div className="mt-6 flex justify-end gap-2.5">
