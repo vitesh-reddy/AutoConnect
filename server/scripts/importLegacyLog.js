@@ -62,7 +62,8 @@ export function parseLegacySentProfiles(content) {
     if (!profileUrl) continue;
 
     const parsedDate = Date.parse(timestampRaw);
-    const sentAt = Number.isFinite(parsedDate) ? new Date(parsedDate) : new Date();
+    // An unknown date stays empty: today's date would count an old invite toward the 24-hour total.
+    const sentAt = Number.isFinite(parsedDate) ? new Date(parsedDate) : null;
     const unescape = (s) => s.replace(/\\\|/g, '|').trim();
 
     if (!byUrl.has(profileUrl)) {

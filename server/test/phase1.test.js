@@ -1,3 +1,4 @@
+import '../test-helpers/testEnv.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs';
@@ -68,6 +69,15 @@ test('parseLegacySentProfiles imports only Live Request Sent rows and handles ed
   assert.equal(records[2].profileUrl, 'https://www.linkedin.com/in/split-user');
   assert.equal(records[2].headline, 'Android Developer');
   assert.deepEqual(parseLegacySentProfiles(''), []);
+});
+
+test('a legacy row with no readable date is imported without one, so it does not count as sent today', () => {
+  const row = (slug, date) => `| ${slug} | Dev | N/A | [Profile](https://www.linkedin.com/in/${slug}) | Live Request Sent | ${date} |`;
+  const records = parseLegacySentProfiles([row('dated', '2026-12-01T10:00:00.000Z'), row('undated', 'yesterday-ish'), row('blank', '')].join('\n'));
+  assert.deepEqual(
+    records.map((r) => [r.name, r.status, r.sentAt]),
+    [['dated', 'sent', new Date('2026-12-01T10:00:00.000Z')], ['undated', 'sent', null], ['blank', 'sent', null]]
+  );
 });
 
 test('createLogger writes formatted lines, redacts secrets, and rotates oversized files', () => {

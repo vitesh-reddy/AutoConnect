@@ -42,5 +42,9 @@ export function normalizeLinkedInUrl(rawUrl) {
   slug = slug.trim().replace(/\/+$/, '').toLowerCase();
   if (!slug) return null;
 
+  // A decoded separator would make the URL point at someone else. Everything else stays decoded:
+  // this URL is the unique key of rows already saved.
+  slug = slug.replace(/[/\\?#]/g, (char) => encodeURIComponent(char).toLowerCase());
+
   return `https://www.linkedin.com/in/${slug}`;
 }

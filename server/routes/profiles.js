@@ -8,6 +8,18 @@ import { createLogger } from '../utils/logger.js';
 const log = createLogger('route:profiles');
 
 const ACTIONABLE_STATUSES = ['later', 'failed', 'skipped'];
+const MAX_PAGE = 1_000_000; // Keeps skip() within what MongoDB accepts.
+
+/** The date History shows for a row; keep it the same as getItemDate() in client/src/pages/HistoryPage.jsx. */
+const SHOWN_DATE = {
+  $switch: {
+    branches: [
+      { case: { $eq: ['$status', 'accepted'] }, then: { $ifNull: ['$acceptedAt', '$updatedAt'] } },
+      { case: { $eq: ['$status', 'sent'] }, then: { $ifNull: ['$sentAt', '$updatedAt'] } },
+    ],
+    default: '$updatedAt',
+  },
+};
 
 function parseValidObjectIds(rawIds) {
   if (!Array.isArray(rawIds) || rawIds.length === 0) {
@@ -29,6 +41,17 @@ function parseValidObjectIds(rawIds) {
     }
   }
   return { ids: unique };
+}
+
+/** Answers a status change or removal that matched no actionable row. */
+async function rejectUnmatched(id, res) {
+  if (!(await Profile.exists({ _id: id }))) {
+    return res.status(404).json({ error: 'Profile not found.', code: 'NOT_FOUND' });
+  }
+  return res.status(409).json({
+    error: 'This person has already been invited or is connected, so this row cannot be moved or removed.',
+    code: 'STATUS_LOCKED',
+  });
 }
 
 function escapeRegex(value) {
@@ -93,7 +116,7 @@ export function createProfilesRouter() {
       const location = String(req.query.location || '').trim();
       const range = String(req.query.range || 'all').toLowerCase();
       const sortParam = String(req.query.sort || 'newest').toLowerCase();
-      const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+      const page = Math.min(MAX_PAGE, Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1));
       const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '25'), 10) || 25));
 
       const andClauses = [];
@@ -120,9 +143,7 @@ export function createProfilesRouter() {
           const days = range === '7d' ? 7 : 30;
           since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
         }
-        andClauses.push({
-          $or: [{ sentAt: { $gte: since } }, { sentAt: null, updatedAt: { $gte: since } }],
-        });
+        andClauses.push({ $expr: { $gte: [SHOWN_DATE, since] } });
       }
 
       if (q) {
@@ -140,22 +161,26 @@ export function createProfilesRouter() {
 
       const filter = andClauses.length > 0 ? { $and: andClauses } : {};
 
+      // Bulk actions give many rows the same date; without _id, pages could repeat or drop them.
       const sortMap = {
-        newest: { updatedAt: -1 },
-        oldest: { updatedAt: 1 },
-        name_asc: { name: 1, updatedAt: -1 },
-        company_asc: { company: 1, name: 1 },
+        newest: { shownDate: -1, _id: -1 },
+        oldest: { shownDate: 1, _id: 1 },
+        name_asc: { name: 1, shownDate: -1, _id: -1 },
+        company_asc: { company: 1, name: 1, _id: 1 },
       };
-      const sortSpec = sortMap[sortParam] || sortMap.newest;
+      const sortSpec = Object.hasOwn(sortMap, sortParam) ? sortMap[sortParam] : sortMap.newest;
 
       // Keep status counts scoped to company/location/range/search or global?
       // Global status counts on top tabs feel stable and clear while `total` reflects active filters.
       const [items, total, groupedCounts, companyFacet, locationFacet, blankCompanyCount] = await Promise.all([
-        Profile.find(filter)
-          .sort(sortSpec)
-          .skip((page - 1) * limit)
-          .limit(limit)
-          .lean(),
+        Profile.aggregate([
+          { $match: filter },
+          { $addFields: { shownDate: SHOWN_DATE } },
+          { $sort: sortSpec },
+          { $skip: (page - 1) * limit },
+          { $limit: limit },
+          { $unset: 'shownDate' },
+        ]),
         Profile.countDocuments(filter),
         Profile.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
         Profile.aggregate([
@@ -219,7 +244,7 @@ export function createProfilesRouter() {
       if (body.status === 'later') {
         setFields.skipNote = '';
       } else if (body.skipNote !== undefined) {
-        const note = String(body.skipNote).trim();
+        const note = String(body.skipNote ?? '').trim();
         if (note.length > 500) {
           return res.status(400).json({ error: 'skipNote cannot exceed 500 characters.', code: 'NOTE_TOO_LONG' });
         }
@@ -269,24 +294,30 @@ export function createProfilesRouter() {
       const body = req.body || {};
       const update = {};
       if (body.skipNote !== undefined) {
-        const note = String(body.skipNote).trim();
+        const note = String(body.skipNote ?? '').trim();
         if (note.length > 500) {
           return res.status(400).json({ error: 'skipNote cannot exceed 500 characters.', code: 'NOTE_TOO_LONG' });
         }
         update.skipNote = note;
       }
-      if (body.status === 'skipped' || body.status === 'later') {
+      const filter = { _id: id };
+      if (body.status !== undefined) {
+        if (body.status !== 'later' && body.status !== 'skipped') {
+          return res.status(400).json({ error: 'status must be "later" or "skipped".', code: 'INVALID_STATUS' });
+        }
+        filter.status = { $in: ACTIONABLE_STATUSES };
         update.status = body.status;
         update.errorReason = null;
         if (body.status === 'later') {
           update.skipNote = '';
         }
       }
-
-      const updated = await Profile.findByIdAndUpdate(id, { $set: update }, { new: true }).lean();
-      if (!updated) {
-        return res.status(404).json({ error: 'Profile not found.', code: 'NOT_FOUND' });
+      if (Object.keys(update).length === 0) {
+        return res.status(400).json({ error: 'Provide a skipNote or a status to update.', code: 'EMPTY_UPDATE' });
       }
+
+      const updated = await Profile.findOneAndUpdate(filter, { $set: update }, { new: true }).lean();
+      if (!updated) return rejectUnmatched(id, res);
       res.json(updated);
     } catch (err) {
       next(err);
@@ -299,10 +330,8 @@ export function createProfilesRouter() {
       if (!mongoose.isValidObjectId(id)) {
         return res.status(400).json({ error: 'Invalid profile ID.', code: 'INVALID_ID' });
       }
-      const deleted = await Profile.findByIdAndDelete(id).lean();
-      if (!deleted) {
-        return res.status(404).json({ error: 'Profile not found.', code: 'NOT_FOUND' });
-      }
+      const deleted = await Profile.findOneAndDelete({ _id: id, status: { $in: ACTIONABLE_STATUSES } }).lean();
+      if (!deleted) return rejectUnmatched(id, res);
       res.json({ deleted: true, id: String(deleted._id) });
     } catch (err) {
       next(err);

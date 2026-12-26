@@ -55,7 +55,9 @@ export function validateSettingsUpdate(payload, current = DEFAULT_SETTINGS) {
 
   for (const [field, { min, max }] of Object.entries(SETTINGS_BOUNDS)) {
     if (payload[field] === undefined) continue;
-    const value = Number(payload[field]);
+    const raw = payload[field];
+    // Number() alone would turn `true` into 1 and `[20]` into 20.
+    const value = ['number', 'string'].includes(typeof raw) ? Number(raw) : NaN;
     if (!Number.isInteger(value) || value < min || value > max) {
       return {
         valid: false,
