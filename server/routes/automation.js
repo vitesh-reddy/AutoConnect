@@ -6,8 +6,11 @@ import { getOrCreateSettings } from '../models/Settings.js';
 import { jobManager } from '../services/jobManager.js';
 import { deduplicateProfiles } from '../services/deduplicate.js';
 import {
+  INVITED_STATUSES,
   extractProfileMeta,
   normalizeSearchContext,
+  saveUnlessInvited,
+  searchContextFields,
   upsertLaterProfiles,
   upsertSkippedProfiles,
 } from '../services/profileDecisions.js';
@@ -20,6 +23,15 @@ import { createLogger } from '../utils/logger.js';
 const log = createLogger('route:automation');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+const DEFAULT_AUTOMATION = { getBrowserStatus, getBrowserPage, closeBrowser, runSearchFetch, runConnectBatch };
+
+/** `stopReason` values of a search that was cut short but still returned the profiles it had found. */
+const EARLY_STOPS = {
+  aborted: { status: 'aborted', reason: 'Stopped before the search finished. ' },
+  window_closed: { status: 'aborted', reason: 'The browser window was closed before the search finished. ' },
+  interrupted: { status: 'failed', reason: 'The search stopped early because of a problem on LinkedIn. ' },
+};
 
 function parseOp(value, fallback) {
   if (value === undefined) return fallback;
@@ -74,7 +86,12 @@ function sanitizeSearchParams(body = {}) {
   };
 }
 
-export function createAutomationRouter() {
+/** `jobs` and `automation` are replaceable so tests can run the real routes without Chromium. */
+export function createAutomationRouter({ jobs = jobManager, automation = {} } = {}) {
+  const { getBrowserStatus, getBrowserPage, closeBrowser, runSearchFetch, runConnectBatch } = {
+    ...DEFAULT_AUTOMATION,
+    ...automation,
+  };
   const router = express.Router();
 
   const requireDb = (_req, res, next) => {
@@ -117,7 +134,7 @@ export function createAutomationRouter() {
         });
       }
 
-      const { jobId } = jobManager.startJob({
+      const { jobId } = jobs.startJob({
         type: 'fetch',
         runner: async ({ signal, emit, requestManualAttention }) => {
           let fetchCompleted = false;
@@ -125,19 +142,22 @@ export function createAutomationRouter() {
           try {
             emit('fetch_progress', { collected: 0, target: searchParams.maxFetch, page: 0 });
             const { page } = await getBrowserPage();
-            const { profiles } = await runSearchFetch(page, searchParams, {
+            const { profiles, stopReason } = await runSearchFetch(page, searchParams, {
               signal,
               emit,
               requestManualAttention,
             });
-            fetchCompleted = !signal.aborted;
+            const earlyStop = EARLY_STOPS[signal.aborted ? 'aborted' : stopReason];
+            fetchCompleted = !earlyStop;
             const deduped = await deduplicateProfiles(profiles);
-            browserClosed = true;
-            await closeBrowser();
+            if (fetchCompleted) {
+              browserClosed = true;
+              await closeBrowser();
+            }
             emit('fetch_complete', deduped);
             emit('job_done', {
               type: 'fetch',
-              status: signal.aborted ? 'aborted' : 'completed',
+              status: earlyStop?.status ?? 'completed',
               summary: {
                 freshCount: deduped.freshProfiles.length,
                 previouslyLaterCount: deduped.previouslyLater.length,
@@ -145,7 +165,9 @@ export function createAutomationRouter() {
                 alreadySentCount: deduped.alreadySentCount,
                 totalScraped: deduped.totalScraped,
               },
-              message: `Fetched ${deduped.totalScraped} profiles (${deduped.freshProfiles.length} new).`,
+              message: `${earlyStop?.reason ?? ''}Fetched ${deduped.totalScraped} ${
+                deduped.totalScraped === 1 ? 'profile' : 'profiles'
+              } (${deduped.freshProfiles.length} new).`,
             });
           } finally {
             if (fetchCompleted && !browserClosed) {
@@ -181,7 +203,7 @@ export function createAutomationRouter() {
       const normalizedSelected = [];
       const seen = new Set();
       for (const raw of selectedProfiles) {
-        const profileUrl = normalizeLinkedInUrl(raw.profileUrl);
+        const profileUrl = normalizeLinkedInUrl(raw?.profileUrl);
         if (!profileUrl || seen.has(profileUrl)) continue;
         seen.add(profileUrl);
         normalizedSelected.push({
@@ -198,7 +220,7 @@ export function createAutomationRouter() {
       }
 
       // Check concurrency lock and browser availability BEFORE mutating MongoDB or creating a Run.
-      if (jobManager.getActiveJobSummary()) {
+      if (jobs.getActiveJobSummary()) {
         return res.status(409).json({
           error: 'Another browser run is already active. Wait for it to finish or click Stop Run.',
           code: 'JOB_CONFLICT',
@@ -222,152 +244,171 @@ export function createAutomationRouter() {
             })
           : [];
 
-      const [laterCount, skippedCount] = await Promise.all([
-        upsertLaterProfiles(dedupeAgainstSelected(laterProfiles), searchContext),
-        upsertSkippedProfiles(dedupeAgainstSelected(skippedProfiles), searchContext),
-      ]);
-      const settings = await getOrCreateSettings();
+      // An old Review tab can still list people who were invited since. Never visit them again.
+      const invitedUrls = new Set(
+        await Profile.distinct('profileUrl', { profileUrl: { $in: [...seen] }, status: { $in: INVITED_STATUSES } })
+      );
+      const targets = normalizedSelected.filter((p) => !invitedUrls.has(p.profileUrl));
+      if (targets.length === 0) {
+        return res.status(400).json({
+          error: 'Everyone you selected has already been invited or is already connected.',
+          code: 'ALREADY_SENT',
+        });
+      }
 
       const cleanContext = normalizeSearchContext(searchContext);
+      const contextFields = searchContextFields(searchContext);
 
-      const run = await Run.create({
-        startedAt: new Date(),
-        searchParams: {
-          ...cleanContext,
-          maxFetch: Number.isInteger(Number(searchContext.maxFetch)) ? Number(searchContext.maxFetch) : 50,
-        },
-        fetchedCount: Number.isInteger(Number(fetchedCount)) ? Number(fetchedCount) : 0,
-        targetCount: normalizedSelected.length,
-        laterCount,
-        skippedCount,
-        status: 'running',
-      });
-      log.info('Created send run', { runId: String(run._id), targetCount: normalizedSelected.length, laterCount, skippedCount });
+      const prepareRun = async () => {
+        const [laterCount, skippedCount] = await Promise.all([
+          upsertLaterProfiles(dedupeAgainstSelected(laterProfiles), searchContext),
+          upsertSkippedProfiles(dedupeAgainstSelected(skippedProfiles), searchContext),
+        ]);
+        const settings = await getOrCreateSettings();
+        const run = await Run.create({
+          startedAt: new Date(),
+          searchParams: {
+            ...cleanContext,
+            maxFetch: Number.isInteger(Number(searchContext?.maxFetch)) ? Number(searchContext.maxFetch) : 50,
+          },
+          fetchedCount: Number.isInteger(Number(fetchedCount)) ? Number(fetchedCount) : 0,
+          targetCount: targets.length,
+          laterCount,
+          skippedCount,
+          status: 'running',
+        });
+        log.info('Created send run', { runId: String(run._id), targetCount: targets.length, laterCount, skippedCount });
+        return { run, settings, laterCount, skippedCount };
+      };
 
-      let startedJob;
-      try {
-        startedJob = jobManager.startJob({
-          type: 'send',
-          runner: async ({ signal, emit, requestManualAttention }) => {
-            let result = { status: 'failed', abortReason: 'Unexpected exit', sentCount: 0, failedCount: 0 };
-            try {
-              const { page } = await getBrowserPage();
-              result = await runConnectBatch(
-                page,
-                {
-                  profiles: normalizedSelected,
-                  minDelaySec: settings.minDelaySec,
-                  maxDelaySec: settings.maxDelaySec,
-                },
-                {
-                  signal,
-                  emit,
-                  requestManualAttention,
-                  onProfileComplete: async ({ profile, state, errorReason }) => {
-                    const now = new Date();
-                    const updateFields = {
-                      ...extractProfileMeta(profile),
-                      searchContext: cleanContext,
-                      skipNote: '',
-                    };
-                    const setOnInsert = {};
-                    const runInc = {};
+      // startJob takes the lock and calls the runner in the same tick, so only the request that won
+      // the lock writes anything. Saving first let two quick clicks both store their decisions.
+      let preparation;
+      const { jobId } = jobs.startJob({
+        type: 'send',
+        runner: async ({ signal, emit, requestManualAttention }) => {
+          preparation = prepareRun();
+          const { run, settings, laterCount, skippedCount } = await preparation;
 
-                    if (state === 'sent') {
-                      updateFields.status = 'sent';
-                      updateFields.sentAt = now;
-                      updateFields.errorReason = null;
-                      runInc.sentCount = 1;
-                    } else if (state === 'already_pending') {
-                      // Preserve existing sentAt if present; otherwise keep null so historical pending invites don't inflate 24h cap.
-                      updateFields.status = 'sent';
-                      updateFields.errorReason = errorReason || 'Already pending on LinkedIn';
-                      setOnInsert.sentAt = null;
-                    } else if (state === 'already_connected') {
-                      updateFields.status = 'accepted';
-                      updateFields.acceptedAt = now;
-                      updateFields.errorReason = null;
-                    } else {
-                      updateFields.status = 'failed';
-                      updateFields.errorReason = errorReason || 'Send failed';
-                      runInc.failedCount = 1;
-                    }
+          // Kept here as well, because a batch that throws never returns its own counts.
+          const settled = { sentCount: 0, failedCount: 0 };
+          let result = { status: 'failed', abortReason: 'Unexpected exit', ...settled };
+          try {
+            const { page } = await getBrowserPage();
+            result = await runConnectBatch(
+              page,
+              {
+                profiles: targets,
+                minDelaySec: settings.minDelaySec,
+                maxDelaySec: settings.maxDelaySec,
+              },
+              {
+                signal,
+                emit,
+                requestManualAttention,
+                onProfileComplete: async ({ profile, state, errorReason }) => {
+                  const now = new Date();
+                  const updateFields = {
+                    ...extractProfileMeta(profile),
+                    ...contextFields,
+                    skipNote: '',
+                  };
+                  const setOnInsert = {};
+                  const runInc = {};
 
+                  if (state === 'sent') {
+                    updateFields.status = 'sent';
+                    updateFields.sentAt = now;
+                    updateFields.errorReason = null;
+                    runInc.sentCount = 1;
+                    settled.sentCount++;
+                  } else if (state === 'already_pending') {
+                    // Preserve existing sentAt if present; otherwise keep null so historical pending invites don't inflate 24h cap.
+                    updateFields.status = 'sent';
+                    updateFields.errorReason = errorReason || 'Already pending on LinkedIn';
+                    setOnInsert.sentAt = null;
+                  } else if (state === 'already_connected') {
+                    updateFields.status = 'accepted';
+                    updateFields.acceptedAt = now;
+                    updateFields.errorReason = null;
+                  } else {
+                    updateFields.status = 'failed';
+                    updateFields.errorReason = errorReason || 'Send failed';
+                    runInc.failedCount = 1;
+                    settled.failedCount++;
+                  }
+
+                  if (updateFields.status === 'failed') {
+                    await saveUnlessInvited(profile.profileUrl, updateFields);
+                  } else {
                     const updateDoc = { $set: updateFields };
                     if (Object.keys(setOnInsert).length > 0) {
                       updateDoc.$setOnInsert = setOnInsert;
                     }
+                    await Profile.updateOne({ profileUrl: profile.profileUrl }, updateDoc, { upsert: true });
+                  }
 
-                    await Profile.updateOne(
-                      { profileUrl: profile.profileUrl },
-                      updateDoc,
-                      { upsert: true }
-                    );
-
-                    if (Object.keys(runInc).length > 0) {
-                      await Run.updateOne({ _id: run._id }, { $inc: runInc });
-                    }
-                  },
-                }
-              );
-            } catch (err) {
-              result = {
-                status: err.name === 'AbortError' || signal.aborted ? 'aborted' : 'failed',
-                abortReason: err.message || 'Send run failed',
-                sentCount: result.sentCount,
-                failedCount: result.failedCount,
-              };
-            } finally {
-              await Run.updateOne(
-                { _id: run._id },
-                {
-                  $set: {
-                    completedAt: new Date(),
-                    status: result.status,
-                    abortReason: result.abortReason || null,
-                  },
-                }
-              ).catch(() => {});
-
-              if (result.status === 'completed') {
-                await closeBrowser();
+                  if (Object.keys(runInc).length > 0) {
+                    await Run.updateOne({ _id: run._id }, { $inc: runInc });
+                  }
+                },
               }
+            );
+          } catch (err) {
+            result = {
+              status: err.name === 'AbortError' || signal.aborted ? 'aborted' : 'failed',
+              abortReason: err.message || 'Send run failed',
+              ...settled,
+            };
+          } finally {
+            await Run.updateOne(
+              { _id: run._id },
+              {
+                $set: {
+                  completedAt: new Date(),
+                  status: result.status,
+                  abortReason: result.abortReason || null,
+                  sentCount: result.sentCount,
+                  failedCount: result.failedCount,
+                },
+              }
+            ).catch((err) => log.error('Could not save the final run result', { runId: String(run._id), error: err }));
+
+            if (result.status === 'completed') {
+              await closeBrowser();
             }
+          }
 
-            emit('job_done', {
-              type: 'send',
-              status: result.status,
-              runId: String(run._id),
-              summary: {
-                sentCount: result.sentCount,
-                failedCount: result.failedCount,
-                laterCount,
-                skippedCount,
-                targetCount: normalizedSelected.length,
-              },
-              message: result.abortReason || `Run finished — ${result.sentCount} sent, ${result.failedCount} failed.`,
-            });
-          },
-        });
-      } catch (startErr) {
-        await Run.deleteOne({ _id: run._id }).catch(() => {});
-        throw startErr;
-      }
+          emit('job_done', {
+            type: 'send',
+            status: result.status,
+            runId: String(run._id),
+            summary: {
+              sentCount: result.sentCount,
+              failedCount: result.failedCount,
+              laterCount,
+              skippedCount,
+              targetCount: targets.length,
+            },
+            message: result.abortReason || `Run finished — ${result.sentCount} sent, ${result.failedCount} failed.`,
+          });
+        },
+      });
 
-      const { jobId } = startedJob;
-      res.status(202).json({ jobId, runId: String(run._id) });
+      const { run } = await preparation;
+      res.status(202).json({ jobId, runId: String(run._id), alreadySentCount: invitedUrls.size });
     } catch (err) {
       next(err);
     }
   });
 
   router.get('/stream/:jobId', (req, res) => {
-    jobManager.subscribe(req.params.jobId, req, res);
+    jobs.subscribe(req.params.jobId, req, res);
   });
 
   router.post('/resume/:jobId', (req, res, next) => {
     try {
-      res.json(jobManager.resumeJob(req.params.jobId));
+      res.json(jobs.resumeJob(req.params.jobId));
     } catch (err) {
       next(err);
     }
@@ -375,7 +416,7 @@ export function createAutomationRouter() {
 
   router.post('/abort/:jobId', (req, res, next) => {
     try {
-      res.json(jobManager.abortJob(req.params.jobId));
+      res.json(jobs.abortJob(req.params.jobId));
     } catch (err) {
       next(err);
     }

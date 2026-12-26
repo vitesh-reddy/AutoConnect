@@ -8,6 +8,16 @@ const MAX_REPLAY_EVENTS = 250;
 const HEARTBEAT_MS = 15000;
 const RETAIN_FINISHED_JOBS_MS = 10 * 60 * 1000;
 
+/**
+ * Only the latest countdown tick and the latest state per profile matter to a client that reconnects.
+ * Without this, ticks (one per second) push earlier send results out of the replay buffer.
+ */
+function isSupersededBy(entry, event, data) {
+  if (entry.event !== event) return false;
+  if (event === 'delay_tick') return true;
+  return event === 'send_progress' && entry.data?.index === data?.index;
+}
+
 function formatSseEvent(event, data) {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
@@ -54,8 +64,9 @@ export class JobManager {
       if (event === 'job_done') {
         log.info('Job finished', { jobId, type, status: data?.status, summary: data?.summary, message: data?.message });
       }
-      const entry = { event, data, ts: Date.now() };
-      job.events.push(entry);
+      const superseded = job.events.findIndex((entry) => isSupersededBy(entry, event, data));
+      if (superseded !== -1) job.events.splice(superseded, 1);
+      job.events.push({ event, data, ts: Date.now() });
       if (job.events.length > MAX_REPLAY_EVENTS) {
         job.events.shift();
       }
