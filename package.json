@@ -11,7 +11,9 @@
     "dev:server": "npm --prefix server run dev",
     "dev:client": "npm --prefix client run dev",
     "build:client": "npm --prefix client run build",
-    "test": "npm --prefix server test",
+    "test": "npm run test:server && npm run test:client",
+    "test:server": "npm --prefix server test",
+    "test:client": "npm --prefix client test",
     "import:legacy": "npm --prefix server run import:legacy",
     "legacy:cli": "node legacy/script.js",
     "legacy:test": "node --test legacy/test/classifyInviteState.test.js legacy/test/helpers.test.js"

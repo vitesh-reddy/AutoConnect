@@ -1,31 +1,64 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { api, subscribeToJob } from '../api/client.js';
+import { api } from '../api/client.js';
+import { subscribeToJob } from '../api/jobStream.js';
+import {
+  changedSendSettings,
+  dropSavedEdits,
+  mergeRunEdits,
+  sendSettingsError,
+  toRunConfig,
+  updateRunEdits,
+} from '../utils/runSettings.js';
+import {
+  EMPTY_JOB_VIEW,
+  createJobRecord,
+  handledUrls,
+  isNewInvite,
+  lostJobResult,
+  parseJobRecord,
+  reduceJobEvent,
+  withTabNotes,
+} from './jobState.js';
+import {
+  DEFAULT_DRAFT_SEARCH,
+  dropFromReview,
+  hasStagedRows,
+  hasUnsavedChoices,
+  parseStagedQueue,
+  readJson,
+  toActiveQuery,
+  toSearchDraft,
+} from './stagedQueue.js';
+
+export { DEFAULT_DRAFT_SEARCH };
 
 const WorkbenchContext = createContext(null);
 const STAGING_KEY = 'autoconnect_staged_review_v1';
+const JOB_KEY = 'autoconnect_active_job_v1';
+const RUN_SETTINGS_KEY = 'autoconnect_run_settings_v1';
+const COUNT_REFRESH_DELAY_MS = 500;
 
-export const DEFAULT_DRAFT_SEARCH = {
-  company: '',
-  companyLocationOp: 'AND',
-  location: '',
-  locationRoleOp: 'AND',
-  role: '',
-};
-
-function loadStaged() {
+function readSession(key) {
   try {
-    const raw = sessionStorage.getItem(STAGING_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') return parsed;
+    return sessionStorage.getItem(key);
   } catch {
-    // Ignore storage issues.
+    return null; // Storage can be blocked.
   }
-  return null;
+}
+
+function writeSession(key, value) {
+  try {
+    if (value) sessionStorage.setItem(key, JSON.stringify(value));
+    else sessionStorage.removeItem(key);
+  } catch {
+    // Ignore quota errors.
+  }
 }
 
 export function WorkbenchProvider({ children }) {
-  const initialStaged = useMemo(() => loadStaged(), []);
+  const initialStaged = useMemo(() => parseStagedQueue(readSession(STAGING_KEY)), []);
+  const initialRecord = useMemo(() => parseJobRecord(readSession(JOB_KEY)), []);
+  const initialQuery = initialStaged?.activeQuery || initialRecord?.search || null;
 
   // System health & settings
   const [dbConnected, setDbConnected] = useState(true);
@@ -55,50 +88,44 @@ export function WorkbenchProvider({ children }) {
   }, [dark]);
 
   // Search form draft
-  const [searchDraft, setSearchDraft] = useState(initialStaged?.activeQuery || DEFAULT_DRAFT_SEARCH);
-  const [runConfig, setRunConfig] = useState({
-    maxFetch: 50,
-    minDelaySec: 15,
-    maxDelaySec: 45,
-    dailySoftLimit: 60,
-  });
+  const [searchDraft, setSearchDraft] = useState(() => toSearchDraft(initialQuery));
+  const [runEdits, setRunEdits] = useState({}); // Run settings changed in this tab but not saved as default.
+  const runConfig = useMemo(() => toRunConfig(settings, runEdits), [settings, runEdits]);
+  const setRunConfig = useCallback(
+    (update) => setRunEdits((edits) => updateRunEdits(edits, update, settings)),
+    [settings]
+  );
+
+  useEffect(() => {
+    if (!settings) return; // The edits stored before a reload have not been read yet.
+    writeSession(RUN_SETTINGS_KEY, Object.keys(runEdits).length > 0 && runEdits);
+  }, [settings, runEdits]);
 
   // Staged review queue (persisted in sessionStorage so reload on /review preserves work)
   const [reviewData, setReviewData] = useState(initialStaged?.reviewData || null);
-  const [activeQuery, setActiveQuery] = useState(initialStaged?.activeQuery || null);
+  const [activeQuery, setActiveQuery] = useState(initialQuery);
   const [decisions, setDecisions] = useState(initialStaged?.decisions || {});
   const [savedNotice, setSavedNotice] = useState(initialStaged?.savedNotice || '');
-  const [dirtyDecisions, setDirtyDecisions] = useState(false);
+  const [decisionsChanged, setDirtyDecisions] = useState(() => hasUnsavedChoices(initialStaged?.decisions || {}));
+  const dirtyDecisions = decisionsChanged && Boolean(reviewData); // An emptied queue has nothing left to save.
 
   // Live job state (persists across route navigation!)
   const [job, setJob] = useState(null); // { jobId, type: 'fetch'|'send', label }
-  const [fetchProgress, setFetchProgress] = useState(null);
-  const [sendProgress, setSendProgress] = useState(null);
-  const [sendLog, setSendLog] = useState([]);
-  const [delayTick, setDelayTick] = useState(null);
-  const [needsAttention, setNeedsAttention] = useState(null);
+  const [jobView, setJobView] = useState(EMPTY_JOB_VIEW);
   const [reconnecting, setReconnecting] = useState(false);
-  const [lastJobDone, setLastJobDone] = useState(null);
   const [jobError, setJobError] = useState('');
-  const [activeBatchProfiles, setActiveBatchProfiles] = useState([]);
-  const [lastFetchPayload, setLastFetchPayload] = useState(null);
+  const [activeBatchProfiles, setActiveBatchProfiles] = useState(initialRecord?.batch || []);
+  const [lastFetchPayload, setLastFetchPayload] = useState(initialRecord?.search || null);
 
   const unsubJobRef = useRef(null);
-  const sendMetaRef = useRef({ fromReview: false, resolvedUrls: new Set(), persistedUrls: new Set() });
+  const jobRecordRef = useRef(null); // The run this tab is following, mirrored in sessionStorage.
+  const startingRef = useRef(false);
+  const countTimerRef = useRef(null);
+  const reviewDataRef = useRef(reviewData); // For job events, which outlive the render that subscribed to them.
 
   useEffect(() => {
-    try {
-      if (reviewData) {
-        sessionStorage.setItem(
-          STAGING_KEY,
-          JSON.stringify({ reviewData, activeQuery, decisions, savedNotice })
-        );
-      } else {
-        sessionStorage.removeItem(STAGING_KEY);
-      }
-    } catch {
-      // Ignore quota errors.
-    }
+    reviewDataRef.current = reviewData;
+    writeSession(STAGING_KEY, reviewData && { reviewData, activeQuery, decisions, savedNotice });
   }, [reviewData, activeQuery, decisions, savedNotice]);
 
   // Warn before closing/reloading the browser tab during an active run or with unsaved Review edits.
@@ -116,8 +143,9 @@ export function WorkbenchProvider({ children }) {
     try {
       const count = await api.getDailyCount();
       setDailyCount(count);
+      return count;
     } catch {
-      // Surfaced by health guard.
+      return null; // Surfaced by health guard.
     }
   }, []);
 
@@ -139,113 +167,123 @@ export function WorkbenchProvider({ children }) {
     }
   }, []);
 
-  const applySendResolutionToReview = useCallback((status) => {
-    const meta = sendMetaRef.current;
-    if (!meta.fromReview) return;
+  // One request for a burst of outcomes, such as those missed while disconnected.
+  const refreshCountsSoon = useCallback(() => {
+    if (countTimerRef.current) return;
+    countTimerRef.current = setTimeout(() => {
+      countTimerRef.current = null;
+      refreshDailyCount();
+      refreshRecentRuns();
+    }, COUNT_REFRESH_DELAY_MS);
+  }, [refreshDailyCount, refreshRecentRuns]);
 
-    if (status === 'completed') {
-      setReviewData(null);
-      setActiveQuery(null);
-      setDecisions({});
-      setSavedNotice('');
-      setDirtyDecisions(false);
-      return;
-    }
-
-    // On aborted / rate_limited / failed, drop only profiles that already settled on LinkedIn
-    // or were saved to Later/Skipped, keeping unsent profiles available in Review.
-    const dropUrls = new Set([...meta.resolvedUrls, ...meta.persistedUrls]);
-    if (dropUrls.size === 0) return;
-
-    setReviewData((prev) => {
-      if (!prev) return null;
-      const keep = (arr = []) => arr.filter((p) => !dropUrls.has(p.profileUrl));
-      const nextFresh = keep(prev.freshProfiles);
-      const nextLater = keep(prev.previouslyLater);
-      const nextSkipped = keep(prev.previouslySkipped);
-      if (nextFresh.length === 0 && nextLater.length === 0 && nextSkipped.length === 0) {
-        return null;
-      }
-      return {
-        ...prev,
-        freshProfiles: nextFresh,
-        previouslyLater: nextLater,
-        previouslySkipped: nextSkipped,
-      };
-    });
-    setDecisions((prev) => {
-      const next = { ...prev };
-      for (const u of dropUrls) delete next[u];
-      return next;
-    });
+  const clearReview = useCallback(() => {
+    setReviewData(null);
+    setActiveQuery(null);
+    setDecisions({});
+    setSavedNotice('');
     setDirtyDecisions(false);
   }, []);
 
-  const attachToJob = useCallback(
-    (jobId, type, label = '', targetCount = null) => {
-      unsubJobRef.current?.();
-      setJobError('');
-      setLastJobDone(null);
-      setNeedsAttention(null);
-      setDelayTick(null);
-      setJob({ jobId, type, label });
-      if (type === 'fetch') {
-        setFetchProgress({ collected: 0, target: targetCount ?? 50, page: 0 });
-      }
+  const removeFromReview = useCallback((urls) => {
+    if (urls.size === 0) return;
+    setReviewData((prev) => dropFromReview(prev, urls));
+    setDecisions((prev) => Object.fromEntries(Object.entries(prev).filter(([url]) => !urls.has(url))));
+  }, []);
 
-      unsubJobRef.current = subscribeToJob(jobId, {
-        onReconnectChange: setReconnecting,
-        fetch_progress: (payload) => setFetchProgress(payload),
-        fetch_complete: (payload) => {
-          setReviewData(payload);
-          const init = {};
-          for (const p of payload.freshProfiles || []) {
-            init[p.profileUrl] = { status: 'send', note: '', saved: false };
-          }
-          for (const p of payload.previouslyLater || []) {
-            init[p.profileUrl] = { status: 'later', note: '', saved: true };
-          }
-          for (const p of payload.previouslySkipped || []) {
-            init[p.profileUrl] = { status: 'skip', note: p.skipNote || '', saved: true };
-          }
-          setDecisions(init);
-          setSavedNotice('');
-          setDirtyDecisions(false);
-        },
-        send_progress: (payload) => {
-          setSendProgress(payload);
-          if (payload.state !== 'visiting') {
-            setDelayTick(null);
-            if (payload.state === 'sent' || payload.state === 'already_pending' || payload.state === 'already_connected') {
-              sendMetaRef.current.resolvedUrls.add(payload.profileUrl);
-            }
-            setSendLog((prev) => [
-              { ...payload, ts: Date.now() },
-              ...prev.filter((item) => item.profileUrl !== payload.profileUrl),
-            ]);
-          }
-        },
-        delay_tick: (payload) => setDelayTick(payload),
-        needs_attention: (payload) => setNeedsAttention(payload),
-        resumed: () => setNeedsAttention(null),
-        job_done: (payload) => {
-          setJob(null);
-          setNeedsAttention(null);
-          setDelayTick(null);
-          setReconnecting(false);
-          setLastJobDone(payload);
-          if (payload.type === 'send') {
-            applySendResolutionToReview(payload.status);
-            sendMetaRef.current = { fromReview: false, resolvedUrls: new Set(), persistedUrls: new Set() };
-            refreshDailyCount();
-            refreshRecentRuns();
-            refreshHistoryCount();
-          }
-          unsubJobRef.current = null;
-        },
-      });
+  const finishJob = useCallback(
+    async (record, result) => {
+      if (jobRecordRef.current !== record) return;
+      jobRecordRef.current = null;
+      unsubJobRef.current = null;
+      writeSession(JOB_KEY, null);
+      setJob(null);
+      setReconnecting(false);
+      if (record.type !== 'send') return;
+
+      refreshDailyCount();
+      refreshRecentRuns();
+      refreshHistoryCount();
+      if (record.fromReview && result.status === 'completed') {
+        clearReview();
+        return;
+      }
+      // Stopped, rate-limited or failed: keep the rows that were not reached so they can still be sent.
+      removeFromReview(handledUrls(record));
+      // Outcomes this tab missed while it was disconnected are still in History.
+      const recorded = await Promise.all(
+        ['sent', 'accepted'].map((status) => api.listProfiles({ status, limit: 100 }).catch(() => null))
+      );
+      removeFromReview(new Set(recorded.flatMap((page) => page?.items || []).map((p) => p.profileUrl)));
     },
-    [applySendResolutionToReview, refreshDailyCount, refreshRecentRuns, refreshHistoryCount]
+    [clearReview, removeFromReview, refreshDailyCount, refreshRecentRuns, refreshHistoryCount]
+  );
+
+  const attachToJob = useCallback(
+    (record) => {
+      unsubJobRef.current?.();
+      jobRecordRef.current = record;
+      writeSession(JOB_KEY, record);
+      setJob({ jobId: record.jobId, type: record.type, label: record.label });
+
+      let view = { ...EMPTY_JOB_VIEW, sendLog: record.log };
+      if (record.type === 'fetch') {
+        view.fetchProgress = { collected: 0, target: record.search?.maxFetch ?? 50, page: 0 };
+      }
+      setJobView(view);
+      const apply = (eventName) => (payload) => {
+        view = reduceJobEvent(view, eventName, payload);
+        setJobView(view);
+      };
+      const finish = (payload) => {
+        const result = withTabNotes(payload, record);
+        apply('job_done')(result);
+        finishJob(record, result);
+      };
+
+      unsubJobRef.current = subscribeToJob(
+        record.jobId,
+        {
+          onReconnectChange: setReconnecting,
+          fetch_progress: apply('fetch_progress'),
+          fetch_complete: (payload) => {
+            // A search started in another tab must not replace the choices being made in this one.
+            if (!record.search && hasStagedRows(reviewDataRef.current)) {
+              record.keptQueue = true;
+              return;
+            }
+            setReviewData(payload);
+            const init = {};
+            for (const p of payload.freshProfiles || []) {
+              init[p.profileUrl] = { status: 'send', note: '', saved: false };
+            }
+            for (const p of payload.previouslyLater || []) {
+              init[p.profileUrl] = { status: 'later', note: '', saved: true };
+            }
+            for (const p of payload.previouslySkipped || []) {
+              init[p.profileUrl] = { status: 'skip', note: p.skipNote || '', saved: true };
+            }
+            setDecisions(init);
+            setSavedNotice('');
+            setDirtyDecisions(false);
+          },
+          send_progress: (payload) => {
+            if (isNewInvite(view, payload)) refreshCountsSoon();
+            apply('send_progress')(payload);
+            if (payload.state === 'visiting') return;
+            record.log = view.sendLog;
+            writeSession(JOB_KEY, record);
+          },
+          delay_tick: apply('delay_tick'),
+          needs_attention: apply('needs_attention'),
+          resumed: apply('resumed'),
+          job_done: finish,
+          onLost: () => finish(lostJobResult(record)),
+        },
+        { getHealth: api.getHealth }
+      );
+    },
+    [finishJob, refreshCountsSoon]
   );
 
   const loadSettingsAndCounts = useCallback(async (isCancelled = () => false) => {
@@ -257,26 +295,33 @@ export function WorkbenchProvider({ children }) {
     ]);
     if (isCancelled()) return;
     if (s) {
+      const stored = readJson(readSession(RUN_SETTINGS_KEY));
       setSettings(s);
-      setRunConfig({
-        maxFetch: s.defaultMaxFetch,
-        minDelaySec: s.minDelaySec,
-        maxDelaySec: s.maxDelaySec,
-        dailySoftLimit: s.dailySoftLimit,
-      });
+      setRunEdits((typed) => mergeRunEdits(stored, typed, s));
     }
     if (d) setDailyCount(d);
     if (r) setRecentRuns(r.items || []);
     if (h) setHistoryTotal(h.counts?.all ?? h.total ?? 0);
   }, []);
 
+  const applyHealth = useCallback(
+    (health) => {
+      const connected = health.db === 'connected';
+      setDbConnected(connected);
+      setBrowserReady(health.browserReady !== false);
+      if (health.activeJob?.jobId && !jobRecordRef.current) {
+        attachToJob(createJobRecord({ ...health.activeJob, label: 'Reconnected active run' }));
+      }
+      return connected;
+    },
+    [attachToJob]
+  );
+
   const refreshHealth = useCallback(async () => {
     setCheckingHealth(true);
     try {
       const health = await api.getHealth();
-      const connected = health.db === 'connected';
-      setDbConnected(connected);
-      setBrowserReady(health.browserReady !== false);
+      const connected = applyHealth(health);
       if (connected && !settings) {
         await loadSettingsAndCounts();
       } else if (connected) {
@@ -289,23 +334,16 @@ export function WorkbenchProvider({ children }) {
     } finally {
       setCheckingHealth(false);
     }
-  }, [settings, loadSettingsAndCounts, refreshDailyCount, refreshHistoryCount]);
+  }, [settings, applyHealth, loadSettingsAndCounts, refreshDailyCount, refreshHistoryCount]);
 
   useEffect(() => {
     let cancelled = false;
+    if (initialRecord) attachToJob(initialRecord);
     async function boot() {
       try {
         const health = await api.getHealth();
         if (cancelled) return;
-        const connected = health.db === 'connected';
-        setDbConnected(connected);
-        setBrowserReady(health.browserReady !== false);
-
-        if (health.activeJob?.jobId) {
-          attachToJob(health.activeJob.jobId, health.activeJob.type, 'Reconnected active run');
-        }
-
-        if (connected) {
+        if (applyHealth(health)) {
           await loadSettingsAndCounts(() => cancelled);
         }
       } catch {
@@ -325,68 +363,61 @@ export function WorkbenchProvider({ children }) {
   const updateSettings = useCallback(async (partial) => {
     const updated = await api.updateSettings(partial);
     setSettings(updated);
+    setRunEdits((edits) => dropSavedEdits(edits, updated));
     setDailyCount((prev) => ({ ...prev, dailySoftLimit: updated.dailySoftLimit }));
     return updated;
   }, []);
 
-  const resetRunConfigToDefaults = useCallback(() => {
-    if (!settings) return;
-    setRunConfig({
-      maxFetch: settings.defaultMaxFetch,
-      minDelaySec: settings.minDelaySec,
-      maxDelaySec: settings.maxDelaySec,
-      dailySoftLimit: settings.dailySoftLimit,
-    });
-  }, [settings]);
+  const resetRunConfigToDefaults = useCallback(() => setRunEdits({}), []);
 
   const resetSearchForm = useCallback(() => {
     setSearchDraft(DEFAULT_DRAFT_SEARCH);
   }, []);
 
   const discardQueue = useCallback(() => {
-    setReviewData(null);
-    setActiveQuery(null);
-    setDecisions({});
-    setSavedNotice('');
-    setDirtyDecisions(false);
-    setLastJobDone(null);
-    setSendLog([]);
-    setSendProgress(null);
-    setActiveBatchProfiles([]);
+    clearReview();
     setJobError('');
-  }, []);
+    if (jobRecordRef.current) return; // Keep showing the run that is still going.
+    setJobView(EMPTY_JOB_VIEW);
+    setActiveBatchProfiles([]);
+  }, [clearReview]);
+
+  const startOnce = useCallback(async (start) => {
+    if (startingRef.current || jobRecordRef.current) throw new Error('Another run is already starting or active.');
+    startingRef.current = true;
+    try {
+      return await start();
+    } catch (err) {
+      // The database or browser went away since the last check, or another tab's run is active:
+      // show the banner with Retry, or follow that run.
+      if ([409, 503].includes(err.status) || err.code === 'BROWSER_NOT_INSTALLED') refreshHealth();
+      throw err;
+    } finally {
+      startingRef.current = false;
+    }
+  }, [refreshHealth]);
 
   const startFetchJob = useCallback(
-    async (payload) => {
-      setJobError('');
-      // Clear any previous staged Review queue right away so mid-run navigation
-      // or an aborted fetch never displays stale profiles from an older search.
-      setReviewData(null);
-      setDecisions({});
-      setSavedNotice('');
-      setDirtyDecisions(false);
-      setLastFetchPayload(payload);
-      setActiveQuery({
-        company: payload.company,
-        companyLocationOp: payload.companyLocationOp,
-        location: payload.location,
-        locationRoleOp: payload.locationRoleOp,
-        role: payload.role,
-        maxFetch: payload.maxFetch,
-        queryPreview: payload.queryPreview || '',
-      });
-      setSendLog([]);
-      setSendProgress(null);
-      setActiveBatchProfiles([]);
-      const { jobId } = await api.startFetch(payload);
-      attachToJob(jobId, 'fetch', payload.queryPreview || 'People search', payload.maxFetch);
-      return jobId;
-    },
-    [attachToJob]
+    (payload) =>
+      startOnce(async () => {
+        setJobError('');
+        const { jobId } = await api.startFetch(payload);
+        // Clear the previous queue only once the run is accepted: a rejected request must not lose it,
+        // and an accepted one must not leave stale profiles in Review mid-run.
+        clearReview();
+        setActiveQuery(toActiveQuery(payload));
+        setLastFetchPayload(payload);
+        setActiveBatchProfiles([]);
+        attachToJob(
+          createJobRecord({ jobId, type: 'fetch', label: payload.queryPreview || 'People search', search: payload })
+        );
+        return jobId;
+      }),
+    [attachToJob, clearReview, startOnce]
   );
 
   const startSendJob = useCallback(
-    async ({
+    ({
       selectedProfiles,
       laterProfiles = [],
       skippedProfiles = [],
@@ -394,48 +425,49 @@ export function WorkbenchProvider({ children }) {
       fetchedCount = 0,
       label = '',
       fromReview = false,
-    }) => {
-      setJobError('');
-      setSendLog([]);
-      setSendProgress(null);
-      setActiveBatchProfiles(selectedProfiles);
-      sendMetaRef.current = {
-        fromReview,
-        resolvedUrls: new Set(),
-        persistedUrls: new Set([...laterProfiles, ...skippedProfiles].map((p) => p.profileUrl).filter(Boolean)),
-      };
-
-      // Persist delay/limit tweaks silently without clobbering defaultMaxFetch.
-      if (settings) {
-        const minD = Number(runConfig.minDelaySec);
-        const maxD = Number(runConfig.maxDelaySec);
-        const cap = Number(runConfig.dailySoftLimit);
-        const changed =
-          minD !== settings.minDelaySec ||
-          maxD !== settings.maxDelaySec ||
-          cap !== settings.dailySoftLimit;
-        if (changed && Number.isInteger(minD) && Number.isInteger(maxD) && minD <= maxD) {
-          await updateSettings({
-            defaultMaxFetch: settings.defaultMaxFetch,
-            minDelaySec: minD,
-            maxDelaySec: maxD,
-            dailySoftLimit: cap,
-          }).catch(() => {});
+    }) =>
+      startOnce(async () => {
+        setJobError('');
+        // Before the saved settings load, the caller checked the 24h limit against a built-in one.
+        if (!settings) {
+          refreshHealth();
+          throw new Error('Nothing was sent: your run settings have not loaded yet. Try again in a moment.');
         }
-      }
+        // The server paces the run from its saved settings, so they must be right before anything is sent.
+        const problem = sendSettingsError(runConfig);
+        if (problem) throw new Error(`${problem} Fix it on the Search page, then send again.`);
+        const changed = changedSendSettings(runConfig, settings);
+        if (changed) {
+          await updateSettings(changed).catch((err) => {
+            throw new Error(`Nothing was sent: your delay settings could not be saved (${err.message}).`);
+          });
+        }
 
-      const { jobId } = await api.startSend({
-        selectedProfiles,
-        laterProfiles,
-        skippedProfiles,
-        searchContext,
-        fetchedCount,
-      });
-      attachToJob(jobId, 'send', label || `${selectedProfiles.length} invites`);
-      setDirtyDecisions(false);
-      return jobId;
-    },
-    [attachToJob, settings, runConfig, updateSettings]
+        const { jobId, alreadySentCount } = await api
+          .startSend({ selectedProfiles, laterProfiles, skippedProfiles, searchContext, fetchedCount })
+          .catch((err) => {
+            if (fromReview && err.code === 'ALREADY_SENT') {
+              removeFromReview(new Set(selectedProfiles.map((p) => p.profileUrl)));
+              err.message += ' They were removed from Review.';
+            }
+            throw err;
+          });
+        setActiveBatchProfiles(selectedProfiles);
+        if (fromReview) setDirtyDecisions(false); // Its Later and Skip choices were saved with the send.
+        attachToJob(
+          createJobRecord({
+            jobId,
+            type: 'send',
+            label: label || `${selectedProfiles.length} invites`,
+            fromReview,
+            batch: selectedProfiles,
+            savedUrls: [...laterProfiles, ...skippedProfiles].map((p) => p.profileUrl),
+            alreadySentCount,
+          })
+        );
+        return jobId;
+      }),
+    [attachToJob, refreshHealth, removeFromReview, settings, runConfig, startOnce, updateSettings]
   );
 
   const value = {
@@ -470,14 +502,9 @@ export function WorkbenchProvider({ children }) {
     discardQueue,
     job,
     isJobActive: Boolean(job),
-    fetchProgress,
-    sendProgress,
-    sendLog,
-    delayTick,
-    needsAttention,
+    ...jobView, // fetchProgress, sendProgress, sendLog, delayTick, needsAttention, lastJobDone
     reconnecting,
-    lastJobDone,
-    clearLastJobDone: () => setLastJobDone(null),
+    clearLastJobDone: () => setJobView((prev) => ({ ...prev, lastJobDone: null })),
     lastFetchPayload,
     jobError,
     setJobError,
