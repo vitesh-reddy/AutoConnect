@@ -139,6 +139,23 @@ describe('rules 15 to 18: how far a list is read', () => {
     assert.deepEqual(result.states, { 'asha-verma': 'pending' });
   });
 
+  test('rule 15: a total that was shown once still counts after it disappears', async () => {
+    fx.pages[SENT] = listPage([[sentRow('stranger-aa'), sentRow('stranger-bb')]], { top: '<h1>People (5)</h1>' });
+    fx.pages[CONNECTIONS] = listPage([[connRow('stranger-cc', 0)]], { top: '<h1>1 connection</h1>' });
+    const hideTotal = () => document.querySelector('h1').remove();
+    const result = await sync(people('asha-verma'), { onEvent: afterReading(1, 'invitations', hideTotal) });
+    assertUnproven(result, 'asha-verma');
+    assert.deepEqual(result.invitations, { status: 'partial', read: 2 });
+  });
+
+  test('rule 15: a page that has stopped drawing has not loaded the rest of its list', async () => {
+    fx.pages[SENT] = html(`<h1>People</h1><ul>${sentRow('stranger-aa')}</ul>`, 'window.requestAnimationFrame = () => 0;');
+    fx.pages[CONNECTIONS] = listPage([[connRow('stranger-bb', 0)]], { top: '<h1>1 connection</h1>' });
+    const result = await sync(people('asha-verma'), { maxSteps: 7 });
+    assertUnproven(result, 'asha-verma');
+    assert.deepEqual(result.invitations, { status: 'partial', read: 1 });
+  });
+
   test('rule 15: a list that is still loading when the sync gives up is unfinished', async () => {
     fx.pages[SENT] = html(`<ul>${sentRow('stranger-aa')}</ul><div role="progressbar">…</div>`);
     fx.pages[CONNECTIONS] = NO_CONNECTIONS;

@@ -1,20 +1,16 @@
 import express from 'express';
-import { getDbState } from '../config/db.js';
 import { listConnections } from '../services/connectionSync.js';
+import { requireDb } from './requireDb.js';
 
 const MAX_PAGE = 1_000_000; // Keeps skip() within what MongoDB accepts.
 
 export function createConnectionsRouter() {
   const router = express.Router();
 
+  router.use(requireDb);
+
   router.get('/', async (req, res, next) => {
     try {
-      if (getDbState() !== 'connected') {
-        return res.status(503).json({
-          error: 'MongoDB Atlas is disconnected. Check MONGODB_URI and restart the server.',
-          code: 'DB_DISCONNECTED',
-        });
-      }
       res.json(
         await listConnections({
           state: String(req.query.state || 'all').toLowerCase(),

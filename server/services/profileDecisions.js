@@ -51,7 +51,7 @@ export function extractProfileMeta(raw = {}) {
     isVerified: Boolean(raw.isVerified),
     snippet: String(raw.snippet || '').trim(),
     mutualText: String(raw.mutualText || '').trim(),
-    mutualAvatars: Array.isArray(raw.mutualAvatars) ? raw.mutualAvatars.slice(0, 3) : [],
+    mutualAvatars: Array.isArray(raw.mutualAvatars) ? raw.mutualAvatars.filter((src) => typeof src === 'string').slice(0, 3) : [],
   };
 }
 

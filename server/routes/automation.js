@@ -1,10 +1,9 @@
 import express from 'express';
-import { getDbState } from '../config/db.js';
 import { Profile } from '../models/Profile.js';
 import { Run } from '../models/Run.js';
 import { getOrCreateSettings } from '../models/Settings.js';
 import { loadSyncCandidates, recordSync } from '../services/connectionSync.js';
-import { jobManager } from '../services/jobManager.js';
+import { createJobConflict, jobManager } from '../services/jobManager.js';
 import { deduplicateProfiles } from '../services/deduplicate.js';
 import {
   INVITED_STATUSES,
@@ -21,6 +20,7 @@ import { runConnectBatch } from '../automation/connect.js';
 import { runConnectionSync } from '../automation/sync.js';
 import { normalizeLinkedInUrl } from '../utils/normalizeUrl.js';
 import { createLogger } from '../utils/logger.js';
+import { requireDb } from './requireDb.js';
 
 const log = createLogger('route:automation');
 
@@ -41,6 +41,15 @@ const EARLY_STOPS = {
   window_closed: { status: 'aborted', reason: 'The browser window was closed before the search finished. ' },
   interrupted: { status: 'failed', reason: 'The search stopped early because of a problem on LinkedIn. ' },
 };
+
+/** How many people LinkedIn showed, and how many of them the app does not have yet. */
+function foundMessage({ totalScraped, freshProfiles }, isCutShort) {
+  if (totalScraped === 0) return isCutShort ? 'Nobody had been found yet.' : 'LinkedIn showed nobody for this search.';
+  const fresh = freshProfiles.length;
+  if (totalScraped === 1) return `LinkedIn showed 1 person, who is ${fresh ? '' : 'not '}new.`;
+  const newPart = fresh === totalScraped ? 'all of them' : fresh === 0 ? 'none of them' : `${fresh} of them`;
+  return `LinkedIn showed ${totalScraped} people, ${newPart} new.`;
+}
 
 function parseOp(value, fallback) {
   if (value === undefined) return fallback;
@@ -102,16 +111,6 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
     ...automation,
   };
   const router = express.Router();
-
-  const requireDb = (_req, res, next) => {
-    if (getDbState() !== 'connected') {
-      return res.status(503).json({
-        error: 'MongoDB Atlas is disconnected. Check MONGODB_URI and restart the server.',
-        code: 'DB_DISCONNECTED',
-      });
-    }
-    next();
-  };
 
   router.get('/daily-count', requireDb, async (_req, res, next) => {
     try {
@@ -175,9 +174,7 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
                 alreadySentCount: deduped.alreadySentCount,
                 totalScraped: deduped.totalScraped,
               },
-              message: `${earlyStop?.reason ?? ''}Fetched ${deduped.totalScraped} ${
-                deduped.totalScraped === 1 ? 'profile' : 'profiles'
-              } (${deduped.freshProfiles.length} new).`,
+              message: `${earlyStop?.reason ?? ''}${foundMessage(deduped, Boolean(earlyStop))}`,
             });
           } finally {
             if (fetchCompleted && !browserClosed) {
@@ -230,12 +227,7 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
       }
 
       // Check concurrency lock and browser availability BEFORE mutating MongoDB or creating a Run.
-      if (jobs.getActiveJobSummary()) {
-        return res.status(409).json({
-          error: 'Another browser run is already active. Wait for it to finish or click Stop Run.',
-          code: 'JOB_CONFLICT',
-        });
-      }
+      if (jobs.getActiveJobSummary()) throw createJobConflict();
 
       const browserStatus = getBrowserStatus();
       if (!browserStatus.ready) {
@@ -316,7 +308,7 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
                 signal,
                 emit,
                 requestManualAttention,
-                onProfileComplete: async ({ profile, state, errorReason }) => {
+                onProfileComplete: async ({ profile, state, errorReason, mayBeSent }) => {
                   const now = new Date();
                   const updateFields = {
                     ...extractProfileMeta(profile),
@@ -344,6 +336,8 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
                   } else {
                     updateFields.status = 'failed';
                     updateFields.errorReason = errorReason || 'Send failed';
+                    // If a retry finds this invitation Pending, it keeps the day it really went out.
+                    if (mayBeSent) updateFields.sentAt = now;
                     runInc.failedCount = 1;
                     settled.failedCount++;
                   }
@@ -415,12 +409,7 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
   router.post('/sync', requireDb, async (_req, res, next) => {
     try {
       const candidates = await loadSyncCandidates();
-      if (jobs.getActiveJobSummary()) {
-        return res.status(409).json({
-          error: 'Another browser run is already active. Wait for it to finish or click Stop Run.',
-          code: 'JOB_CONFLICT',
-        });
-      }
+      if (jobs.getActiveJobSummary()) throw createJobConflict();
       if (candidates.length === 0) {
         return res.status(400).json({
           error: 'There are no sent invitations to check. Send some invitations first.',

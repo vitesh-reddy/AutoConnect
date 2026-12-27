@@ -101,10 +101,8 @@ export function scanPage(normalize, nameWords, list, controls, phrases) {
     const item = 'li, [role="listitem"]';
     let box = el;
     while (box !== main && !owner.has(box)) {
-      // A list item beside somebody's row is a row of its own, even when it links to nobody. In a
-      // list inside a row it is a part of that row.
-      const isRow = box.matches(item) && !box.parentElement.closest(item);
-      if (isRow && [...box.parentElement.children].some((other) => owner.has(other))) return null;
+      // A list item beside somebody's row is a row of its own, even when it links to nobody.
+      if (box.matches(item) && owner.has(box.parentElement.closest('ul, ol, [role="list"]') ?? box.parentElement)) return null;
       box = box.parentElement;
     }
     return box === main || owner.get(box) === MANY ? null : box;
@@ -129,7 +127,8 @@ export function scanPage(normalize, nameWords, list, controls, phrases) {
   /** Whether a button's label is about somebody else than the person whose row it is in. */
   const namesAnother = (labels, row) => {
     const own = names(row.name);
-    return own.length > 0 && labels.map(names).some((named) => named.length > 0 && !named.some((word) => own.includes(word)));
+    const named = labels.map((label) => nameWords(label, [...phrases.nameless, ...phrases.labelWords]));
+    return own.length > 0 && named.some((words) => words.length > 0 && !words.some((word) => own.includes(word)));
   };
   const rowOf = (el) => {
     const box = personBox(el);
@@ -263,6 +262,17 @@ export function scanPage(normalize, nameWords, list, controls, phrases) {
   data.atBottom = scrollers.every((el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2);
 
   return { data, button, mayClick: () => clickable(button), lastRow, scrollers };
+}
+
+/**
+ * Runs inside the page. Waits until the page has drawn once, because only then does it learn that it
+ * was scrolled. Returns false when it does not draw, for example while the display is asleep.
+ */
+export function drawOnce() {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => resolve(true));
+    setTimeout(() => resolve(false), 1000);
+  });
 }
 
 /**

@@ -213,6 +213,9 @@ test('only one job can run at a time, and it can be stopped', async () => {
   });
   assert.equal(secondSend.status, 409);
   assert.equal(secondSend.json.code, 'JOB_CONFLICT');
+  for (const { json } of [secondFetch, secondSend]) {
+    assert.equal(json.error, 'Another run is still going. Wait for it to finish, or stop it, then try again.');
+  }
   assert.equal(await Profile.countDocuments(), 0, 'a rejected send must not save its later/skipped rows');
   assert.equal(await Run.countDocuments(), 0);
 
@@ -264,6 +267,15 @@ test('skip-batch normalises URLs, trims long notes and is searchable with regex 
   assert.equal(searched.json.items.length, 1);
   assert.equal(searched.json.items[0].profileUrl, 'https://www.linkedin.com/in/__branch-test-user__');
   assert.equal(searched.json.items[0].skipNote.length, 500);
+});
+
+test('pictures of mutual connections that are not text are dropped, and the people are still saved', async () => {
+  const mutualAvatars = [{ src: 'x' }, 'https://media.licdn.com/m1.jpg', null];
+  const saved = await api('POST', '/api/profiles/skip-batch', { skippedProfiles: [person('a', { mutualAvatars }), person('b')] });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.json.savedCount, 2);
+  const stored = await Profile.findOne({ profileUrl: person('a').profileUrl }).lean();
+  assert.deepEqual(stored.mutualAvatars, ['https://media.licdn.com/m1.jpg']);
 });
 
 test('status counts cover every status and add up to the total', async () => {

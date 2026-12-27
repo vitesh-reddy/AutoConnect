@@ -8,6 +8,13 @@ const MAX_REPLAY_EVENTS = 250;
 const HEARTBEAT_MS = 15000;
 const RETAIN_FINISHED_JOBS_MS = 10 * 60 * 1000;
 
+export function createJobConflict() {
+  const err = new Error('Another run is still going. Wait for it to finish, or stop it, then try again.');
+  err.status = 409;
+  err.code = 'JOB_CONFLICT';
+  return err;
+}
+
 /**
  * Only the latest countdown tick, the latest sync count and the latest state per profile matter to a
  * client that reconnects. Without this, ticks (one per second) push earlier results out of the replay buffer.
@@ -39,10 +46,7 @@ export class JobManager {
 
   startJob({ type, runner }) {
     if (this.activeJob) {
-      const err = new Error(`Another ${this.activeJob.type} job is already active (${this.activeJob.jobId}).`);
-      err.status = 409;
-      err.code = 'JOB_CONFLICT';
-      throw err;
+      throw createJobConflict();
     }
 
     const jobId = `job_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;

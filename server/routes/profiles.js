@@ -1,10 +1,10 @@
 import express from 'express';
 import mongoose from 'mongoose';
-import { getDbState } from '../config/db.js';
 import { Profile } from '../models/Profile.js';
 import { upsertLaterProfiles, upsertSkippedProfiles } from '../services/profileDecisions.js';
 import { escapeRegex } from '../utils/escapeRegex.js';
 import { createLogger } from '../utils/logger.js';
+import { requireDb } from './requireDb.js';
 
 const log = createLogger('route:profiles');
 
@@ -58,15 +58,7 @@ async function rejectUnmatched(id, res) {
 export function createProfilesRouter() {
   const router = express.Router();
 
-  router.use((_req, res, next) => {
-    if (getDbState() !== 'connected') {
-      return res.status(503).json({
-        error: 'MongoDB Atlas is disconnected. Check MONGODB_URI and restart the server.',
-        code: 'DB_DISCONNECTED',
-      });
-    }
-    next();
-  });
+  router.use(requireDb);
 
   router.post('/save-decisions', async (req, res, next) => {
     try {

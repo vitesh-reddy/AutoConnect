@@ -211,6 +211,9 @@ test('filters are treated as plain text, never as query operators or patterns', 
   assert.equal(await total('company[$ne]=Acme'), 0);
   assert.equal(await total('q[$regex]=.'), 0);
   assert.equal(await total('status[$ne]=later'), 2, 'an unknown status means "all"');
+  for (const field of ['q', 'company', 'location']) {
+    assert.equal(await total(`${field}=%00zzz`), 0, `${field}: MongoDB refuses a null character in a pattern`);
+  }
 });
 
 test('settings accept whole numbers only', async () => {

@@ -1,6 +1,6 @@
 import { SYNC_CONTROLS, SYNC_PAGES, SYNC_WORDS, isBrowserClosedError, isIdStyleSlug, isWindowGone } from './selectors.js';
 import { ensureAuthenticated } from './checkpoint.js';
-import { clickButton, nameWords, scanPage, scrollOn } from './syncPage.js';
+import { clickButton, drawOnce, nameWords, scanPage, scrollOn } from './syncPage.js';
 import { createAbortError, interruptibleDelay, randomIntInclusive, untilAborted } from './delay.js';
 import { normalizeLinkedInUrl } from '../utils/normalizeUrl.js';
 import { createLogger } from '../utils/logger.js';
@@ -85,10 +85,11 @@ function listStatus(list, stopped) {
  */
 async function scanList(page, stage) {
   try {
+    const drawn = await page.evaluate(drawOnce);
     const scan = await page.evaluateHandle(scanSource(stage));
     const data = await scan.evaluate((result) => result.data);
     if (!`${data.path}/`.startsWith(new URL(SYNC_PAGES[stage].url).pathname)) return null;
-    return { ...data, handle: scan };
+    return { ...data, loading: data.loading || !drawn, handle: scan };
   } catch (err) {
     if (await isWindowGone(page, err)) throw err;
     log.debug('Page changed while it was read', { stage, error: err.name });

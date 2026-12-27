@@ -115,6 +115,7 @@ test('special characters in a search are plain text', async () => {
     assert.deepEqual(slugs(await list(`?q=${encodeURIComponent(q)}`)), ['plus'], q);
   }
   assert.deepEqual(slugs(await list('?q=.*')), []);
+  assert.deepEqual(slugs(await list('?q=%00zzz')), [], 'MongoDB refuses a null character in a pattern');
 });
 
 test('pages neither repeat nor drop people who share a date', async () => {
@@ -161,8 +162,11 @@ test('rule 22: the last sync is returned here and never by /api/settings', async
 });
 
 // Last on purpose: the tests above need the connection.
-test('without a database the list answers 503', async () => {
+test('without a database every route that needs it answers 503 and says where to look', async () => {
   await mongoose.disconnect();
-  const { status, json } = await get('/api/connections');
-  assert.deepEqual([status, json.code], [503, 'DB_DISCONNECTED']);
+  for (const path of ['connections', 'runs', 'settings', 'profiles', 'automation/daily-count']) {
+    const { status, json } = await get(`/api/${path}`);
+    assert.deepEqual([status, json.code], [503, 'DB_DISCONNECTED'], path);
+    assert.equal(json.error, 'The database is not connected. The Guide says how to fix it.', path);
+  }
 });

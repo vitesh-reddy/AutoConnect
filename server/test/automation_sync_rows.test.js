@@ -110,8 +110,8 @@ describe('rule 7: whose row it is', () => {
   }
 
   test('a list inside each row belongs to that row', async () => {
-    const card = (slug, evidence, button) => li(`<ul>${li(link(slug))}${li('Engineer')}${li(evidence)}</ul>`, button);
-    fx.pages[SENT] = list(card('asha-verma', withdraw('asha-verma'), ''), card('stranger-aa', withdraw('stranger-aa'), ''));
+    const card = (slug, ...parts) => li(div(link(slug)), `<ul>${li('Engineer')}${parts.map((part) => li(part)).join('')}</ul>`);
+    fx.pages[SENT] = list(card('asha-verma', withdraw('asha-verma')), card('stranger-aa', withdraw('stranger-aa')));
     fx.pages[CONNECTIONS] = list(
       card('ben-okoro', dated(2), message('ben-okoro')), card('stranger-ab', dated(3), message('stranger-ab'))
     );
@@ -119,6 +119,44 @@ describe('rule 7: whose row it is', () => {
     assert.deepEqual(result.saved, [['asha-verma', 'pending'], ['ben-okoro', 'accepted', noon(2)]]);
     assert.deepEqual(result.notPendingIds, ids('chitra-rao'), 'every row was readable');
   });
+
+  test('a person and the evidence in separate items of a list prove nothing: they may be two rows', async () => {
+    const card = (slug) => li(`<ul>${li(link(slug))}${li(dated(2))}${li(message(slug))}</ul>`);
+    const result = await readConnections(list(card('asha-verma'), card('stranger-aa')));
+    assert.deepEqual(result.saved, []);
+    assertUnproven(result, 'asha-verma', 'ben-okoro');
+  });
+
+  const outer = (...sections) => `<ul>${sections.map((rows) => li('<h2>All</h2>', `<ul>${rows}</ul>`)).join('')}</ul>`;
+  const roles = (body) => body.replace(/<(\/?)(ul|li)\b/g, (_, end, tag) =>
+    end ? '</div' : `<div role="${tag === 'ul' ? 'list' : 'listitem'}"`);
+  const wrapped = (...rows) => roles(`<ul>${rows.map((one) => div(one)).join('')}</ul>`);
+  const memberRow = li(div('<span>LinkedIn Member</span>'), dated(), messageTo('Message'));
+  for (const [what, body] of [
+    ['one list', outer(row('asha-verma', '') + memberRow)],
+    ['a list made of roles', roles(outer(row('asha-verma', '') + memberRow))],
+    ['two lists', outer(row('asha-verma', '') + memberRow, connRow('stranger-aa'))],
+    ['items in wrappers of their own', wrapped(row('asha-verma', ''), memberRow)],
+  ]) {
+    test(`a row without a link is not its neighbour’s evidence when the whole list has one container (${what})`, async () => {
+      const result = await readConnections(body);
+      assert.deepEqual(result.saved, []);
+      assertUnproven(result, 'asha-verma', 'ben-okoro');
+    });
+  }
+
+  for (const [what, page] of [
+    ['', (member) => outer(row('asha-verma', '') + member)],
+    [' (items in wrappers of their own)', (member) => wrapped(row('asha-verma', ''), member)],
+  ]) {
+    test(`nor is it on the Sent page${what}`, async () => {
+      fx.pages[SENT] = html(page(li(div('<span>LinkedIn Member</span>'), div('<button>Withdraw</button>'))));
+      fx.pages[CONNECTIONS] = NO_CONNECTIONS;
+      const result = await sync(people('asha-verma', 'ben-okoro'));
+      assert.deepEqual(result.saved, []);
+      assertUnproven(result, 'asha-verma', 'ben-okoro');
+    });
+  }
 
   test('A5: a button that names somebody else is not evidence, and the row is unreadable', async () => {
     const row5 = li('<span>LinkedIn Member</span>', div(link('asha-verma'), dated(), messageTo('Message Zoe Quill')));
@@ -325,6 +363,17 @@ describe('rules 6 and 11: people whose link changed', () => {
       const result = await sync(people('asha-verma', 'ben-okoro'));
       assert.deepEqual(result.saved, [], 'a name never proves anything');
       assert.deepEqual([result.notPendingIds, result.uncheckedIds], [ids('ben-okoro'), ids('asha-verma')]);
+    });
+  }
+
+  for (const [stored, shown] of [
+    ['Asha More', 'Asha More, PhD'], ['Asha Day', 'Asha Day MBA'], ['Asha An', 'Asha An Lee'], ['Asha New', 'Dr. Asha New'],
+  ]) {
+    test(`a surname that is also a word on buttons counts: "${stored}" is "${shown}"`, async () => {
+      fx.pages[SENT] = list(sentAs('new-link-77', shown), sentRow('stranger-aa'));
+      fx.pages[CONNECTIONS] = NO_CONNECTIONS;
+      const result = await sync([person('old-link-11', { name: stored }), person('ben-okoro')]);
+      assert.deepEqual([result.notPendingIds, result.uncheckedIds], [ids('ben-okoro'), ids('old-link-11')]);
     });
   }
 

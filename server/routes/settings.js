@@ -1,19 +1,11 @@
 import express from 'express';
-import { getDbState } from '../config/db.js';
 import { Settings, getOrCreateSettings, validateSettingsUpdate } from '../models/Settings.js';
+import { requireDb } from './requireDb.js';
 
 export function createSettingsRouter() {
   const router = express.Router();
 
-  router.use((_req, res, next) => {
-    if (getDbState() !== 'connected') {
-      return res.status(503).json({
-        error: 'MongoDB Atlas is disconnected. Check MONGODB_URI and restart the server.',
-        code: 'DB_DISCONNECTED',
-      });
-    }
-    next();
-  });
+  router.use(requireDb);
 
   router.get('/', async (_req, res, next) => {
     try {

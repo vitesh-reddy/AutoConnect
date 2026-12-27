@@ -38,8 +38,8 @@ export async function detectCheckpoint(page, waitScale = 1) {
     return {
       reason: isCheckpoint ? 'checkpoint_or_captcha' : 'login_required',
       message: isCheckpoint
-        ? 'Complete verification (2FA/CAPTCHA) in Chrome, then click Resume.'
-        : 'Sign in to LinkedIn in the Chrome window, then click Resume.',
+        ? 'Complete verification (2FA/CAPTCHA) in the LinkedIn window, then click Resume.'
+        : 'Sign in to LinkedIn in the LinkedIn window, then click Resume.',
     };
   }
 
@@ -47,7 +47,7 @@ export async function detectCheckpoint(page, waitScale = 1) {
   if (captchaEl) {
     return {
       reason: 'captcha_frame',
-      message: 'Complete the verification challenge in Chrome, then click Resume.',
+      message: 'Complete the verification challenge in the LinkedIn window, then click Resume.',
     };
   }
 

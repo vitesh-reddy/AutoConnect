@@ -3,6 +3,7 @@ import { startTestDb, clearTestDb, stopTestDb } from '../test-helpers/db.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'http';
+import mongoose from 'mongoose';
 import { createApp } from '../index.js';
 import { JobManager } from '../services/jobManager.js';
 import { Profile } from '../models/Profile.js';
@@ -98,7 +99,7 @@ function fakeBatch(outcomes = {}, { stopAfter = Infinity, stopWith } = {}) {
       const outcome = outcomes[profile.profileUrl.split('/in/')[1]] ?? { state: 'sent' };
       if (outcome.state === 'sent') sentCount++;
       if (outcome.state === 'failed') failedCount++;
-      await onProfileComplete({ profile, state: outcome.state, errorReason: outcome.errorReason ?? null });
+      await onProfileComplete({ profile, errorReason: null, ...outcome });
       emit('send_progress', { ...progress, state: outcome.state, errorReason: outcome.errorReason ?? null, sentCount, failedCount });
     }
     return { status: 'completed', abortReason: null, sentCount, failedCount };
@@ -275,6 +276,29 @@ test('a late failure never replaces an invitation recorded from another device',
   });
   await app.send({ selectedProfiles: [person('shared')] });
   assert.equal(await statusOf('shared'), 'sent');
+});
+
+test('an invitation that may have gone out keeps its day, and counts once a retry finds it', async () => {
+  const outcomes = { asha: { state: 'failed', errorReason: 'It may have gone out', mayBeSent: true }, ben: { state: 'failed', errorReason: 'Timeout' } };
+  const { api } = await startApp({ batch: fakeBatch(outcomes) });
+  const read = async (slug) => {
+    const { status, sentAt } = await Profile.findOne({ profileUrl: url(slug) }).lean();
+    return { status, sentAt };
+  };
+  const sentToday = async () => (await api('GET', '/api/automation/daily-count')).json.sentLast24h;
+
+  const { done } = await app.send({ selectedProfiles: [person('asha'), person('ben')] });
+  assert.deepEqual([done.summary.sentCount, done.summary.failedCount], [0, 2]);
+  const { status, sentAt } = await read('asha');
+  assert.equal(status, 'failed');
+  assert.ok(Date.now() - sentAt < 60_000);
+  assert.deepEqual(await read('ben'), { status: 'failed', sentAt: null });
+  assert.equal(await sentToday(), 0);
+
+  outcomes.asha = { state: 'already_pending' };
+  await app.send({ selectedProfiles: [person('asha')] });
+  assert.deepEqual(await read('asha'), { status: 'sent', sentAt });
+  assert.equal(await sentToday(), 1);
 });
 
 test('a run that breaks midway still reports the invitations that went out', async () => {
@@ -502,6 +526,7 @@ test('fetch buckets results by what is already stored and closes the browser fir
   assert.deepEqual(result.previouslySkipped.map((p) => p.skipNote), ['Not now']);
   assert.equal(result.alreadySentCount, 1);
   assert.equal(events.at(-1).data.status, 'completed');
+  assert.equal(events.at(-1).data.message, 'LinkedIn showed 4 people, 1 of them new.');
   assert.equal(calls.closed, 1);
   assert.equal(await Profile.countDocuments(), 3, 'undecided results are never saved');
 });
@@ -525,10 +550,31 @@ test('a fetch cut short keeps what it found, says so, and leaves the browser ope
     const done = events.at(-1).data;
     assert.equal(done.status, status, stopReason);
     assert.match(done.message, message);
-    assert.match(done.message, /1 profile/);
+    assert.match(done.message, /\. LinkedIn showed 1 person, who is new\.$/);
     assert.equal(done.summary.freshCount, 1);
   }
   assert.equal(calls.closed, 0);
+});
+
+test('a finished search says how many people LinkedIn showed and how many are new', async () => {
+  await seed('invited', 'sent', { sentAt: new Date() });
+  await seed('waiting', 'later');
+  const { api } = await startApp({
+    search: async ({ company, role }) => ({
+      profiles: company.split(' ').filter((slug) => slug !== 'nobody').map((slug) => person(slug)),
+      stopReason: role || null,
+    }),
+  });
+  for (const [company, role, message] of [
+    ['nobody', '', 'LinkedIn showed nobody for this search.'],
+    ['nobody', 'window_closed', 'The browser window was closed before the search finished. Nobody had been found yet.'],
+    ['invited', '', 'LinkedIn showed 1 person, who is not new.'],
+    ['invited waiting', '', 'LinkedIn showed 2 people, none of them new.'],
+    ['one two', '', 'LinkedIn showed 2 people, all of them new.'],
+  ]) {
+    const { json } = await api('POST', '/api/automation/fetch', { company, role });
+    assert.equal((await app.events(json.jobId)).at(-1).data.message, message);
+  }
 });
 
 test('a fetch that fails or is stopped reports it and frees the lock', async () => {
@@ -553,4 +599,14 @@ test('a fetch that fails or is stopped reports it and frees the lock', async () 
   assert.equal(events.at(-1).data.status, 'aborted');
   assert.equal(events.some((e) => e.event === 'fetch_complete'), false);
   assert.equal((await api('GET', '/api/health')).json.activeJob, null);
+});
+
+// Keep this one last: it takes the database away.
+test('without a database neither a search nor a send starts', async () => {
+  const { api, calls } = await startApp();
+  await mongoose.disconnect();
+  for (const [path, body] of [['fetch', { company: 'TestCo' }], ['send', { selectedProfiles: [person('asha')] }]]) {
+    const { status, json } = await api('POST', `/api/automation/${path}`, body);
+    assert.deepEqual([status, json.code, calls.opened], [503, 'DB_DISCONNECTED', 0], path);
+  }
 });

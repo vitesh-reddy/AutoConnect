@@ -169,6 +169,8 @@ export const SELECTORS = {
     'button[aria-label="Dismiss"]:visible',
     'button.artdeco-modal__dismiss:visible',
     'button[aria-label="Close"]:visible',
+    'button:text-is("Got it"):visible',
+    'button:has(:text-is("Got it")):visible',
   ],
   captchaFrames: [
     'iframe[src*="captcha" i]:visible',
@@ -231,14 +233,17 @@ export async function findFirstVisible(scope, selectorList, timeoutMs = 1500) {
   return null;
 }
 
+/** Only a warning: LinkedIn still accepts invitations. */
+export const NEAR_LIMIT_RE = /\b(close to|near|nearing|approaching) (the |your )?(weekly )?invitation limit\b/i;
+/** Reached. The look-behind leaves out what `NEAR_LIMIT_RE` finds. */
 export const LIMIT_RE =
-  /\b(weekly invitation limit|invitation limit|reached the [^.\n]{0,40}limit|too many invitations|limit reached|you've reached the limit)\b/i;
+  /\b((?<!\b(close to|near|nearing|approaching) (the |your )?(weekly )?)(weekly )?invitation limit|reached the [^.\n]{0,40}limit|too many invitations|limit reached|you've reached the limit)\b/i;
 export const PENDING_RE =
   /\b(invitation (is |has been )?pending|already pending|withdraw invitation)\b/i;
 export const EMAIL_VERIFY_RE =
   /\b(how do you know|enter their email|verify this member knows you|email address to connect)\b/i;
 export const NOT_SENT_RE =
-  /\b(invitation (was|could) ?not (be )?sent|(unable|failed) to (send|connect)|(couldn|can)['’]t (be )?sen[dt]|something went wrong)\b/i;
+  /\b(invitation ((was|could) ?)?not (be )?sent|(unable|failed) to (send|connect)|(couldn|can|wasn)['’]t (be )?sen[dt]|something went wrong)\b/i;
 export const SENT_CONFIRMATION_RE =
   /\b(invitation sent|your invitation has been sent|invitation is pending)\b/i;
 
@@ -283,13 +288,14 @@ export const SYNC_WORDS = {
     /^((and|&) \d[\d.,]*\+? (others?|more)\b|,.{1,80}? (and|&) \d[\d.,]*\+? (others|other mutual|more)\b|(and\b|&|,).{1,80}\b(is|are)\b.{0,20}\bmutual\b|(is|are) (a )?mutual connections?\b)/i,
   // …or the link holds the whole sentence.
   mentionLink: /\b(is a|are|other) mutual connections?$/i,
-  // Words of a button's label, or of a picture's description, that are nobody's name.
-  nameless: [
+  // Words of a picture's description that are nobody's name. Keep out words that are also surnames (More, Day, Week).
+  nameless: ['view', 'profile', 'photo', 'picture', 'image', 'of', 's'],
+  // Words of a button's label that are nobody's name either.
+  labelWords: [
     'withdraw', 'send', 'sent', 'message', 'pending', 'invitation', 'invitations', 'invite', 'request', 'connection',
-    'connect', 'a', 'an', 'the', 'this', 'your', 'to', 'for', 'from', 'with', 'and', 'member', 'person', 'view', 'profile',
-    'photo', 'picture', 'image', 'of', 's', 'ago', 'minute', 'minutes', 'hour', 'hours', 'day', 'days', 'week', 'weeks',
-    'month', 'months', 'year', 'years', 'in', 'on', 'open', 'opens', 'new', 'window', 'tab', 'dialog', 'menu', 'private',
-    'more', 'options',
+    'connect', 'a', 'an', 'the', 'this', 'your', 'to', 'for', 'from', 'with', 'and', 'member', 'person', 'ago', 'minute',
+    'minutes', 'hour', 'hours', 'day', 'days', 'week', 'weeks', 'month', 'months', 'year', 'years', 'in', 'on', 'open',
+    'opens', 'new', 'window', 'tab', 'dialog', 'menu', 'private', 'more', 'options',
   ],
   // Outside the rows: more is coming, or failed to come.
   unfinished:
