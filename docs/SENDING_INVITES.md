@@ -1,6 +1,6 @@
 # Sending invites
 
-This document follows a person from a LinkedIn search to an invite: how the search is made, what Review does, how the app finds the right Connect button, what counts as sent, and how a run ends. The code is in [`search.js`](../server/automation/search.js) and [`connect.js`](../server/automation/connect.js), and the route that joins them to the database is [`automation.js`](../server/routes/automation.js).
+This document follows a person from a LinkedIn search to an invite: how the search is made, what Review does, how the app finds the right Connect button, what counts as sent, and how a run ends. The code is in [`search.js`](../server/automation/search/search.js) and [`connect.js`](../server/automation/connect/connect.js), and [`sendRun.js`](../server/services/sendRun.js) joins them to the database.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains jobs, pauses and the event stream. [API.md](API.md) lists the endpoints.
 
@@ -20,7 +20,7 @@ This document follows a person from a LinkedIn search to an invite: how the sear
 
 ## The search
 
-A search has up to three fields, company, location and role, with And or Or between them. [`buildSearchQuery()`](../server/automation/search.js#L66-L187) turns them into the address of a LinkedIn people search. Only 2nd and 3rd degree connections are searched, so people you already know are left out from the start.
+A search has up to three fields, company, location and role, with And or Or between them. [`buildSearchQuery()`](../server/automation/search/searchQuery.js#L39-L81) turns them into the address of a LinkedIn people search. Only 2nd and 3rd degree connections are searched, so people you already know are left out from the start.
 
 When And and Or are mixed, brackets are added from left to right, and the Search page shows the same brackets before you run it.
 
@@ -28,18 +28,18 @@ LinkedIn's own filters find better matches than words do. So when every join is 
 
 | Field | What the app does |
 |---|---|
-| Hyderabad, Bengaluru, Bangalore or Chennai | uses LinkedIn's location filter [[CP1](../server/automation/selectors.js#L7-L24)] |
-| Google | uses LinkedIn's company filter [[CP2](../server/automation/selectors.js#L26-L28)] |
-| Any other company | opens LinkedIn's Current companies filter, types the name, and picks it only if the names match [[CP3](../server/automation/search.js#L438-L487)] |
+| Hyderabad, Bengaluru, Bangalore or Chennai | uses LinkedIn's location filter [[CP1](../server/automation/search/knownFilters.js#L1-L7)] |
+| Google | uses LinkedIn's company filter [[CP2](../server/automation/search/knownFilters.js#L9-L11)] |
+| Any other company | opens LinkedIn's Current companies filter, types the name, and picks it only if the names match [[CP3](../server/automation/search/companyFilter.js#L37-L68)] |
 | Everything else | goes into the search words, in quotes |
 
 "Acme Pvt. Ltd." and "Acme" count as one company, and "Acme" and "Acme Labs" do not. If the company is not in the filter's list, the app searches for it as words.
 
 ### Reading the results
 
-The search scrolls each results page, reads its cards and goes to the next page. It leaves out hidden members, people you are connected to, and people who already have a Pending button [[CP4](../server/automation/search.js#L255-L280)].
+The search scrolls each results page, reads its cards and goes to the next page. It leaves out hidden members, people you are connected to, and people who already have a Pending button [[CP4](../server/automation/search/searchCards.js#L58-L82)].
 
-It ends when it has as many people as you asked for, or when LinkedIn has no more pages. It also ends after five pages in a row with nobody new [[CP5](../server/automation/search.js#L583-L600)], and it never opens more than 40 pages [[CP6](../server/automation/search.js#L490-L493)].
+It ends when it has as many people as you asked for, or when LinkedIn has no more pages. It also ends after five pages in a row with nobody new [[CP5](../server/automation/search/search.js#L150-L151)], and it never opens more than 40 pages [[CP6](../server/automation/search/search.js#L113)].
 
 A search that is stopped halfway keeps the people it found. They go to Review, and the result says that the search did not finish.
 
@@ -61,7 +61,7 @@ If a filter hides people who are set to Send, the bar says how many of the invit
 
 ## The daily limit
 
-Before a send starts, the page asks the server how many invites went out in the last 24 hours. If the new ones would take you over your limit, it shows the numbers and asks. You can send anyway or go back [[CP7](../client/src/pages/ReviewPage.jsx#L237-L251)].
+Before a send starts, the page asks the server how many invites went out in the last 24 hours. If the new ones would take you over your limit, it shows the numbers and asks. You can send anyway or go back [[CP7](../client/src/hooks/useDailyLimitCheck.js#L4-L14)].
 
 The limit is 60 unless you change it. It is a reminder and not a lock, and the server does not enforce it. LinkedIn has a weekly limit of its own, and reaching that one does end the run.
 
@@ -72,7 +72,7 @@ The limit is 60 unless you change it. It is a reminder and not a lock, and the s
 The numbers match the diagram.
 
 1. The page sends everyone set to Send, with the Later and Skip choices that are not saved yet.
-2. The server leaves out people who are already invited or connected. An old Review tab can still list them [[CP8](../server/routes/automation.js#L249-L259)]. Then it takes the lock, so a second click cannot start a second run.
+2. The server leaves out people who are already invited or connected. An old Review tab can still list them [[CP8](../server/services/sendRun.js#L37-L50)]. Then it takes the lock, so a second click cannot start a second run.
 3. It saves the Later and Skip choices and creates the run.
 4. It answers with the job and the run.
 5. The page opens the event stream and shows Activity.
@@ -81,24 +81,24 @@ The numbers match the diagram.
 8. The app reads what the page shows.
 9. If there is a Connect button that is surely theirs, it clicks it and chooses to send without a note.
 10. It waits for LinkedIn's answer.
-11. It saves the result and adds it to the run's counts [[CP9](../server/routes/automation.js#L311-L358)].
+11. It saves the result and adds it to the run's counts [[CP9](../server/services/sendRun.js#L95-L117)].
 12. It tells the page.
 13. It waits before the next person, unless this was the last one.
 14. At the end it saves how the run went.
 15. It closes the LinkedIn window if the run completed.
 16. `job_done` brings the page the result.
 
-Step 11 comes before the wait on purpose. If you stop the run, close the app or lose power during the wait, every invite so far is already on record. If a result cannot be saved, the run stops, because more invites would go out without a record [[CP10](../server/automation/connect.js#L634-L648)].
+Step 11 comes before the wait on purpose. If you stop the run, close the app or lose power during the wait, every invite so far is already on record. If a result cannot be saved, the run stops, because more invites would go out without a record [[CP10](../server/automation/connect/connect.js#L93-L103)].
 
 ## Finding the right Connect button
 
 A profile page has more than one Connect button. "People you may know" shows strangers with their own, and a wrong click would invite one of them. Sending an invite cannot be undone, so the app refuses any button that is not shown to belong to the person it came for.
 
-- **Only their own card counts.** The app finds the heading with the name and looks inside the section around it, not on the whole page [[CP11](../server/automation/connect.js#L219-L240)].
-- **The button says who it is for.** An invite link must hold this person's profile name, and a label such as "Invite Asha Menon to connect" must hold their name [[CP12](../server/automation/connect.js#L163-L184)].
-- **A button that names nobody** is used only when it is the only one in the card [[CP13](../server/automation/connect.js#L186-L217)].
-- **The More menu** is opened when the card has no Connect button, because some profiles keep it there [[CP14](../server/automation/connect.js#L439-L459)].
-- **A moved profile** is followed only when it still shows the same name [[CP15](../server/automation/connect.js#L477-L480)].
+- **Only their own card counts.** The app finds the heading with the name and looks inside the section around it, not on the whole page [[CP11](../server/automation/connect/profileCard.js#L5-L26)].
+- **The button says who it is for.** An invite link must hold this person's profile name, and a label such as "Invite Asha Menon to connect" must hold their name [[CP12](../server/automation/connect/connectControl.js#L33-L54)].
+- **A button that names nobody** is used only when it is the only one in the card [[CP13](../server/automation/connect/connectControl.js#L56-L93)].
+- **The More menu** is opened when the card has no Connect button, because some profiles keep it there [[CP14](../server/automation/connect/profileCard.js#L33-L53)].
+- **A moved profile** is followed only when it still shows the same name [[CP15](../server/automation/connect/visitProfile.js#L34-L37)].
 
 Remove, Disconnect and Withdraw buttons are never clicked. A Message button proves nothing, because LinkedIn also shows it on strangers.
 
@@ -119,13 +119,13 @@ These are the main cases:
 | The app clicked, and no answer came | `failed` | Failed, with the note that the invite may have gone out |
 | The weekly invitation limit | ends the run | nothing, the person stays in Review |
 
-A dialog that closes cleanly counts as sent. Calling it a failure would make you invite the same person again [[CP16](../server/automation/connect.js#L300-L314)].
+A dialog that closes cleanly counts as sent. Calling it a failure would make you invite the same person again [[CP16](../server/automation/connect/inviteDialog.js#L98-L106)].
 
-When no answer comes, the app says so instead of guessing [[CP17](../server/automation/connect.js#L23-L28)]. A retry opens the profile and looks for Pending first, so it is right in both cases.
+When no answer comes, the app says so instead of guessing [[CP17](../server/automation/connect/outcomes.js#L7-L12)]. A retry opens the profile and looks for Pending first, so it is right in both cases.
 
 People who were already invited do not add to the 24-hour count, because their invite did not go out today.
 
-LinkedIn sometimes warns that you are close to the weekly limit. That is only a warning, so the app closes it and goes on [[CP18](../server/automation/connect.js#L335-L346)].
+LinkedIn sometimes warns that you are close to the weekly limit. That is only a warning, so the app closes it and goes on [[CP18](../server/automation/connect/inviteDialog.js#L128-L139)].
 
 ## Waits
 
@@ -138,9 +138,9 @@ The page counts the seconds down. Stop ends a wait at once. The settings can go 
 
 ## When LinkedIn wants you
 
-LinkedIn can ask for a sign-in, a code or a CAPTCHA at any moment. [`detectCheckpoint()`](../server/automation/checkpoint.js#L28-L55) sees this from the address of the page or from a CAPTCHA on it. The run then pauses, the page says what to do, and nothing happens until you press Resume or Stop run. The app does not try to get past a check by itself.
+LinkedIn can ask for a sign-in, a code or a CAPTCHA at any moment. [`detectCheckpoint()`](../server/automation/checkpoint.js#L29-L51) sees this from the address of the page or from a CAPTCHA on it. The run then pauses, the page says what to do, and nothing happens until you press Resume or Stop run. The app does not try to get past a check by itself.
 
-After Resume, the app checks again and opens the same profile again, because signing in can leave the browser anywhere. If it had already clicked Connect before the pause and the profile now shows Pending, that was its own invite, and it counts as sent [[CP19](../server/automation/connect.js#L527-L544)].
+After Resume, the app checks again and opens the same profile again, because signing in can leave the browser anywhere. If it had already clicked Connect before the pause and the profile now shows Pending, that was its own invite, and it counts as sent [[CP19](../server/automation/connect/visitProfile.js#L84-L102)].
 
 If LinkedIn interrupts the same profile four times, the app gives up on that person and goes on.
 
@@ -162,10 +162,10 @@ Ctrl+C in the terminal stops the run in the same way. After a crash or a power c
 
 Saved and failed people can be sent from History, one by one, as a selection, or all of them at once, up to 100 in a run. History uses the same route and the same rules as Review.
 
-Before it sends, the page loads the list again. If someone in it was sent, skipped or removed since, nothing goes out and the page asks you to look again [[CP20](../client/src/pages/lib/historyRows.js#L16-L21)].
+Before it sends, the page loads the list again. If someone in it was sent, skipped or removed since, nothing goes out and the page asks you to look again [[CP20](../client/src/lib/historyRows.js#L21-L26)].
 
 ## What the tests cover
 
-[`automation_connect.test.js`](../server/test/automation_connect.test.js) runs the real code in Chromium on small pages: every result in the table above, strangers' Connect buttons in several places, checks before and after the click, a closed window, and Stop during a wait. [`automation_search.test.js`](../server/test/automation_search.test.js) does the same for the search, and [`api_send.test.js`](../server/test/api_send.test.js) covers what is saved.
+[`connect.test.js`](../server/test/automation/connect.test.js) runs the real code in Chromium on small pages: every result in the table above, strangers' Connect buttons in several places, checks before and after the click, a closed window, and Stop during a wait. [`search.test.js`](../server/test/automation/search.test.js) does the same for the search, and [`send.test.js`](../server/test/routes/send.test.js) covers what is saved.
 
 The pages in the tests are written for them. A change on LinkedIn does not make a test fail, so watch the first few people after a longer break.

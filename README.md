@@ -194,12 +194,14 @@ Run these from the repo root.
 | `npm run build:client` | Builds the page into `client/dist`. |
 | `npm run ensure:browser` | Installs Playwright's Chromium if it is missing. |
 | `npm test` | All tests, server first. `npm run test:server` and `npm run test:client` run one side. |
+| `npm run lint` | Looks for mistakes with ESLint. |
+| `npm run format` | Formats the code with Prettier. `npm run format:check` only looks. |
 | `npm run import:legacy` | Imports the invites from the old script's log. |
 | `npm run legacy:test` | The tests of the archived script. `npm run legacy:cli` runs the script itself. |
 
 ## Tests
 
-The server has 497 tests in 18 files, and the client has 282 in 24 files. They cover the API against a real MongoDB, the search, send and sync code in a real Chromium, and every page of the app as a user would use it.
+The server has 497 tests in 27 files, and the client has 282 in 24 files. They cover the API against a real MongoDB, the search, send and sync code in a real Chromium, and every page of the app as a user would use it.
 
 The tests never read `.env`, reach your database or open LinkedIn. The server tests start a throwaway MongoDB, which is downloaded once and is about 85 MB, and a headless browser that sees small test pages instead of LinkedIn.
 
@@ -209,18 +211,22 @@ The tests never read `.env`, reach your database or open LinkedIn. The server te
 AutoConnect/
 ├── client/                React app
 │   ├── src/
-│   │   ├── pages/         one file per page, with their helpers in lib/
-│   │   ├── components/    layout, lists, dialogs and the bars that show a run
-│   │   ├── context/       shared state: the run, the Review list, the settings
+│   │   ├── pages/         one file per page
+│   │   ├── components/    the parts of the pages, in a folder per area
+│   │   ├── context/       the state that all pages share
+│   │   ├── hooks/         lists, the active run, the Review list, focus, dialogs
+│   │   ├── lib/           plain functions: texts, dates, addresses, checks
 │   │   ├── api/           REST calls and the live event stream
-│   │   ├── styles/        app.css for colours and basics, pages.css for the rest
-│   │   └── utils/         checks for the settings, the search in words
+│   │   └── styles/        base.css for colours and basics, then one file per part
 │   ├── test/              client tests
 │   └── test-helpers/      opens the app on a pretend server
 ├── server/
+│   ├── app.js             puts the API and the built page together
+│   ├── index.js           starts the server
+│   ├── middleware/        request guard, database check, error handler
 │   ├── routes/            endpoints, one file per group
-│   ├── services/          jobs, saved choices, sync results, request checks, shutdown
-│   ├── automation/        the browser window, search, invites, sync and all LinkedIn selectors
+│   ├── services/          jobs, searches, sends, syncs, saved choices, shutdown
+│   ├── automation/        the browser window, all LinkedIn selectors, search/, connect/ and sync/
 │   ├── models/            Profile, Run and Settings
 │   ├── config/            environment and the database connection
 │   ├── scripts/           Chromium install and the import of the old log
@@ -235,7 +241,7 @@ AutoConnect/
 
 - **For one person on one computer.** There is no sign-in, and the server listens only on this computer.
 - **LinkedIn in English.** The app looks for English labels such as Connect and Pending. The sync stops when LinkedIn is in another language.
-- **It depends on LinkedIn's pages.** When LinkedIn changes them, the app may need an update. Every selector is in [`selectors.js`](server/automation/selectors.js), so that is one file to change.
+- **It depends on LinkedIn's pages.** When LinkedIn changes them, the app may need an update. Every selector is in [`selectors.js`](server/automation/selectors.js). The words it looks for are in [`inviteWords.js`](server/automation/connect/inviteWords.js) and [`syncWords.js`](server/automation/sync/syncWords.js).
 - **Syncing is manual.** Nothing is checked until you press Sync now.
 
 ## Credit

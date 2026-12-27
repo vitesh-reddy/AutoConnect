@@ -27,7 +27,7 @@ The server listens on `http://127.0.0.1:4000`. `HOST` and `PORT` in `.env` chang
 curl http://127.0.0.1:4000/api/health
 ```
 
-There is no sign-in. Instead, the server refuses requests that do not come from the app itself ([`requestGuard.js`](../server/services/requestGuard.js)):
+There is no sign-in. Instead, the server refuses requests that do not come from the app itself ([`requestGuard.js`](../server/middleware/requestGuard.js)):
 
 - The `Host` must be an IP address, `localhost`, the `HOST` setting or this computer's name. Anything else gets `403 HOST_NOT_ALLOWED`.
 - An `Origin`, when a browser sends one, must be the app's own address or the Vite server on port 5173. Anything else gets `403 CORS_ORIGIN_DENIED`.
@@ -92,7 +92,7 @@ Always answers `200` while the server runs. If the first connection to the datab
 
 ## Settings
 
-[`settings.js`](../server/routes/settings.js), with the limits in [`Settings.js`](../server/models/Settings.js#L3-L15)
+[`settings.js`](../server/routes/settings.js), with the limits in [`Settings.js`](../server/models/Settings.js#L4-L16)
 
 ### `GET /api/settings`
 
@@ -283,7 +283,7 @@ Removes the record, so a later search can find this person as new. Answers `{ "d
 
 ## Connections
 
-[`connections.js`](../server/routes/connections.js), with the query in [`connectionSync.js`](../server/services/connectionSync.js#L24-L75)
+[`connections.js`](../server/routes/connections.js), with the query in [`connectionList.js`](../server/services/connectionList.js#L21-L72)
 
 ### `GET /api/connections`
 

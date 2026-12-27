@@ -2,7 +2,7 @@
 
 LinkedIn does not tell an app when somebody accepts an invite. The sync finds out by reading two pages of your own account, Sent invitations and Connections, and comparing them with the people this app invited. It starts only when you press **Sync now** on the Connections page.
 
-The reading is in [`sync.js`](../server/automation/sync.js) and [`syncPage.js`](../server/automation/syncPage.js), and the saving in [`connectionSync.js`](../server/services/connectionSync.js). [ARCHITECTURE.md](ARCHITECTURE.md) explains jobs, pauses and the event stream.
+The reading is in [`sync.js`](../server/automation/sync/sync.js) and [`syncPage.js`](../server/automation/sync/syncPage.js), and the saving in [`syncRun.js`](../server/services/syncRun.js). [ARCHITECTURE.md](ARCHITECTURE.md) explains jobs, pauses and the event stream.
 
 ## Contents
 
@@ -22,10 +22,10 @@ The reading is in [`sync.js`](../server/automation/sync.js) and [`syncPage.js`](
 |---|---|
 | open the two pages in the LinkedIn window you can watch | open anyone's profile |
 | scroll, and press the list's own Load more or Show more button | send, accept, withdraw, message, follow or remove |
-| look for people this app invited | save or log anyone else who is on those pages [[CP1](../server/automation/sync.js#L8-L10)] |
+| look for people this app invited | save or log anyone else who is on those pages [[CP1](../server/automation/sync/sync.js#L12-L15)] |
 | pause when LinkedIn wants a sign-in | try to get past a check |
 
-The Load more button is the one thing it can click. The text must be exactly that kind of label, and nothing on the button may mention withdraw, remove, message, connect or follow [[CP2](../server/automation/selectors.js#L305-L312)]. The app checks the button again at the moment of the click, in the same step [[CP3](../server/automation/syncPage.js#L300-L309)].
+The Load more button is the one thing it can click. The text must be exactly that kind of label, and nothing on the button may mention withdraw, remove, message, connect or follow [[CP2](../server/automation/sync/syncWords.js#L100-L107)]. The app checks the button again at the moment of the click, in the same step [[CP3](../server/automation/sync/syncPage.js#L335-L344)].
 
 LinkedIn's terms cover reading by a tool as well as sending. A sync is not free of risk, so run it when you want to know something, not all the time.
 
@@ -44,11 +44,11 @@ LinkedIn's terms cover reading by a tool as well as sending. A sync is not free 
 
 ![The questions a sync asks about one person, and the answer each one leads to](images/connections-sync-one-person.png)
 
-The sync looks for everyone whose status is Sent [[CP4](../server/services/connectionSync.js#L77-L87)]. It matches people by the link to their profile, never by name, because two people can share a name.
+The sync looks for everyone whose status is Sent [[CP4](../server/services/syncRun.js#L8-L18)]. It matches people by the link to their profile, never by name, because two people can share a name.
 
 1. **Sent invitations** is read first. Everyone found there is still pending, and that is saved at once.
 2. **Connections** is read next, unless everyone already has an answer. Everyone found there has accepted, with the day LinkedIn shows. If someone is on both pages, Connections wins.
-3. For the rest, the app asks whether it has seen enough to say that the invite is gone. That needs all of this [[CP5](../server/automation/sync.js#L350-L360)]:
+3. For the rest, the app asks whether it has seen enough to say that the invite is gone. That needs all of this [[CP5](../server/automation/sync/syncRules.js#L72-L86)]:
    - Sent invitations was read to its end, and every row was understood.
    - Connections was read to its end, or far enough past the day of the invite, and every row was understood.
    - Nobody with the same name is there under another link, because people can change their link.
@@ -64,7 +64,7 @@ Someone an earlier sync marked No longer pending is still looked for. If they tu
 
 Connections can be long, and it is sorted by the newest first. Nobody can have accepted an invite before it was sent, so there is no need to read years of older connections.
 
-The app stops early only when it has at least 10 rows, every one of them has a date, the dates run from new to old, and the last one is two days or more before the invite [[CP6](../server/automation/sync.js#L56-L62)]. If the list is sorted in another way, the app reads it to the end.
+The app stops early only when it has at least 10 rows, every one of them has a date, the dates run from new to old, and the last one is two days or more before the invite [[CP6](../server/automation/sync/syncRules.js#L40-L46)]. If the list is sorted in another way, the app reads it to the end.
 
 ## Reading a list to its end
 
@@ -75,7 +75,7 @@ LinkedIn loads these lists bit by bit, so the end is easy to miss. The app count
 - the page is scrolled to the bottom
 - the number of rows has reached the total LinkedIn shows, when it shows one
 
-It wants three such readings when there is a total to compare with, and six when there is none [[CP7](../server/automation/sync.js#L276-L300)]. Between steps it waits 2 to 5 seconds, and it takes at most 200 steps on a page.
+It wants three such readings when there is a total to compare with, and six when there is none [[CP7](../server/automation/sync/sync.js#L123-L143)]. Between steps it waits 2 to 5 seconds, and it takes at most 200 steps on a page.
 
 Each list gets one of four words, which the Connections page shows after a sync:
 
@@ -90,7 +90,7 @@ Each list gets one of four words, which the Connections page shows after a sync:
 
 ## Which rows count
 
-The app does not know LinkedIn's class names, which change often. It reads the page as a person would: a row is the part of the page around one link to a profile, and the words in it say what it is [[CP8](../server/automation/syncPage.js#L10-L31)].
+The app does not know LinkedIn's class names, which change often. It reads the page as a person would: a row is the part of the page around one link to a profile, and the words in it say what it is [[CP8](../server/automation/sync/syncPage.js#L14-L34)].
 
 | Page | A row counts when it has |
 |---|---|
@@ -99,7 +99,7 @@ The app does not know LinkedIn's class names, which change often. It reads the p
 
 A row with a Connect or Follow button is a suggestion, and is left out. A row is unclear when it says two things at once, when its button names somebody else, or when it has no sign of what it is. One unclear row is enough to hold back every No longer pending in that sync.
 
-Two kinds of link need care. A mutual connection named in another person's row is not a row of their own. And a link like `/in/ACoAA...` has a code instead of a name, so it cannot be matched to anyone, and it makes its row unclear [[CP9](../server/automation/selectors.js#L314-L317)].
+Two kinds of link need care. A mutual connection named in another person's row is not a row of their own. And a link like `/in/ACoAA...` has a code instead of a name, so it cannot be matched to anyone, and it makes its row unclear [[CP9](../server/automation/sync/syncWords.js#L109-L112)].
 
 ## What is saved
 
@@ -110,7 +110,7 @@ Two kinds of link need care. A mutual connection named in another person's row i
 | No longer pending | `inviteState` becomes `not_pending`, and `status` stays `sent` |
 | Could not be checked | nothing |
 
-The first three also set `inviteCheckedAt`. A record is changed only while it is still Sent, so something you removed or changed during the sync is not touched [[CP10](../server/services/connectionSync.js#L147-L171)]. Accepted and still pending are saved at once. No longer pending is saved at the end, because only then is it certain.
+The first three also set `inviteCheckedAt`. A record is changed only while it is still Sent, so something you removed or changed during the sync is not touched [[CP10](../server/services/syncRun.js#L84-L108)]. Accepted and still pending are saved at once. No longer pending is saved at the end, because only then is it certain.
 
 LinkedIn shows the day somebody accepted but not the time. The app stores noon of that day and shows only the date.
 
@@ -140,4 +140,4 @@ After a completed sync, the page shows how many rows it read on each list. Compa
 
 ## What the tests cover
 
-Four files run the real code in Chromium on pages made for them. [`automation_sync_reading.test.js`](../server/test/automation_sync_reading.test.js) and [`automation_sync_rows.test.js`](../server/test/automation_sync_rows.test.js) check which rows count, [`automation_sync_end_of_list.test.js`](../server/test/automation_sync_end_of_list.test.js) checks lists that load slowly or stop halfway, and [`api_sync.test.js`](../server/test/api_sync.test.js) checks what is saved. [`api_connections.test.js`](../server/test/api_connections.test.js) covers the list on the Connections page.
+Four files run the real code in Chromium on pages made for them. [`syncReading.test.js`](../server/test/automation/syncReading.test.js) and [`syncRows.test.js`](../server/test/automation/syncRows.test.js) check which rows count, [`syncEndOfList.test.js`](../server/test/automation/syncEndOfList.test.js) checks lists that load slowly or stop halfway, and [`sync.test.js`](../server/test/routes/sync.test.js) checks what is saved. [`connections.test.js`](../server/test/routes/connections.test.js) covers the list on the Connections page.
