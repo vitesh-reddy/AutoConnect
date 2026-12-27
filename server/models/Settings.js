@@ -53,7 +53,7 @@ export async function getOrCreateSettings() {
   const doc = await Settings.findOneAndUpdate(
     { key: 'global' },
     { $setOnInsert: { key: 'global', ...DEFAULT_SETTINGS } },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
   );
   return {
     defaultMaxFetch: doc.defaultMaxFetch,

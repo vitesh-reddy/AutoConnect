@@ -22,7 +22,8 @@ export async function closeInterruptedRuns(startedBefore) {
           completedAt: '$updatedAt',
         },
       },
-    ]
+    ],
+    { updatePipeline: true }
   );
   if (modifiedCount > 0) log.info('Closed interrupted runs', { count: modifiedCount });
   return modifiedCount;

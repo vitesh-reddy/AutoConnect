@@ -36,7 +36,7 @@ Instead of manually clicking through pages of search results or risking blind au
 
 ## Prerequisites
 
-- **Node.js 20+** (tested on Node `v22.24.0`; `npm test` needs 20.19 or later)
+- **Node.js 20.19 or later**
 - **MongoDB Atlas** URI (used to store your history, skip notes, run logs, and default settings; allowlist your IP under **Network Access**)
 - **Playwright Chromium** (installed automatically during setup)
 

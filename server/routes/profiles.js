@@ -313,7 +313,7 @@ export function createProfilesRouter() {
         return res.status(400).json({ error: 'Provide a skipNote or a status to update.', code: 'EMPTY_UPDATE' });
       }
 
-      const updated = await Profile.findOneAndUpdate(filter, { $set: update }, { new: true }).lean();
+      const updated = await Profile.findOneAndUpdate(filter, { $set: update }, { returnDocument: 'after' }).lean();
       if (!updated) return rejectUnmatched(id, res);
       res.json(updated);
     } catch (err) {

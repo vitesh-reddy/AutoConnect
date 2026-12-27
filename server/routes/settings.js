@@ -35,7 +35,7 @@ export function createSettingsRouter() {
       const updated = await Settings.findOneAndUpdate(
         { key: 'global' },
         { $set: result.value },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: 'after' }
       );
 
       res.json({

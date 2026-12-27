@@ -151,7 +151,7 @@ export function recordSync(candidates, emit) {
       profile = await Profile.findOneAndUpdate(
         { _id: id, status: 'sent' },
         { $set: { inviteCheckedAt: new Date(), ...fields } },
-        { new: true, ...options }
+        { returnDocument: 'after', ...options }
       ).lean();
     } catch (err) {
       if (!saveFailed) log.error('Could not save a sync result', { error: err });
