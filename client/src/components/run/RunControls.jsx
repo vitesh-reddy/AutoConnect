@@ -1,7 +1,7 @@
 import { useWorkbench } from '../../context/WorkbenchContext.jsx';
 import { stopLabel } from '../../lib/runView.js';
 
-/** Stops the active run. The second click of a double click elsewhere never lands on it (`data-stops`). */
+/** `data-stops`: the second click of a double click never lands on it, see `useSecondClickGuard`. */
 export function StopButton({ actions }) {
   const { job } = useWorkbench();
   return (
@@ -11,7 +11,7 @@ export function StopButton({ actions }) {
   );
 }
 
-/** Resume, while a run is paused, and Stop. `actions` comes from `useRunActions`, which also holds the error. */
+/** `actions` comes from `useRunActions`. */
 export default function RunControls({ actions }) {
   const { needsAttention } = useWorkbench();
   return (

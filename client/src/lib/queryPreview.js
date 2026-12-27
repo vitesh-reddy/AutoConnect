@@ -31,10 +31,7 @@ function combineClauses(entries) {
   return acc;
 }
 
-/**
- * Mirrors server/automation/search.js `buildSearchQuery` (single value per field,
- * AND/OR switches strictly between fields).
- */
+/** Must match `buildSearchQuery` on the server, which makes the search itself. */
 export function buildQueryPreview(query) {
   const { companyLocationOp = 'AND', locationRoleOp = 'AND' } = query;
   const company = (query.company || '').trim();
@@ -80,7 +77,7 @@ export function buildQueryPreview(query) {
 
   return {
     previewText,
-    title: ['People', ...people].join(' '), // The same search as a heading.
+    title: ['People', ...people].join(' '),
     plainSummary: activeFields.length > 0 ? `Find people ${summaryParts.join(' ')}.` : '',
     nativeFilters,
     hasAny: activeFields.length > 0,

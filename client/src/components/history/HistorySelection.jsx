@@ -1,12 +1,10 @@
-import { countOf } from '../../lib/runView.js';
+import { countOf } from '../../lib/format.js';
+import { pickForLater, pickForSkip, pickSendable } from '../../lib/historyRows.js';
+import { statusBreakdown } from '../../lib/historyText.js';
 
-/** What can be done with the selected people. Each button counts only the people it applies to. */
+/** What can be done with the selected people. Each button counts, and hands over, only those it applies to. */
 export default function HistorySelection({
   selected,
-  sendable,
-  toLater,
-  toSkip,
-  breakdown,
   hint,
   sendNote,
   canChange,
@@ -17,10 +15,15 @@ export default function HistorySelection({
   onRemove,
   onClear,
 }) {
+  const sendable = pickSendable(selected);
+  const toLater = pickForLater(selected);
+  const toSkip = pickForSkip(selected);
   const isRetry = sendable.length > 0 && sendable.every((item) => item.status === 'failed');
   const isUnskip = selected.every((item) => item.status === 'skipped');
-  // On a phone this bar opens over the checkbox that was just pressed, at the left. Pressing it again must not change
-  // anything, so each row of the bar starts with a button that asks first or only clears (`keep-right` for the others).
+  const isPartSendable = sendable.length > 0 && sendable.length < selected.length;
+  const details = [isPartSendable && statusBreakdown(selected), hint, sendable.length > 0 && sendNote].filter(Boolean);
+  // On a phone this bar opens over the checkbox just pressed, at the left. A second press must not change anything, so
+  // each row starts with a button that asks first or only clears. The others have `keep-right`.
   const clear = (
     <button type="button" className="b" onClick={onClear}>
       Clear selection
@@ -32,9 +35,7 @@ export default function HistorySelection({
         <p>
           <b>{selected.length} selected</b>
         </p>
-        {(breakdown || hint || sendNote) && (
-          <p className="quiet small">{[breakdown, hint, sendable.length > 0 && sendNote].filter(Boolean).join(' ')}</p>
-        )}
+        {details.length > 0 && <p className="quiet small">{details.join(' ')}</p>}
       </div>
       {sendable.length === 0 && clear}
       <button type="button" className="b red" disabled={!canChange} onClick={onRemove}>
@@ -46,13 +47,25 @@ export default function HistorySelection({
         </button>
       )}
       {toLater.length > 0 && (
-        <button type="button" className="b keep-right" data-writes disabled={!canChange} onClick={onLater}>
+        <button
+          type="button"
+          className="b keep-right"
+          data-writes
+          disabled={!canChange}
+          onClick={() => onLater(toLater)}
+        >
           Move {toLater.length} to Later
         </button>
       )}
       {sendable.length > 0 && clear}
       {sendable.length > 0 && (
-        <button type="button" className="b go main-send" data-sends disabled={!canSend} onClick={onSend}>
+        <button
+          type="button"
+          className="b go main-send"
+          data-sends
+          disabled={!canSend}
+          onClick={() => onSend(sendable)}
+        >
           {isRetry ? 'Retry' : 'Send'} {countOf(sendable.length, 'invite')}
         </button>
       )}

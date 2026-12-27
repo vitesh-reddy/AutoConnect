@@ -1,3 +1,4 @@
+import { outcomeTime } from '../../lib/outcomeTimes.js';
 import { Who } from '../people/Person.jsx';
 import ProfileAvatar from '../people/ProfileAvatar.jsx';
 import SkipList from '../ui/SkipList.jsx';
@@ -9,17 +10,6 @@ const OUTCOME = {
   failed: { text: 'Failed', look: 'failed' },
 };
 
-const seenAt = new WeakMap(); // Holds for each outcome the time it reached this page.
-
-/**
- * The server sends outcomes without a time, and replays them after a lost connection. Only one that follows its own
- * "visiting" step on this page has just happened, so only that one gets a time.
- */
-export function noteOutcomeTime(previous, sendProgress) {
-  const wasVisiting = previous?.state === 'visiting' && previous.profileUrl === sendProgress?.profileUrl;
-  if (wasVisiting && sendProgress.state !== 'visiting') seenAt.set(sendProgress, new Date());
-}
-
 const clockTime = (date) => date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
 function currentStep({ needsAttention, reconnecting, delayTick, sendProgress }) {
@@ -29,7 +19,7 @@ function currentStep({ needsAttention, reconnecting, delayTick, sendProgress }) 
   return `Next, in ${delayTick.remainingSec} s`;
 }
 
-/** Where one person stands: a word, its colour and, when it is known, why. */
+/** Where one person's invite stands: { text, look, reason }. */
 function standing({ mark, outcome }, run) {
   if (mark === 'open') return { text: 'Left out', reason: 'Already invited or connected' };
   if (mark === 'now') return { text: currentStep(run), look: 'now' };
@@ -39,14 +29,14 @@ function standing({ mark, outcome }, run) {
   return { ...(OUTCOME[outcome.state] ?? { text: outcome.state }), reason };
 }
 
-/** The people of a send in order (`rows` from `batchRows`), each with where their invite stands. */
+/** The people of a send, in order. `rows` comes from `batchRows`. */
 export default function RunPeople({ rows, run, label }) {
   return (
     <SkipList>
       <ul role="list" aria-label={label} className="people plain sending">
         {rows.map((row) => {
           const { text, look = '', reason } = standing(row, run);
-          const time = seenAt.get(row.outcome);
+          const time = outcomeTime(row.outcome);
           return (
             <li key={row.profileUrl}>
               <ProfileAvatar name={row.name} src={row.avatarUrl} />

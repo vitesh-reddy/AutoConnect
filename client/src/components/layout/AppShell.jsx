@@ -1,64 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { useWorkbench } from '../../context/WorkbenchContext.jsx';
 import { useSmallScreenDialog } from '../../hooks/useDialog.js';
 import { useHeightVariable } from '../../hooks/useHeightVariable.js';
 import { useFocusKeeper, useTitleFocus } from '../../hooks/usePageFocus.js';
 import { useSecondClickGuard } from '../../hooks/useSecondClickGuard.js';
-import { jobPage } from '../../lib/jobState.js';
-import { PAGE_GROUPS, PAGES } from '../../lib/pages.js';
+import { PAGES } from '../../lib/pages.js';
 import RunDock from '../run/RunDock.jsx';
-
-function PageLinks({ onNavigate }) {
-  const { reviewData, historyTotal, job, needsAttention } = useWorkbench();
-  const runPath = job && jobPage(job.type).path;
-  const counts = { '/review': reviewData?.freshProfiles?.length || null, '/history': historyTotal };
-  return PAGE_GROUPS.map(({ title, pages }) => (
-    <div className="group" key={title}>
-      <p>{title}</p>
-      {pages.map(({ path, name }) => (
-        <NavLink key={path} to={path} onClick={onNavigate}>
-          <span>{name}</span>
-          {(counts[path] ?? null) !== null && <span className="count">{counts[path]}</span>}
-          {path === runPath && (
-            <span className={`on-air ${needsAttention ? 'need' : ''}`}>{needsAttention ? 'Paused' : 'Running'}</span>
-          )}
-        </NavLink>
-      ))}
-    </div>
-  ));
-}
-
-function SystemStatus() {
-  const { dbConnected, browserReady, isHealthKnown, dailyCount, isCountKnown, dark, toggleTheme } = useWorkbench();
-  const { sentLast24h: used, dailySoftLimit: limit } = dailyCount;
-  return (
-    <div className="facts">
-      <p>
-        <span>Invites in 24 hours</span>
-        <b>{isCountKnown ? `${used} of ${limit}` : '…'}</b>
-      </p>
-      <div className="used" aria-hidden="true">
-        <i style={{ width: `${Math.min(100, (used / (limit || 1)) * 100)}%` }} />
-      </div>
-      <p>
-        <span>Database</span>
-        <b className={dbConnected ? '' : 'bad'}>
-          {!isHealthKnown ? 'Checking…' : dbConnected ? 'Connected' : 'Not connected'}
-        </b>
-      </p>
-      <p>
-        <span>Browser</span>
-        <b className={browserReady ? '' : 'bad'}>
-          {!isHealthKnown ? 'Checking…' : browserReady ? 'Ready' : 'Not installed'}
-        </b>
-      </p>
-      <button type="button" className="b small" onClick={toggleTheme}>
-        {dark ? 'Use light theme' : 'Use dark theme'}
-      </button>
-    </div>
-  );
-}
+import PageLinks from './PageLinks.jsx';
+import SystemStatus from './SystemStatus.jsx';
 
 function ProblemBar({ children }) {
   const { checkingHealth, refreshHealth } = useWorkbench();
@@ -81,7 +31,7 @@ export default function AppShell() {
   const { dialogRef: menuRef } = useSmallScreenDialog(isMenuOpen, () => setIsMenuOpen(false));
   const openMenu = () => setIsMenuOpen(true);
   const { pathname } = useLocation();
-  const isLanding = pathname === '/'; // The landing page has a head of its own, and no sidebar.
+  const isLanding = pathname === '/'; // It has a header of its own, and no sidebar.
   const navigationType = useNavigationType();
 
   // Back and Forward keep the position the browser restores.

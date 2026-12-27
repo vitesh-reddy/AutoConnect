@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { countOf } from '../../lib/runView.js';
+import { countOf } from '../../lib/format.js';
 import ProfileAvatar from '../people/ProfileAvatar.jsx';
 
-// Invented people.
+/** Invented people. */
 const PEOPLE = [
   { name: 'Asha Menon', work: 'Product designer', city: 'Bengaluru' },
   { name: 'Tomas Berg', work: 'Design lead', city: 'Stockholm' },
@@ -17,10 +17,10 @@ const CHOICES = [
 ];
 const STEP_MS = 900;
 
-/** Review in small, to try on the landing page. Nothing leaves this component. */
+/** A small Review to try on the landing page. It sends nothing. */
 export default function TryReview({ wait }) {
   const [choices, setChoices] = useState(FIRST_CHOICES);
-  const [sent, setSent] = useState(null); // How many have gone out, or null while the visitor is still choosing.
+  const [sent, setSent] = useState(null); // null while the visitor is still choosing
   const chosen = PEOPLE.filter((_, i) => choices[i] === 'send').length;
   const isSending = sent !== null && sent < chosen;
   const isDone = sent !== null && !isSending;

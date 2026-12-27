@@ -1,7 +1,6 @@
 import { formatDateTime, formatSearchTag, runStatus, stopReason } from '../../lib/format.js';
 import { buildQueryPreview } from '../../lib/queryPreview.js';
 
-/** One finished batch, as a row in a list of runs. */
 export default function RunSummary({ run }) {
   const { sentCount = 0, targetCount = 0, failedCount = 0, laterCount = 0, skippedCount = 0 } = run;
   const { hasAny, title } = buildQueryPreview(run.searchParams ?? {});

@@ -1,5 +1,6 @@
-import { formatDate } from './format.js';
+import { countOf, formatDate } from './format.js';
 import { jobPage } from './jobState.js';
+import { chosenId, mergeListParams, pageNumber } from './listParams.js';
 
 export const STATE_LABEL = {
   accepted: 'Accepted',
@@ -23,36 +24,46 @@ export const PAGE_SIZES = [25, 50, 100];
 const DEFAULTS = { state: 'all', q: '', page: 1, limit: 25 };
 
 export function parseListParams(searchParams) {
-  const state = searchParams.get('state');
   const limit = Number(searchParams.get('limit'));
   return {
-    state: CONNECTION_FILTERS.some((filter) => filter.id === state) ? state : DEFAULTS.state,
-    q: searchParams.get('q') || '',
-    page: Math.max(1, Number.parseInt(searchParams.get('page'), 10) || 1),
+    state: chosenId(searchParams, 'state', CONNECTION_FILTERS, DEFAULTS),
+    q: searchParams.get('q') || DEFAULTS.q,
+    page: pageNumber(searchParams),
     limit: PAGE_SIZES.includes(limit) ? limit : DEFAULTS.limit,
   };
 }
 
-export function mergeParams(searchParams, patch) {
-  const next = new URLSearchParams(searchParams);
-  for (const [key, value] of Object.entries(patch)) {
-    if (value === DEFAULTS[key]) next.delete(key);
-    else next.set(key, String(value));
-  }
-  return next;
-}
+export const mergeParams = (searchParams, patch) => mergeListParams(searchParams, patch, DEFAULTS);
 
-const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+export const peopleChecked = ({ settled, total }) => `${settled} of ${countOf(total, 'person', 'people')} checked`;
 
 export function syncProgressView(progress) {
   if (!progress) return { title: 'Opening the browser…', rows: '', people: '', pct: 0 };
   const { stage, read, settled, total } = progress;
   return {
     title: stage === 'connections' ? 'Reading page 2 of 2: Connections' : 'Reading page 1 of 2: Sent invitations',
-    rows: `${plural(read, 'row', 'rows')} read on this page`,
-    people: `${settled} of ${plural(total, 'person', 'people')} checked`,
+    rows: `${countOf(read, 'row', 'rows')} read on this page`,
+    people: peopleChecked(progress),
     pct: total > 0 ? Math.min(100, Math.round((settled / total) * 100)) : 0,
   };
+}
+
+const SHOWN_TEXT = {
+  all: (people) => people,
+  accepted: (people) => `${people} accepted`,
+  pending: (people) => `${people} still pending`,
+  not_pending: (people) => `${people} no longer pending`,
+  unchecked: (people) => `${people} not checked yet`,
+};
+
+export const peopleShown = (state, total) => SHOWN_TEXT[state](countOf(total, 'person', 'people'));
+
+/** The answers so far in one sentence. `counts` follow the search box. */
+export function answersSoFar({ all = 0, accepted = 0, unchecked = 0 }, isSearch) {
+  if (all === 0) return '';
+  const people = `${isSearch ? 'matching ' : ''}${all === 1 ? 'person' : 'people'}`;
+  if (unchecked === all) return `${all} ${people} invited, nobody checked yet.`;
+  return `${accepted} of ${all} ${people} accepted your invite.`;
 }
 
 const READ_TEXT = {
@@ -73,9 +84,8 @@ export function readCounts(summary) {
 }
 
 /**
- * The sync result to show: what the server stored, unless that is from before the run this tab saw end.
- * This tab's own result fills in when nothing newer was stored: the browser never opened, saving failed,
- * contact was lost, or the list has not been fetched again yet.
+ * The sync result to show: what the server stored, or the end that this tab saw when nothing newer was stored. That
+ * happens when the browser never opened, saving failed, contact was lost or the list is not fetched again yet.
  */
 export function latestSyncResult(ended, stored) {
   const isStoredOlder = ended && stored && new Date(stored.finishedAt) < ended.startedAt;
@@ -145,7 +155,7 @@ export function emptyList({ state, q, counts }) {
       title: `Nobody matches “${q.trim()}”`,
       text:
         all > 0
-          ? `${plural(all, 'person', 'people')} with another answer ${all === 1 ? 'does' : 'do'}.`
+          ? `${countOf(all, 'person', 'people')} with another answer ${all === 1 ? 'does' : 'do'}.`
           : 'The search looks at names, headlines and companies.',
     };
   }
@@ -156,7 +166,7 @@ export function emptyList({ state, q, counts }) {
     title,
     text:
       unchecked > 0
-        ? `${plural(unchecked, 'person has', 'people have')} not been checked. Sync now finds out.`
+        ? `${countOf(unchecked, 'person has', 'people have')} not been checked. Sync now finds out.`
         : 'Sync again later to see new answers.',
   };
 }

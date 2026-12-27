@@ -3,9 +3,10 @@ import { useWorkbench } from '../../context/WorkbenchContext.jsx';
 import { useRunActions } from '../../hooks/useRunActions.js';
 import { isRunShownOn, jobPage } from '../../lib/jobState.js';
 import { runShare, runText } from '../../lib/runView.js';
+import ProgressBar from '../ui/ProgressBar.jsx';
 import RunControls from './RunControls.jsx';
 
-/** The active run, at the bottom of every page that does not already show it in full. */
+/** The active run, at the bottom of every page that does not show it in full. */
 export default function RunDock() {
   const run = useWorkbench();
   const actions = useRunActions();
@@ -16,7 +17,7 @@ export default function RunDock() {
   const { title, detail } = runText(run);
   const { done, total } = runShare(run);
   const isPaused = Boolean(run.needsAttention);
-  // The key makes a new element of it, because an alert role added to an existing one is often not announced.
+  // A new key makes a new element: an alert role added to an existing one is often not announced.
   return (
     <section
       key={isPaused ? 'paused' : 'running'}
@@ -30,9 +31,7 @@ export default function RunDock() {
       </p>
       {total > 0 && !isPaused && (
         <div className="so-far">
-          <span className="used" aria-hidden="true">
-            <i style={{ width: `${Math.min(100, (done / total) * 100)}%` }} />
-          </span>
+          <ProgressBar done={done} total={total} />
           {run.job.type === 'send' && (
             <span>
               {done} of {total} done

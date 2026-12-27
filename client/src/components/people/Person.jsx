@@ -1,4 +1,4 @@
-/** Name and headline in a list. The name opens the LinkedIn profile in a new tab. `children` follow the name. */
+/** Name, linked to the LinkedIn profile, and headline. `children` follow the name. */
 export function Who({ person: { name, profileUrl, headline }, children }) {
   return (
     <div className="who">
@@ -15,7 +15,6 @@ export function Who({ person: { name, profileUrl, headline }, children }) {
   );
 }
 
-/** Company and location. */
 export function Place({ person: { company, location } }) {
   return (
     <div className="place">

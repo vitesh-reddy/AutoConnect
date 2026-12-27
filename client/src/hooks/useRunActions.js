@@ -2,19 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
 
 /**
- * Resume and stop for whichever run is active, plus `attempt` for a page's own actions, with one place for the
- * waiting state and the error text. The error goes away once the run it was about has changed.
+ * Resume and stop for the active run, and `attempt` for a page's own actions, with one waiting state and one error text
+ * for all. The error goes away once the run it was about has changed.
  */
 export function useRunActions() {
   const { job, resumeActiveJob, abortActiveJob } = useWorkbench();
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
-  const waitingRef = useRef(''); // The action that waits for an answer.
+  const waitingRef = useRef('');
 
   useEffect(() => setError(''), [job]);
 
   // Buttons stay enabled while they wait: disabling the one just pressed would drop the keyboard focus.
-  // Stop does not wait for anything but another stop. What it overtakes says nothing any more.
+  // Stop waits for nothing but another stop, and the answer of an action that it overtakes is ignored.
   const attempt = async (name, failure, action) => {
     if (waitingRef.current && (name !== 'stop' || waitingRef.current === 'stop')) return;
     waitingRef.current = name;

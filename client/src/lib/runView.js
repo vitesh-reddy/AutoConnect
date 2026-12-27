@@ -1,10 +1,11 @@
-import { attentionText } from './connections.js';
+import { attentionText, peopleChecked } from './connections.js';
+import { countOf } from './format.js';
 
 const SETTLED_MARK = { sent: 'sent', failed: 'failed', already_pending: 'pending', already_connected: 'connected' };
 
 const isVisiting = (sendProgress) => sendProgress?.state === 'visiting';
 
-/** Everyone in the batch this tab sent, in order, each with the mark that shows where they stand. */
+/** Everyone in the batch this tab sent, in order, each with a `mark` for where they stand. */
 export function batchRows({ activeBatchProfiles = [], sendLog = [], sendProgress, delayTick }) {
   const settled = new Map(sendLog.map((item) => [item.profileUrl, item]));
   const lastSettled = activeBatchProfiles.findLastIndex((person) => settled.has(person.profileUrl));
@@ -22,7 +23,6 @@ export function batchRows({ activeBatchProfiles = [], sendLog = [], sendProgress
   });
 }
 
-/** How far a run is, for a plain progress bar. */
 export function runShare(run) {
   const { job, sendLog = [], fetchProgress, syncProgress } = run;
   switch (job?.type) {
@@ -37,10 +37,6 @@ export function runShare(run) {
   }
 }
 
-export const countOf = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-export const peopleChecked = ({ settled, total }) => `${settled} of ${countOf(total, 'person', 'people')} checked`;
-
 function runDetail({ job, reconnecting, fetchProgress, sendProgress, delayTick, syncProgress }) {
   if (reconnecting) return 'Reconnecting to the run.';
   if (fetchProgress && job.type === 'fetch') return `${fetchProgress.collected} of ${fetchProgress.target} so far.`;
@@ -53,7 +49,7 @@ function runDetail({ job, reconnecting, fetchProgress, sendProgress, delayTick, 
   return 'Opening the browser.';
 }
 
-/** Who a send is for: the number the server works through, or the batch before it has reported one. */
+/** The number of people the server works through, or, before it has reported one, that of the batch. */
 export const batchSize = ({ sendProgress, activeBatchProfiles }) =>
   sendProgress?.total ?? activeBatchProfiles?.length ?? 0;
 
@@ -79,7 +75,6 @@ export function runTitle(run) {
   }
 }
 
-/** The run in one line: a bold title and a sentence that changes as it goes. */
 export function runText(run) {
   const detail = run.needsAttention ? attentionText(run.needsAttention) : runDetail(run);
   return { title: `${runTitle(run)}.`, detail };

@@ -1,6 +1,6 @@
 import Select from './Select.jsx';
 
-/** Moves through a long list. Says where you are in people, not only in pages. A list that fits on one page has none. */
+/** A list that fits on the smallest page has none. */
 export default function Pager({ page, totalPages, total, limit, pageSizes, onPage, onLimit }) {
   if (total <= pageSizes[0]) return null;
   const first = (page - 1) * limit + 1;

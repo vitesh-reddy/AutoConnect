@@ -1,8 +1,7 @@
-import { withCurrentOption } from '../../lib/historyQuery.js';
+import { DATE_RANGES, NO_VALUE, SORTS, STATUSES, VIEWS, withCurrentOption } from '../../lib/historyQuery.js';
 import Select from '../ui/Select.jsx';
 
 const ANY = '';
-const NONE = '__none__';
 
 const choices = (list) => list.map(({ id, label }) => ({ value: id, label }));
 
@@ -13,27 +12,27 @@ const facetChoices = (options, value) =>
   }));
 
 function companyChoices({ companies, blankCompanyCount }, chosen) {
-  const canBeBlank = blankCompanyCount > 0 || chosen === NONE;
+  const canBeBlank = blankCompanyCount > 0 || chosen === NO_VALUE;
   return [
     { value: ANY, label: 'All companies' },
     ...facetChoices(companies, chosen),
-    ...(canBeBlank ? [{ value: NONE, label: `No company (${blankCompanyCount})` }] : []),
+    ...(canBeBlank ? [{ value: NO_VALUE, label: `No company (${blankCompanyCount})` }] : []),
   ];
 }
 
 const locationChoices = ({ locations, blankLocationCount }, chosen) => [
   { value: ANY, label: 'All locations' },
   ...facetChoices(locations, chosen),
-  { value: NONE, label: `No location${blankLocationCount >= 0 ? ` (${blankLocationCount})` : ''}` },
+  { value: NO_VALUE, label: `No location${blankLocationCount >= 0 ? ` (${blankLocationCount})` : ''}` },
 ];
 
-/** Who the list shows, in what order and in what groups. `onChange` gets the changed part of the URL. */
-export default function HistoryFilters({ statuses, counts, facets, ranges, sorts, views, chosen, onChange, search }) {
+/** `chosen` is what the address says, and `onChange` gets the part of it that changes. */
+export default function HistoryFilters({ counts, facets, chosen, onChange, search }) {
   const change = (key) => (value) => onChange({ [key]: value, page: 1 });
   return (
     <div className="sift">
       <div className="kinds six" role="group" aria-label="Status">
-        {statuses.map(({ id, label }) => (
+        {STATUSES.map(({ id, label }) => (
           <button key={id} type="button" aria-pressed={id === chosen.status} onClick={() => change('status')(id)}>
             {label} <span>{counts?.[id] ?? '–'}</span>
           </button>
@@ -59,14 +58,14 @@ export default function HistoryFilters({ statuses, counts, facets, ranges, sorts
           label="Date"
           value={chosen.range}
           isFilter={chosen.range !== 'all'}
-          options={choices(ranges)}
+          options={choices(DATE_RANGES)}
           onChange={change('range')}
         />
-        <Select label="Order" value={chosen.sort} options={choices(sorts)} onChange={change('sort')} />
+        <Select label="Order" value={chosen.sort} options={choices(SORTS)} onChange={change('sort')} />
       </div>
       {/* One click where there is room for buttons, a list where there is not. Only one of them is ever shown. */}
       <div className="choice views" role="group" aria-label="Group people">
-        {views.map(({ id, button }) => (
+        {VIEWS.map(({ id, button }) => (
           <button key={id} type="button" aria-pressed={id === chosen.view} onClick={() => onChange({ view: id })}>
             {button}
           </button>
@@ -76,7 +75,7 @@ export default function HistoryFilters({ statuses, counts, facets, ranges, sorts
         className="views-list"
         label="Group people"
         value={chosen.view}
-        options={choices(views)}
+        options={choices(VIEWS)}
         onChange={(view) => onChange({ view })}
       />
     </div>

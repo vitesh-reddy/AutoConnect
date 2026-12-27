@@ -24,7 +24,7 @@ export function focusOpenDialog() {
   return Boolean(dialog);
 }
 
-/** Modal behaviour for a dialog: initial focus, Tab trap, Escape, scroll lock and focus return. */
+/** What makes a dialog modal: first focus, Tab stays inside, Escape closes, no scrolling behind it, focus returns. */
 export function useDialog(isOpen, onClose) {
   const dialogRef = useRef(null);
   const onCloseRef = useRef(onClose);
@@ -73,7 +73,7 @@ export function useDialog(isOpen, onClose) {
   return { dialogRef, onBackdropMouseDown };
 }
 
-/** For what is only a dialog on a small screen. It closes when the window grows, or focus would stay trapped in it. */
+/** For a dialog of small screens only. It closes when the window grows, or focus would stay trapped in it. */
 export function useSmallScreenDialog(isOpen, onClose) {
   const dialog = useDialog(isOpen, onClose);
   const onCloseRef = useRef(onClose);
@@ -81,7 +81,7 @@ export function useSmallScreenDialog(isOpen, onClose) {
 
   useEffect(() => {
     if (!isOpen || !window.matchMedia) return undefined;
-    const wide = window.matchMedia('(min-width: 881px)'); // The other side of the small-screen rules in pages.css.
+    const wide = window.matchMedia('(min-width: 881px)'); // Where the small-screen styles end.
     const closeWhenWide = () => wide.matches && onCloseRef.current();
     wide.addEventListener('change', closeWhenWide);
     return () => wide.removeEventListener('change', closeWhenWide);

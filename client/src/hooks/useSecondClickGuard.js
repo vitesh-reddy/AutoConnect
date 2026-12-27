@@ -5,11 +5,10 @@ const SAME_SPOT_PX = 24;
 const GUARDED = '[data-sends], [data-stops], [data-writes], a[target="_blank"]';
 
 /**
- * A quick second click at the same spot never sends an invite, never stops a run, never changes a second person
- * and never opens somebody's profile. The first one may have closed a
- * dialog, opened a page or moved the list, which puts a button marked `data-sends`, `data-stops` or
- * `data-writes` where the pointer already is. Keyboard clicks (`detail` 0) always count. The browser counts presses (`detail` 2 and up) also when the
- * first one was no click, because the backdrop of a dialog closes it as soon as it is pressed.
+ * A quick second click at the same spot never sends, stops, changes a second person or opens a profile. The first one
+ * may have closed a dialog or moved the list, which puts another button under the pointer. Buttons are marked with
+ * `data-sends`, `data-stops` or `data-writes`. Keyboard clicks have `detail` 0 and always count. `detail` 2 and up also
+ * counts when the first press was no click, because the backdrop of a dialog closes it on the press.
  */
 export function useSecondClickGuard() {
   useEffect(() => {

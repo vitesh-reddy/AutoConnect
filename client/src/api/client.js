@@ -56,7 +56,6 @@ export const api = {
   },
   updateProfile: (id, payload) =>
     request(`/api/profiles/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) }),
-  deleteProfile: (id) => request(`/api/profiles/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   bulkUpdateProfiles: (payload) =>
     request('/api/profiles/bulk-update', { method: 'POST', body: JSON.stringify(payload) }),
   bulkDeleteProfiles: (ids) => request('/api/profiles/bulk-delete', { method: 'POST', body: JSON.stringify({ ids }) }),

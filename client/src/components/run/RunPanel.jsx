@@ -5,22 +5,10 @@ import { useWorkbench } from '../../context/WorkbenchContext.jsx';
 import { useHeightVariable } from '../../hooks/useHeightVariable.js';
 import { isRunShownOn } from '../../lib/jobState.js';
 import { runShare, runText } from '../../lib/runView.js';
+import ProgressBar from '../ui/ProgressBar.jsx';
 import RunControls, { StopButton } from './RunControls.jsx';
 
-/** How much is done. The words next to it say the same, so it is only for the eye. */
-export function ProgressBar({ done, total }) {
-  if (!total) return null;
-  return (
-    <span className="used" aria-hidden="true">
-      <i style={{ width: `${Math.min(100, (done / total) * 100)}%` }} />
-    </span>
-  );
-}
-
-/**
- * The active run on its own page: what happens now (`children`), how far it is and Stop. `note` says what stopping
- * leaves behind. A paused run has its buttons in `RunAttention`.
- */
+/** The active run on its own page. A paused run has its buttons in `RunAttention`. */
 export function RunPanel({ headingRef, leads, title, query, sentence, detail, note, actions, children }) {
   const run = useWorkbench();
   const isPaused = Boolean(run.needsAttention);
@@ -49,8 +37,8 @@ export function RunPanel({ headingRef, leads, title, query, sentence, detail, no
 }
 
 /**
- * What a run needs from you, along the bottom of the window at every width: the reason for a pause with Resume
- * and Stop, or why the last action failed. A run that belongs to another page has the dock for that. The page's own status line announces the pause, so this does not.
+ * What a run needs from the user, at the bottom of the window: why it is paused, or why the last action failed. The
+ * dock does this for a run of another page. Not announced, because the page's own status line does that.
  */
 export function RunAttention({ actions }) {
   const run = useWorkbench();

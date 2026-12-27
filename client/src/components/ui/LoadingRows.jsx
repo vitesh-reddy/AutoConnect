@@ -1,4 +1,4 @@
-/** Rows without words, where a list is about to appear. The text beside them says that it is loading. */
+/** Grey rows where a list is about to appear. The text beside them says that it is loading. */
 export default function LoadingRows({ rows = 8 }) {
   return (
     <ul className="waiting" aria-hidden="true">

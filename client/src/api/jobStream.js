@@ -49,7 +49,7 @@ export function subscribeToJob(jobId, handlers = {}, { getHealth, retryMs = 1500
         try {
           payload = JSON.parse(evt.data);
         } catch {
-          return; // Ignore malformed event chunks.
+          return;
         }
         if (eventName === 'job_done') stop();
         handlers[eventName]?.(payload);
@@ -62,7 +62,7 @@ export function subscribeToJob(jobId, handlers = {}, { getHealth, retryMs = 1500
     try {
       health = await getHealth();
     } catch {
-      // Server still unreachable.
+      // Still unreachable: `health` stays null.
     }
     if (closed || source.readyState === 1) return;
     if (!health) {

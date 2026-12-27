@@ -1,7 +1,6 @@
 /**
- * Stands above every list, filtered or not: how many people it shows (`text`), and each filter that hides others, with
- * its value written out and a way to take it off. It keeps its height, so the list does not move when a filter is set.
- * `filters`: [{ label, value, onRemove }].
+ * How many people a list shows, and the `filters` ([{ label, value, onRemove }]) that hide others. Every list has it,
+ * filtered or not, so that the list does not move when a filter is set.
  */
 export default function ShownLine({ text, filters, onClear }) {
   const isFiltered = filters.length > 0;
@@ -18,7 +17,7 @@ export default function ShownLine({ text, filters, onClear }) {
           className="b small"
           aria-label={`Remove the filter ${label}: ${value}`}
           title={`${label}: ${value}`}
-          data-writes // The next filter slides under the pointer.
+          data-writes // Because the next filter moves under the pointer.
           onClick={onRemove}
         >
           <span>

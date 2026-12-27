@@ -1,15 +1,15 @@
 import { useEffect, useRef } from 'react';
-import { hasLostFocus } from '../../hooks/usePageFocus.js';
+import { hasLostFocus } from '../../lib/focus.js';
 import { formatDate, formatDateTime, formatSearchTag } from '../../lib/format.js';
 import { isActionable } from '../../lib/historyRows.js';
 import { Place, Who } from '../people/Person.jsx';
 import ProfileAvatar from '../people/ProfileAvatar.jsx';
 
 const STATES = { sent: 'Sent', accepted: 'Accepted', later: 'Later', skipped: 'Skipped', failed: 'Failed' };
-/** Each button keeps its own column, so a sending button never stands where another one was just clicked. */
+/** Each button has a column of its own, so that Send never appears where another button was just clicked. */
 const COLUMNS = { 'Send invite': 'send', 'Retry invite': 'send', Later: 'later', Skip: 'skip' };
 
-/** The skip note, edited in place: Enter or leaving the field saves it, Escape puts the saved text back. */
+/** Enter or leaving the field saves the note, Escape puts the saved text back. */
 function SkipNote({ name, value, status, onChange, onSave, onRevert }) {
   const isReverting = useRef(false);
   return (
@@ -59,7 +59,7 @@ function Origin({ item }) {
   );
 }
 
-/** One person in History. `actions` are the buttons on the right. The last button asks before it removes the person. */
+/** One person in History. `actions`: [{ name, sends, disabled, onClick }], before the button that removes the person. */
 export default function HistoryRow({
   item,
   date,

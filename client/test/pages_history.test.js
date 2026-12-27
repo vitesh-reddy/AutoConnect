@@ -8,7 +8,8 @@ import {
   reconcileSelection,
   sharedSearchContext,
 } from '../src/lib/historyRows.js';
-import { nextSearchQuery, withCurrentOption } from '../src/lib/historyQuery.js';
+import { withCurrentOption } from '../src/lib/historyQuery.js';
+import { nextSearchQuery } from '../src/lib/listParams.js';
 
 const row = (_id, status, extra = {}) => ({ _id, status, ...extra });
 

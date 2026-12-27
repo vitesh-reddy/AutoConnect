@@ -1,9 +1,9 @@
 import { Link, NavLink, useOutletContext } from 'react-router-dom';
 import TryReview from '../components/landing/TryReview.jsx';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
+import { countOf } from '../lib/format.js';
 import { jobPage } from '../lib/jobState.js';
 import { PAGES } from '../lib/pages.js';
-import { countOf } from '../lib/runView.js';
 import { hasStagedRows } from '../lib/stagedQueue.js';
 
 const STEPS = [
@@ -29,7 +29,6 @@ const STEPS = [
   },
 ];
 
-/** What to do next: follow the run, finish the list, or start a search. */
 function nextStep({ job, reviewData }) {
   if (job) {
     const { path, name } = jobPage(job.type);

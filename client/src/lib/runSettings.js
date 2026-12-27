@@ -1,4 +1,4 @@
-// Same bounds as SETTINGS_BOUNDS in server/models/Settings.js.
+/** The bounds below are those of SETTINGS_BOUNDS in server/models/Settings.js. */
 function wholeNumberIn(value, min, max) {
   // Number() alone would accept true, null and [20], which stored settings can hold.
   const n = ['number', 'string'].includes(typeof value) && value !== '' ? Number(value) : NaN;
@@ -9,7 +9,7 @@ export function maxFetchError(maxFetch) {
   return wholeNumberIn(maxFetch, 1, 150) ? '' : 'People to find must be a whole number from 1 to 150.';
 }
 
-/** Checks the settings a send depends on: the pause between invites and the 24h warning limit. */
+/** What is wrong with the settings that a send depends on, or ''. */
 export function sendSettingsError({ minDelaySec, maxDelaySec, dailySoftLimit }) {
   if (!wholeNumberIn(minDelaySec, 5, 120)) {
     return 'Wait between invites: the first number must be a whole number of seconds from 5 to 120.';
@@ -23,17 +23,24 @@ export function sendSettingsError({ minDelaySec, maxDelaySec, dailySoftLimit }) 
   return '';
 }
 
+/** What is typed in the form, as the settings the server stores. */
+export function toSettings({ maxFetch, minDelaySec, maxDelaySec, dailySoftLimit }) {
+  return {
+    defaultMaxFetch: Number(maxFetch),
+    minDelaySec: Number(minDelaySec),
+    maxDelaySec: Number(maxDelaySec),
+    dailySoftLimit: Number(dailySoftLimit),
+  };
+}
+
 /** The send settings that differ from the saved ones, or null when there is nothing to save. */
 export function changedSendSettings(runConfig, saved) {
-  const next = {
-    minDelaySec: Number(runConfig.minDelaySec),
-    maxDelaySec: Number(runConfig.maxDelaySec),
-    dailySoftLimit: Number(runConfig.dailySoftLimit),
-  };
+  const { minDelaySec, maxDelaySec, dailySoftLimit } = toSettings(runConfig);
+  const next = { minDelaySec, maxDelaySec, dailySoftLimit };
   return Object.keys(next).some((key) => next[key] !== saved[key]) ? next : null;
 }
 
-// Shown until the saved settings arrive. Same values as DEFAULT_SETTINGS in server/models/Settings.js.
+/** Shown until the saved settings arrive. Same values as DEFAULT_SETTINGS in server/models/Settings.js. */
 const BUILT_IN = { defaultMaxFetch: 50, minDelaySec: 15, maxDelaySec: 45, dailySoftLimit: 60 };
 
 /** What the Search form shows: the saved settings with this tab's unsaved edits on top. */

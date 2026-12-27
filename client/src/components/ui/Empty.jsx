@@ -1,4 +1,4 @@
-/** What a list shows when nobody is in it: that this is the answer and no fault, why, and what to do next (`children`). */
+/** What a list shows when nobody is in it. `children` are buttons and links for what to do next. */
 export default function Empty({ title, text, children }) {
   return (
     <div className="empty">

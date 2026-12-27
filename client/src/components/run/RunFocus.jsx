@@ -1,11 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { useWorkbench } from '../../context/WorkbenchContext.jsx';
-import { hasLostFocus } from '../../hooks/usePageFocus.js';
+import { hasLostFocus } from '../../lib/focus.js';
 
 /**
- * A pressed button often disappears with its block when a run starts, pauses, ends or its result is dismissed. This
- * moves the focus, and the page with it, to the first of `headings` (refs) that this screen size shows: what happened.
- * It never moves focus that is still somewhere, or that was never on the page.
+ * A pressed button often disappears when a run starts, pauses or ends. This moves its focus to the first of `headings`
+ * (refs) that the screen size shows. Focus that is still somewhere, or was never on the page, does not move.
  */
 export default function RunFocus({ headings, children }) {
   const { job, needsAttention, lastJobDone } = useWorkbench();
@@ -17,7 +16,7 @@ export default function RunFocus({ headings, children }) {
     if (lastFocusedRef.current?.isConnected !== false) return;
     for (const { current } of headingsRef.current) {
       if (!hasLostFocus()) return;
-      current?.focus(); // Does nothing on a heading that this screen size hides.
+      current?.focus(); // Does nothing on a hidden heading.
     }
   }, [job, needsAttention, lastJobDone]);
 

@@ -11,7 +11,7 @@ export const EMPTY_JOB_VIEW = {
   lastJobDone: null,
 };
 
-// The server replays its whole event buffer on every (re)connect, so handling an event twice must be harmless.
+/** The server replays all its events on every (re)connect, so handling one twice must be harmless. */
 export function reduceJobEvent(view, eventName, payload) {
   switch (eventName) {
     case 'fetch_progress':
@@ -41,12 +41,11 @@ export function reduceJobEvent(view, eventName, payload) {
   }
 }
 
-/** The page that shows a run of this type in full. */
+/** The page that shows a run of this type in full, besides Activity, which shows every run. */
 export function jobPage(type) {
   return type === 'sync' ? { path: '/connections', name: 'Connections' } : { path: '/activity', name: 'Activity' };
 }
 
-/** True on the pages that show this run in full: its own page, and Activity, which shows every run. */
 export const isRunShownOn = (pathname, job) => ['/activity', jobPage(job.type).path].includes(pathname);
 
 /** False for an invite this tab already logged, which a reconnect replays. */
@@ -58,8 +57,8 @@ export function isNewInvite(view, payload) {
 }
 
 /**
- * What a reloaded tab needs to finish handling a run it started. The server can't supply it: it replays job
- * events only (not the search, or which rows came from Review), and a restart loses even those.
+ * What a reloaded tab needs to finish handling a run it started. The server cannot supply it: it replays only events,
+ * not the search or which people came from Review, and a restart loses even those.
  */
 export function createJobRecord({
   jobId,

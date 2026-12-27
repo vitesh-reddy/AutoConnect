@@ -1,3 +1,5 @@
+export const countOf = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
 const UNKNOWN_DATE = 'Date not known';
 
 function toDate(value) {
@@ -34,7 +36,7 @@ export function formatDateGroupLabel(value, now = new Date()) {
   return formatDate(date);
 }
 
-/** The search in the words it was made with. Empty when nothing was recorded. */
+/** Empty when no search was recorded. */
 export function formatSearchTag(search) {
   return search?.queryPreview || [search?.company, search?.location, search?.role].filter(Boolean).join(', ');
 }
@@ -47,7 +49,7 @@ const RUN_STATUS_TEXT = {
   rate_limited: 'Stopped by a LinkedIn limit',
 };
 
-/** What ended a run early, in the server's words. The person who reads this is the "user". */
+/** What ended a run early. The server writes about "the user", who is the one reading this. */
 export const stopReason = (reason) => (reason ?? '').replace(/^Stopped by user\b/, 'Stopped by you');
 
 export function runStatus(status) {

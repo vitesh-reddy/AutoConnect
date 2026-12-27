@@ -1,8 +1,8 @@
 import { useRef } from 'react';
 
 /**
- * A way past a list of people for the keyboard, because Tab stops up to four times at each of them.
- * `isOff` fades a list that is about to be replaced and puts it out of reach.
+ * Lets the keyboard skip a list of people, because Tab stops up to four times at each of them. `isOff` fades a list
+ * that is about to be replaced and puts it out of reach.
  */
 export default function SkipList({ children, isOff = false }) {
   const endRef = useRef(null);
