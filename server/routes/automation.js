@@ -3,6 +3,7 @@ import { getDbState } from '../config/db.js';
 import { Profile } from '../models/Profile.js';
 import { Run } from '../models/Run.js';
 import { getOrCreateSettings } from '../models/Settings.js';
+import { loadSyncCandidates, recordSync } from '../services/connectionSync.js';
 import { jobManager } from '../services/jobManager.js';
 import { deduplicateProfiles } from '../services/deduplicate.js';
 import {
@@ -17,6 +18,7 @@ import {
 import { getBrowserPage, getBrowserStatus, closeBrowser } from '../automation/browser.js';
 import { runSearchFetch, buildSearchQuery } from '../automation/search.js';
 import { runConnectBatch } from '../automation/connect.js';
+import { runConnectionSync } from '../automation/sync.js';
 import { normalizeLinkedInUrl } from '../utils/normalizeUrl.js';
 import { createLogger } from '../utils/logger.js';
 
@@ -24,7 +26,14 @@ const log = createLogger('route:automation');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const DEFAULT_AUTOMATION = { getBrowserStatus, getBrowserPage, closeBrowser, runSearchFetch, runConnectBatch };
+const DEFAULT_AUTOMATION = {
+  getBrowserStatus,
+  getBrowserPage,
+  closeBrowser,
+  runSearchFetch,
+  runConnectBatch,
+  runConnectionSync,
+};
 
 /** `stopReason` values of a search that was cut short but still returned the profiles it had found. */
 const EARLY_STOPS = {
@@ -88,7 +97,7 @@ function sanitizeSearchParams(body = {}) {
 
 /** `jobs` and `automation` are replaceable so tests can run the real routes without Chromium. */
 export function createAutomationRouter({ jobs = jobManager, automation = {} } = {}) {
-  const { getBrowserStatus, getBrowserPage, closeBrowser, runSearchFetch, runConnectBatch } = {
+  const { getBrowserStatus, getBrowserPage, closeBrowser, runSearchFetch, runConnectBatch, runConnectionSync } = {
     ...DEFAULT_AUTOMATION,
     ...automation,
   };
@@ -109,7 +118,8 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
       const settings = await getOrCreateSettings();
       const since = new Date(Date.now() - DAY_MS);
       const sentLast24h = await Profile.countDocuments({
-        status: 'sent',
+        // Someone who accepted within the day still used up one of the day's invitations.
+        status: { $in: INVITED_STATUSES },
         sentAt: { $gte: since },
       });
       res.json({ sentLast24h, dailySoftLimit: settings.dailySoftLimit });
@@ -397,6 +407,48 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
 
       const { run } = await preparation;
       res.status(202).json({ jobId, runId: String(run._id), alreadySentCount: invitedUrls.size });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/sync', requireDb, async (_req, res, next) => {
+    try {
+      const candidates = await loadSyncCandidates();
+      if (jobs.getActiveJobSummary()) {
+        return res.status(409).json({
+          error: 'Another browser run is already active. Wait for it to finish or click Stop Run.',
+          code: 'JOB_CONFLICT',
+        });
+      }
+      if (candidates.length === 0) {
+        return res.status(400).json({
+          error: 'There are no sent invitations to check. Send some invitations first.',
+          code: 'NOTHING_TO_SYNC',
+        });
+      }
+      if (!getBrowserStatus().ready) {
+        return res.status(500).json({
+          error: 'Playwright Chromium is not installed. Run "npm run ensure:browser" from the repo root.',
+          code: 'BROWSER_NOT_INSTALLED',
+        });
+      }
+
+      const { jobId } = jobs.startJob({
+        type: 'sync',
+        runner: async ({ signal, emit, requestManualAttention }) => {
+          emit('sync_progress', { stage: 'invitations', read: 0, settled: 0, total: candidates.length });
+          const { page } = await getBrowserPage();
+          const { onPending, onAccepted, finish } = recordSync(candidates, emit);
+          const result = await finish(
+            await runConnectionSync(page, { candidates }, { signal, emit, requestManualAttention, onPending, onAccepted })
+          );
+          if (result.status === 'completed') await closeBrowser();
+          emit('job_done', result);
+        },
+      });
+
+      res.status(202).json({ jobId });
     } catch (err) {
       next(err);
     }

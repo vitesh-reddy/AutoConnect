@@ -9,12 +9,12 @@ const HEARTBEAT_MS = 15000;
 const RETAIN_FINISHED_JOBS_MS = 10 * 60 * 1000;
 
 /**
- * Only the latest countdown tick and the latest state per profile matter to a client that reconnects.
- * Without this, ticks (one per second) push earlier send results out of the replay buffer.
+ * Only the latest countdown tick, the latest sync count and the latest state per profile matter to a
+ * client that reconnects. Without this, ticks (one per second) push earlier results out of the replay buffer.
  */
 function isSupersededBy(entry, event, data) {
   if (entry.event !== event) return false;
-  if (event === 'delay_tick') return true;
+  if (event === 'delay_tick' || event === 'sync_progress') return true;
   return event === 'send_progress' && entry.data?.index === data?.index;
 }
 
@@ -139,6 +139,7 @@ export class JobManager {
         emit('job_done', {
           type,
           status: isAbort ? 'aborted' : 'failed',
+          ...(!isAbort && err.code && { code: err.code }),
           summary: {},
           message: isAbort ? 'Run stopped by user.' : err.message || 'Automation failed.',
         });

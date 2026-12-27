@@ -8,6 +8,7 @@ import { connectDb, disconnectDb } from './config/db.js';
 import { createHealthRouter } from './routes/health.js';
 import { createSettingsRouter } from './routes/settings.js';
 import { createAutomationRouter } from './routes/automation.js';
+import { createConnectionsRouter } from './routes/connections.js';
 import { createProfilesRouter } from './routes/profiles.js';
 import { createRunsRouter } from './routes/runs.js';
 import { closeInterruptedRuns, STALE_RUN_MS } from './services/interruptedRuns.js';
@@ -37,6 +38,7 @@ export function createApp({ clientDist = DEFAULT_CLIENT_DIST, jobs = jobManager,
   app.use('/api/settings', createSettingsRouter());
   app.use('/api/automation', createAutomationRouter({ jobs, automation }));
   app.use('/api/profiles', createProfilesRouter());
+  app.use('/api/connections', createConnectionsRouter());
   app.use('/api/runs', createRunsRouter());
 
   app.use('/api', (_req, res) => {

@@ -39,7 +39,9 @@ const ProfileSchema = new mongoose.Schema(
     skipNote: { type: String, default: '', maxlength: 500, trim: true },
     searchContext: { type: SearchContextSchema, default: () => ({}) },
     sentAt: { type: Date, default: null },
-    acceptedAt: { type: Date, default: null }, // Reserved for Phase 2
+    acceptedAt: { type: Date, default: null }, // "Connected on" date; null when LinkedIn shows none
+    inviteState: { type: String, enum: ['pending', 'not_pending', null], default: null }, // Set by sync on `sent` rows
+    inviteCheckedAt: { type: Date, default: null }, // Last time a sync settled this person
     errorReason: { type: String, default: null },
   },
   { timestamps: true }

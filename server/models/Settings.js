@@ -14,6 +14,27 @@ export const SETTINGS_BOUNDS = {
   dailySoftLimit: { min: 1, max: 200 },
 };
 
+const LIST_STATUSES = ['complete', 'partial', 'unreadable', 'skipped'];
+
+/** Result of the last connections sync. Counts and a sentence built from them, never names or links (REQ-F21). */
+const LastSyncSchema = new mongoose.Schema(
+  {
+    finishedAt: { type: Date, required: true },
+    status: { type: String, enum: ['completed', 'aborted', 'failed'], required: true },
+    message: { type: String, default: '' }, // The sentence `job_done` carried
+    totalCount: { type: Number, default: 0 },
+    acceptedCount: { type: Number, default: 0 },
+    pendingCount: { type: Number, default: 0 },
+    notPendingCount: { type: Number, default: 0 },
+    uncheckedCount: { type: Number, default: 0 }, // "Couldn't check"
+    invitationsRead: { type: Number, default: 0 },
+    connectionsRead: { type: Number, default: 0 },
+    invitationsList: { type: String, enum: LIST_STATUSES },
+    connectionsList: { type: String, enum: LIST_STATUSES },
+  },
+  { _id: false }
+);
+
 const SettingsSchema = new mongoose.Schema(
   {
     key: { type: String, unique: true, default: 'global' },
@@ -21,6 +42,7 @@ const SettingsSchema = new mongoose.Schema(
     minDelaySec: { type: Number, default: DEFAULT_SETTINGS.minDelaySec, min: 5, max: 120 },
     maxDelaySec: { type: Number, default: DEFAULT_SETTINGS.maxDelaySec, min: 5, max: 300 },
     dailySoftLimit: { type: Number, default: DEFAULT_SETTINGS.dailySoftLimit, min: 1, max: 200 },
+    lastSync: { type: LastSyncSchema, default: null }, // Read through GET /api/connections, not /api/settings
   },
   { timestamps: true }
 );

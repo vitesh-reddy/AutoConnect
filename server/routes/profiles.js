@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { getDbState } from '../config/db.js';
 import { Profile } from '../models/Profile.js';
 import { upsertLaterProfiles, upsertSkippedProfiles } from '../services/profileDecisions.js';
+import { escapeRegex } from '../utils/escapeRegex.js';
 import { createLogger } from '../utils/logger.js';
 
 const log = createLogger('route:profiles');
@@ -52,10 +53,6 @@ async function rejectUnmatched(id, res) {
     error: 'This person has already been invited or is connected, so this row cannot be moved or removed.',
     code: 'STATUS_LOCKED',
   });
-}
-
-function escapeRegex(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export function createProfilesRouter() {
