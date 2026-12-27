@@ -1,7 +1,6 @@
 /**
- * Invented LinkedIn list pages for the connections sync tests (REQ-F21), read in real Chromium.
+ * Invented LinkedIn list pages for the sync tests, read in real Chromium.
  * The people are invented and the class names meaningless: only structure and labels may be relied on.
- * Rule numbers in the test names are the numbered rules of REQ-F21.
  * Importing this file starts one browser for the test file and closes it at the end.
  */
 import { after, before, beforeEach } from 'node:test';
