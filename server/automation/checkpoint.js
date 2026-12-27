@@ -1,6 +1,7 @@
-import { SELECTORS, findFirstVisible } from './selectors.js';
-import { createAbortError } from './delay.js';
 import { createLogger } from '../utils/logger.js';
+import { createAbortError } from './delay.js';
+import { findFirstVisible } from './page.js';
+import { SELECTORS } from './selectors.js';
 
 const log = createLogger('checkpoint');
 

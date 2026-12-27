@@ -1,8 +1,8 @@
 import express from 'express';
 import { closeBrowser, getBrowserPage, getBrowserStatus } from '../automation/browser.js';
-import { runConnectBatch } from '../automation/connect.js';
-import { runSearchFetch } from '../automation/search.js';
-import { runConnectionSync } from '../automation/sync.js';
+import { runConnectBatch } from '../automation/connect/connect.js';
+import { runSearchFetch } from '../automation/search/search.js';
+import { runConnectionSync } from '../automation/sync/sync.js';
 import { asyncRoute } from '../middleware/asyncRoute.js';
 import { requireDb } from '../middleware/requireDb.js';
 import { getDailyCount } from '../services/dailyCount.js';

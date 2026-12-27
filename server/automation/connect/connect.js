@@ -1,18 +1,17 @@
 import {
-  SELECTORS,
+  EMAIL_VERIFY_RE,
   LIMIT_RE,
   NEAR_LIMIT_RE,
-  PENDING_RE,
-  EMAIL_VERIFY_RE,
   NOT_SENT_RE,
+  PENDING_RE,
   SENT_CONFIRMATION_RE,
-  isBrowserClosedError,
-  isWindowGone,
-} from './selectors.js';
-import { detectCheckpoint, ensureAuthenticated, isAuthGateUrl } from './checkpoint.js';
-import { interruptibleDelay, randomIntInclusive } from './delay.js';
-import { normalizeLinkedInUrl } from '../utils/normalizeUrl.js';
-import { createLogger } from '../utils/logger.js';
+} from './inviteWords.js';
+import { isBrowserClosedError, isWindowGone } from '../page.js';
+import { SELECTORS } from '../selectors.js';
+import { detectCheckpoint, ensureAuthenticated, isAuthGateUrl } from '../checkpoint.js';
+import { interruptibleDelay, randomIntInclusive } from '../delay.js';
+import { normalizeLinkedInUrl } from '../../utils/normalizeUrl.js';
+import { createLogger } from '../../utils/logger.js';
 
 const log = createLogger('connect');
 

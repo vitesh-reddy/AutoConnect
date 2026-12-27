@@ -1,4 +1,4 @@
-import { buildSearchQuery } from '../automation/search.js';
+import { buildSearchQuery } from '../automation/search/searchQuery.js';
 
 const trimmed = (value) => String(value || '').trim();
 const isOperator = (value) => value === 'AND' || value === 'OR';

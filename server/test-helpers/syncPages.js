@@ -7,7 +7,7 @@
 import { after, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { launchFixtureBrowser } from './browser.js';
-import { runConnectionSync } from '../automation/sync.js';
+import { runConnectionSync } from '../automation/sync/sync.js';
 
 export const SENT = '/mynetwork/invitation-manager/sent/';
 export const CONNECTIONS = '/mynetwork/invite-connect/connections/';

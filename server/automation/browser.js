@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { env } from '../config/env.js';
 import { httpError } from '../utils/httpError.js';
 import { createLogger } from '../utils/logger.js';
-import { isBrowserClosedError } from './selectors.js';
+import { isBrowserClosedError } from './page.js';
 
 const log = createLogger('browser');
 

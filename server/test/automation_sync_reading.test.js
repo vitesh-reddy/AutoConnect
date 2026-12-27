@@ -8,7 +8,7 @@ import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { env } from '../config/env.js';
 import { launchFixtureBrowser } from '../test-helpers/browser.js';
-import { parseConnectedOn } from '../automation/sync.js';
+import { parseConnectedOn } from '../automation/sync/syncRules.js';
 import {
   SENT,
   CONNECTIONS,

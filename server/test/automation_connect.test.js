@@ -7,7 +7,7 @@ import test, { after, before, beforeEach, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { launchFixtureBrowser } from '../test-helpers/browser.js';
 import { SELECTORS } from '../automation/selectors.js';
-import { runConnectBatch } from '../automation/connect.js';
+import { runConnectBatch } from '../automation/connect/connect.js';
 
 const ORIGIN = 'https://www.linkedin.com';
 const INVITE_PATH = '/preload/custom-invite/';

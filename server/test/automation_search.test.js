@@ -6,7 +6,7 @@ import '../test-helpers/testEnv.js';
 import test, { after, before, beforeEach, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { launchFixtureBrowser } from '../test-helpers/browser.js';
-import { runSearchFetch } from '../automation/search.js';
+import { runSearchFetch } from '../automation/search/search.js';
 
 const ORIGIN = 'https://www.linkedin.com';
 const RESULTS = '/search/results/people/';
