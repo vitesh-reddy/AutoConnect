@@ -13,12 +13,14 @@ Instead of manually clicking through pages of search results or risking blind au
 
 ## What It Does
 
-1. **Search (`/`)** — Find people on LinkedIn by **Company**, **Location**, and **Role / Title**, combine fields with `AND` / `OR` switches, and preview the exact query before running. Set how many profiles to collect (`1–150`), the random delay between invites (default `15–45s`), and a 24-hour soft warning limit (default `60`) on the same screen. Searching never sends anything.
+The start page (`/`) says what the app does, offers the next step, and links to every page.
+
+1. **Search (`/search`)** — Find people on LinkedIn by **Company**, **Location**, and **Role / Title**, combine fields with **And** / **Or**, and preview the exact query before running. The settings are on the same screen: **People to find** (`1–150`), **Wait between invites** (default `15–45s`), and **Daily invite limit** (default `60`), above which the app asks you first. Searching never sends anything.
 2. **Review (`/review`)** — People you already invited are hidden automatically, and existing 1st-degree or pending connections are skipped during search. Every new person starts as **Send**; switch exceptions to **Later** (saved to send another day) or **Skip** (hidden from future searches, with an optional note). Click any name or photo to open their profile in a new tab.
 3. **Activity (`/activity`)** — Track live progress, the active profile, the countdown until the next invite, and a running log of results. You can browse other pages mid-run without interrupting it. If LinkedIn asks you to sign in, verify 2FA, or solve a CAPTCHA, AutoConnect pauses automatically until you finish it in the browser and click **Resume** — or click **Stop run** at any time.
 4. **History (`/history`)** — Browse every person you have **Sent**, saved for **Later**, **Skipped**, **Failed**, or already **Accepted**. Filter by company, location, or date range, sort, group by company or date, edit skip notes inline, send **Later** or retry **Failed** invites individually or in bulk (up to 100), and view past runs.
 5. **Connections (`/connections`)** — See everyone this app invited and whether they are **Accepted**, **Still pending**, **No longer pending**, or **Not checked yet**, with a state filter and a search by name, headline or company. **Sync now** opens LinkedIn in the app's browser and reads two pages, Sent invitations and Connections; it changes nothing there. LinkedIn does not say why an invitation is no longer pending: the person may have declined, or it was withdrawn or expired.
-6. **Guide (`/guide`)** — Built-in walkthrough covering first-time setup, statuses, pacing tips, and troubleshooting.
+6. **Guide (`/guide`)** — How to use each page, what the statuses mean, how to keep your account safe, and common questions. The set-up is in this README.
 
 ---
 
@@ -86,11 +88,15 @@ npm run dev
 ```
 
 ### 4. First-time LinkedIn sign-in
-Enter a search filter and click **Fetch profiles**. A browser window opens using `./playwright-profile`:
+Fill in a search and click **Find people**. A browser window opens using `./playwright-profile`:
 1. Sign in to LinkedIn (and complete any 2FA or CAPTCHA) in that window.
 2. Click **Resume** on the **Activity** page (or **Stop run** to cancel).
 
 Your login stays saved locally on that device for future runs.
+
+Never share or commit `.env` or `./playwright-profile`: they hold your database password and your LinkedIn session. Git already ignores both. Two computers can share one history by using the same Atlas database; sign in to LinkedIn once on each.
+
+If the bottom of the app says that the database is not connected, check `MONGODB_URI` in `.env` and that Atlas allows the IP address you have now, then restart the app. If it says that the browser is not installed, run `npm run ensure:browser` and press **Try again**.
 
 ### Optional: Import legacy CLI history
 If you previously used the archived CLI script (`data/profiles_log.md`), import sent profiles once (safe to re-run):
@@ -120,15 +126,15 @@ npm run import:legacy
 ## Project Structure
 
 ```text
-├── client/                  # React 18 + Vite + Tailwind v4 frontend
+├── client/                  # React 18 + Vite frontend, plain CSS
 │   ├── public/favicon.svg
 │   ├── src/
 │   │   ├── api/             # client.js (REST helpers), jobStream.js (live run events and reconnecting)
-│   │   ├── components/      # AppShell, ConfirmModal, PastRunsDrawer, ProfileAvatar, SoftCapModal
+│   │   ├── components/      # Page layout, rows, dialogs, run dock and other shared parts
 │   │   ├── context/         # WorkbenchContext, plus the live run (jobState) and saved Review queue (stagedQueue)
-│   │   ├── pages/           # SearchPage, ReviewPage, ActivityPage, HistoryPage, ConnectionsPage, GuidePage, and their helpers in lib/
-│   │   ├── styles/          # tokens.css (light/dark themes, reduced-motion rules)
-│   │   └── utils/           # Avatar initials/tone, query preview, run settings checks
+│   │   ├── pages/           # LandingPage, SearchPage, ReviewPage, ActivityPage, HistoryPage, ConnectionsPage, GuidePage, and their helpers in lib/
+│   │   ├── styles/          # app.css (colours, type, dialogs, bars), pages.css (everything else)
+│   │   └── utils/           # Avatar initials, list of pages, query preview, run settings checks
 │   └── test/                # Client unit tests
 ├── server/                  # Express + Mongoose + Playwright API server
 │   ├── automation/          # browser, checkpoint, connect, delay, search, selectors, sync

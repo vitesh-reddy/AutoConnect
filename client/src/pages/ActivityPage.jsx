@@ -1,30 +1,112 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import ProfileAvatar from '../components/ProfileAvatar.jsx';
+import { hasStagedRows } from '../context/stagedQueue.js';
+import { useRunActions } from '../context/useRunActions.js';
 import ConfirmModal from '../components/ConfirmModal.jsx';
-import { sendProgressView } from './lib/activityProgress.js';
-import { syncProgressView } from './lib/connections.js';
-import { RUN_STATUS_CLASS, formatDateTime, formatRunStatus, formatSearchTag } from './lib/format.js';
+import RunFocus from '../components/RunFocus.jsx';
+import { RunAttention, RunPanel } from '../components/RunPanel.jsx';
+import RunPeople, { noteOutcomeTime } from '../components/RunPeople.jsx';
+import RunResult, { resultMessage, resultTitle } from '../components/RunResult.jsx';
+import RunSummary from '../components/RunSummary.jsx';
+import WorkPage from '../components/WorkPage.jsx';
+import { buildQueryPreview } from '../utils/queryPreview.js';
+import { attentionText, syncAnnouncement, syncProgressView } from './lib/connections.js';
+import { batchRows, batchSize, countOf, runTitle } from './lib/runView.js';
 
-const OUTCOME_LABELS = {
-  sent: { text: 'Sent', cls: 'text-ok' },
-  already_pending: { text: 'Already pending', cls: 'text-quiet' },
-  already_connected: { text: 'Already connected', cls: 'text-accent' },
-  failed: { text: 'Failed', cls: 'text-danger' },
+const STOP_NOTE = {
+  fetch: 'Nothing is sent during a search.',
+  sync: 'What is found so far is already saved.',
 };
+
+/** One row per person of the send, or per outcome when only those are known. */
+function sendRows(run) {
+  const { activeBatchProfiles, sendLog } = run;
+  return batchRows({
+    ...run,
+    activeBatchProfiles: activeBatchProfiles.length > 0 ? activeBatchProfiles : sendLog.toReversed(),
+  });
+}
+
+const REVIEW_LISTS = ['freshProfiles', 'previouslyLater', 'previouslySkipped'];
+
+function sendTally(run) {
+  const count = (state) => run.sendLog.filter((item) => item.state === state).length;
+  const leftOut = sendRows(run).filter((row) => row.mark === 'open').length;
+  return [
+    [count('sent'), 'sent'],
+    [count('failed'), 'failed'],
+    [count('already_connected'), 'already connected'],
+    [count('already_pending'), 'already invited'],
+    [leftOut, 'left out'],
+    [Math.max(0, batchSize(run) - run.sendLog.length - (run.sendProgress ? 0 : leftOut)), 'to go'],
+  ]
+    .filter(([n]) => n > 0)
+    .map(([n, label]) => `${n} ${label}`)
+    .join(', ');
+}
+
+function fetchSentence({ collected, target, page }) {
+  if (page === 0) return 'Opening the browser.';
+  if (collected >= target) return `${collected} found.`;
+  // Progress arrives once a page has been read, and the next one is opened right after.
+  return (
+    `${collected} found so far, reading page ${page + 1}. ` +
+    `It stops at ${countOf(target, 'person', 'people')}, or sooner if LinkedIn runs out.`
+  );
+}
+
+function runSentence(run) {
+  if (run.job.type === 'fetch') return fetchSentence(run.fetchProgress);
+  if (run.job.type === 'sync') return run.syncProgress ? syncProgressView(run.syncProgress).people : 'Opening the browser.';
+  return sendTally(run);
+}
+
+/** The same search as a heading, when the run was started for one. */
+function runQuery({ job, activeQuery, lastFetchPayload }) {
+  const search = [activeQuery, lastFetchPayload].find((s) => s?.queryPreview && s.queryPreview === job.label);
+  return search ? buildQueryPreview(search).title : '';
+}
+
+/** What happens this second, the largest line of a running panel. A search and a sync say it in their own sentence. */
+function NowLine({ run: { job, reconnecting, sendProgress, delayTick, sendLog } }) {
+  if (reconnecting) return <p className="now">Reconnecting to the run.</p>;
+  if (job.type !== 'send') return null;
+  if (sendProgress?.state === 'visiting') {
+    return (
+      <p className="now">
+        Inviting <b>{sendProgress.name}</b> now
+      </p>
+    );
+  }
+  if (delayTick) {
+    return (
+      <p className="now">
+        Next invite in <b>{countOf(delayTick.remainingSec, 'second')}</b>, to <b>{delayTick.nextProfileName}</b>
+      </p>
+    );
+  }
+  if (!sendProgress) return <p className="now">Opening the browser.</p>;
+  return sendLog.length >= sendProgress.total && <p className="now">Finishing the run.</p>;
+}
+
+/** Told once at the start, at a pause and at the end. The countdown and the tallies are not announced. */
+function announcementFor({ job, needsAttention }, result, title) {
+  if ((job ?? result)?.type === 'sync') return syncAnnouncement({ isSyncing: Boolean(job), needsAttention, result });
+  if (job && needsAttention) return `Run paused. ${attentionText(needsAttention)}`;
+  if (job) return job.type === 'fetch' ? 'The search is running.' : 'Invites are being sent.';
+  return result ? [`${title}.`, resultMessage(result)].filter(Boolean).join(' ') : '';
+}
 
 export default function ActivityPage() {
   const navigate = useNavigate();
+  const workbench = useWorkbench();
   const {
     job,
-    fetchProgress,
     sendProgress,
     syncProgress,
     sendLog,
-    delayTick,
     needsAttention,
-    reconnecting,
     lastJobDone,
     clearLastJobDone,
     lastFetchPayload,
@@ -32,446 +114,215 @@ export default function ActivityPage() {
     discardQueue,
     resetSearchForm,
     reviewData,
-    resumeActiveJob,
-    abortActiveJob,
+    activeQuery,
+    dirtyDecisions,
     recentRuns,
-    activeBatchProfiles,
     dbConnected,
     browserReady,
-  } = useWorkbench();
-
-  const [busyAction, setBusyAction] = useState(false);
-  const [actionError, setActionError] = useState('');
-  const [pendingDiscard, setPendingDiscard] = useState(null); // 'new' | 'retry' | null
-
-  useEffect(() => {
-    setActionError('');
-  }, [job]);
-
-  const hasStagedProfiles = Boolean(
-    reviewData &&
-      (reviewData.freshProfiles?.length ||
-        reviewData.previouslyLater?.length ||
-        reviewData.previouslySkipped?.length)
+  } = workbench;
+  // A run knows only names and pictures. Until it ends its people are also in Review, with their headlines.
+  const inReview = new Map(
+    REVIEW_LISTS.flatMap((list) => reviewData?.[list] ?? []).map((person) => [person.profileUrl, person])
   );
-  const remainingCount = reviewData?.freshProfiles?.length ?? 0;
-
-  const runAction = async (failure, action) => {
-    setBusyAction(true);
-    setActionError('');
-    try {
-      await action();
-    } catch (err) {
-      setActionError(`${failure}: ${err.message}`);
-    } finally {
-      setBusyAction(false);
-    }
+  const run = {
+    ...workbench,
+    activeBatchProfiles: workbench.activeBatchProfiles.map((person) => ({
+      ...(job && inReview.get(person.profileUrl)),
+      ...person,
+    })),
   };
+  const actions = useRunActions();
+  const [pendingDiscard, setPendingDiscard] = useState(null); // 'new' | 'retry' | null
+  const titleRef = useRef(null);
+
+  const previousProgressRef = useRef(sendProgress);
+  if (previousProgressRef.current !== sendProgress) {
+    noteOutcomeTime(previousProgressRef.current, sendProgress);
+    previousProgressRef.current = sendProgress;
+  }
+
+  const hasStagedProfiles = hasStagedRows(reviewData);
+  const remainingCount = reviewData?.freshProfiles?.length ?? 0;
+  // Review can hold only people from earlier searches, who are not in the count.
+  const stagedPeople = remainingCount > 0 ? countOf(remainingCount, 'person', 'people') : 'Your last search';
+
+  const waitingText = `${stagedPeople} ${remainingCount > 1 ? 'are' : 'is'} waiting in Review.`;
 
   const discardActions = {
     new: () => {
       discardQueue();
       resetSearchForm();
-      navigate('/');
+      navigate('/search');
     },
-    retry: () => runAction('Could not retry the search', () => startFetchJob(lastFetchPayload)),
+    retry: () => actions.attempt('retry', 'Could not retry the search', () => startFetchJob(lastFetchPayload)),
   };
 
-  // Both actions clear the staged Review queue. `dirtyDecisions` can't guard it: a reload resets that flag.
+  // Both actions clear the staged Review queue, so they ask first even when every choice in it is saved.
   const confirmThenRun = (action) => {
     if (hasStagedProfiles) setPendingDiscard(action);
     else discardActions[action]();
   };
 
-  const fetchPct =
-    fetchProgress?.target > 0
-      ? Math.min(100, Math.round(((fetchProgress.collected ?? 0) / fetchProgress.target) * 100))
-      : 0;
-  const sendView = sendProgressView(sendProgress);
-  const syncView = syncProgressView(syncProgress);
-  const pct = { fetch: fetchPct, send: sendView.pct, sync: syncView.pct }[job?.type] ?? 0;
+  const result = job ? null : lastJobDone;
+  const title = result ? resultTitle(result, sendLog) : 'Nothing is running';
+  const isNobodyNew = result?.type === 'fetch' && result.status === 'completed' && result.summary?.freshCount === 0;
+  const newSearch = (
+    <button
+      type="button"
+      className={`b ${isNobodyNew && !hasStagedProfiles ? 'main' : ''}`}
+      onClick={() => confirmThenRun('new')}
+    >
+      New search
+    </button>
+  );
 
-  const sendTotals = `${lastJobDone?.summary?.sentCount ?? 0} sent, ${lastJobDone?.summary?.failedCount ?? 0} failed.`;
-
-  const activeProfile =
-    sendProgress?.profileUrl
-      ? activeBatchProfiles.find((p) => p.profileUrl === sendProgress.profileUrl) || {
-          profileUrl: sendProgress.profileUrl,
-          name: sendProgress.name,
-        }
-      : null;
-
-  return (
-    <div className="mx-auto max-w-4xl px-6 py-8 lg:px-10 lg:py-10">
-      <header className="mb-8 border-b border-line pb-5">
-        <h1 className="text-[26px] font-bold tracking-tight text-ink">Activity</h1>
-        <p className="mt-1 text-[13.5px] text-quiet">
-          Live progress for your searches, invitation runs and connection syncs. You can browse other pages without interrupting a run.
-        </p>
-      </header>
-
-      {actionError && (
-        <p
-          role="alert"
-          className="mb-6 rounded-control bg-[var(--danger-soft)] px-4 py-2.5 text-[13px] font-medium text-danger"
+  const renderRunning = () => {
+    const checking = syncProgress && syncProgressView(syncProgress);
+    const isFromReview = job.type === 'send' && run.activeBatchProfiles.some((person) => inReview.has(person.profileUrl));
+    return (
+      <>
+        <RunPanel
+          headingRef={titleRef}
+          leads
+          title={runTitle(run)}
+          query={runQuery(run)}
+          sentence={runSentence(run)}
+          detail={checking && `${checking.title}, ${checking.rows}.`}
+          note={isFromReview ? 'Stopping keeps everyone not yet invited in Review.' : STOP_NOTE[job.type]}
+          actions={actions}
         >
-          {actionError}
-        </p>
-      )}
-
-      {/* Active Job */}
-      {job && (
-        <section aria-live="polite" className="mb-10">
-          {reconnecting && (
-            <p className="mb-4 rounded-control bg-[var(--warn-soft)] px-4 py-2 text-[12.5px] font-medium text-warn">
-              Reconnecting…
-            </p>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="flex items-center gap-2 text-[13px] font-medium text-quiet">
-                <span
-                  className={`h-2 w-2 rounded-full ${needsAttention ? 'bg-warn' : 'live-dot bg-live'}`}
-                />
-                {needsAttention
-                  ? 'Paused — action needed in Chrome'
-                  : job.type === 'fetch'
-                    ? 'Searching LinkedIn profiles'
-                    : job.type === 'sync'
-                      ? 'Checking which invitations were accepted'
-                      : 'Sending blank connection requests'}
-              </p>
-              <h2 className="mt-1 text-[20px] font-bold tracking-tight text-ink">
-                {job.type === 'fetch'
-                  ? `${fetchProgress?.collected ?? 0} of ${fetchProgress?.target ?? '?'} collected`
-                  : job.type === 'sync'
-                    ? syncView.title
-                    : sendView.total
-                      ? `${sendView.done} of ${sendView.total} processed`
-                      : 'Starting browser…'}
-              </h2>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {needsAttention && (
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={() => runAction('Could not resume', resumeActiveJob)}
-                  className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50"
-                >
-                  Resume
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => runAction('Could not stop the run', abortActiveJob)}
-                className="h-9 cursor-pointer rounded-control border border-danger/35 bg-surface px-4 text-[13px] font-medium text-danger hover:bg-[var(--danger-soft)] disabled:opacity-50"
-              >
-                Stop run
-              </button>
-            </div>
-          </div>
-
-          <div
-            role="progressbar"
-            aria-label="Run progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={pct}
-            className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-line"
-          >
-            <div
-              className={`h-full rounded-full transition-[width] duration-300 ${
-                needsAttention ? 'bg-warn' : 'bg-accent'
-              }`}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-
-          {job.type === 'fetch' && (
-            <p className="num mt-3 text-[13px] text-quiet">
-              Page {fetchProgress?.page ?? 0} · {fetchPct}% complete
-            </p>
-          )}
-
-          {job.type === 'sync' && (
-            <p className="num mt-3 text-[13px] text-quiet">
-              {syncProgress && `${syncView.rows} · ${syncView.people} · `}
-              <Link to="/connections" className="font-medium text-accent hover:underline">
-                Open Connections
-              </Link>
-            </p>
-          )}
-
-          {job.type === 'send' && (
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
-              {activeProfile ? (
-                <div className="flex min-w-0 items-center gap-3">
-                  <a
-                    href={activeProfile.profileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Open ${activeProfile.name} on LinkedIn`}
-                    className="shrink-0"
-                  >
-                    <ProfileAvatar
-                      name={activeProfile.name}
-                      src={activeProfile.avatarUrl || ''}
-                      size="md"
-                    />
-                  </a>
-                  <div className="min-w-0">
-                    <a
-                      href={activeProfile.profileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="block truncate text-[14px] font-semibold text-ink hover:text-accent hover:underline"
-                    >
-                      {activeProfile.name}
-                    </a>
-                    <p className="num text-[12.5px] text-quiet">
-                      {sendProgress?.sentCount ?? 0} sent · {sendProgress?.failedCount ?? 0} failed
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <span className="text-[13px] text-quiet">Preparing first profile…</span>
-              )}
-
-              {delayTick && (
-                <div
-                  aria-live="off"
-                  className="num min-w-0 truncate rounded-control border border-line bg-subtle px-3 py-1.5 text-[12.5px] text-ink"
-                >
-                  Next invite in <strong>{delayTick.remainingSec}s</strong>
-                  {delayTick.nextProfileName ? ` (${delayTick.nextProfileName})` : ''}
-                </div>
-              )}
-            </div>
-          )}
-
-          {needsAttention && (
-            <div className="mt-5 rounded-panel border border-warn/30 bg-[var(--warn-soft)] px-5 py-4 text-[13.5px] text-warn">
-              <p className="font-semibold">Complete verification in Chrome</p>
-              <p className="mt-1 opacity-90">
-                {needsAttention.message ||
-                  'LinkedIn requested sign-in, 2FA, or a security check. Finish it in the Chrome window, then click Resume above.'}
-              </p>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Most Recent Completed Run Banner */}
-      {!job && lastJobDone && (
-        <section className="mb-10 border-b border-line pb-7">
-          <p
-            className={`text-[12.5px] font-semibold capitalize ${
-              lastJobDone.status === 'completed'
-                ? 'text-ok'
-                : lastJobDone.status === 'aborted'
-                  ? 'text-quiet'
-                  : 'text-warn'
-            }`}
-          >
-            Last {lastJobDone.type === 'sync' ? 'connections sync' : `${lastJobDone.type} run`} · {formatRunStatus(lastJobDone.status)}
+          <NowLine run={run} />
+        </RunPanel>
+        {job.type === 'sync' && (
+          <p>
+            <Link to="/connections">Open Connections</Link>
           </p>
-          <p className="mt-1.5 break-words text-[18px] font-bold tracking-tight text-ink">
-            {lastJobDone.message ||
-              (lastJobDone.type === 'fetch'
-                ? `Collected ${lastJobDone.summary?.freshCount ?? 0} new profiles ready to review.`
-                : lastJobDone.type === 'send'
-                  ? sendTotals
-                  : 'The sync has ended.')}
-          </p>
-          {lastJobDone.type === 'send' && lastJobDone.status !== 'completed' && lastJobDone.message && (
-            <p className="num mt-1 text-[13px] text-quiet">{sendTotals}</p>
+        )}
+        {job.type === 'send' && <RunPeople rows={sendRows(run)} run={run} label="People in this run" />}
+      </>
+    );
+  };
+
+  // A search started in another tab leaves this tab's own queue and query alone, so they are not about its result.
+  const isOwnSearch = result?.type === 'fetch' && remainingCount === (result.summary?.freshCount ?? 0);
+  const canRetry = result?.type === 'fetch' && ['aborted', 'failed'].includes(result.status) && lastFetchPayload;
+  const leadsToReview = hasStagedProfiles && ['fetch', 'send'].includes(result?.type);
+  const settledRows = sendRows(run).filter((row) => row.outcome || row.mark === 'open');
+
+  const renderIdle = () => (
+    <>
+      {result ? (
+        <RunResult
+          result={result}
+          title={title}
+          headingRef={titleRef}
+          query={isOwnSearch && activeQuery ? buildQueryPreview(activeQuery).title : ''}
+        >
+          {leadsToReview && (
+            <Link to="/review" className="b main">
+              {remainingCount === 0 && 'Continue review'}
+              {remainingCount > 0 && `Review ${result.type === 'send' ? 'remaining ' : ''}${stagedPeople}`}
+            </Link>
           )}
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            {lastJobDone.type === 'fetch' && hasStagedProfiles && (
-              <button
-                type="button"
-                onClick={() => navigate('/review')}
-                className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover"
-              >
-                Review profiles ({remainingCount || 'saved'})
-              </button>
-            )}
-            {lastJobDone.type === 'fetch' &&
-              (lastJobDone.status === 'aborted' || lastJobDone.status === 'failed') &&
-              lastFetchPayload && (
-                <button
-                  type="button"
-                  disabled={busyAction || !dbConnected || !browserReady}
-                  onClick={() => confirmThenRun('retry')}
-                  className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-45"
-                >
-                  Retry search
-                </button>
-              )}
-            {lastJobDone.type === 'send' && hasStagedProfiles && (
-              <button
-                type="button"
-                onClick={() => navigate('/review')}
-                className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover"
-              >
-                Review remaining ({remainingCount || 'saved'})
-              </button>
-            )}
-            {lastJobDone.type === 'sync' && (
-              <Link
-                to="/connections"
-                className="inline-flex h-9 items-center rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent no-underline hover:bg-accent-hover"
-              >
-                Open Connections
-              </Link>
-            )}
-            {lastJobDone.type === 'send' && (
-              <Link
-                to="/history"
-                className={`inline-flex h-9 items-center rounded-control px-4 text-[13px] no-underline ${
-                  hasStagedProfiles
-                    ? 'border border-line-strong bg-surface font-medium text-ink hover:bg-hover'
-                    : 'bg-accent font-semibold text-on-accent hover:bg-accent-hover'
-                }`}
-              >
-                View in History
-              </Link>
-            )}
+          {canRetry && (
             <button
               type="button"
-              onClick={() => confirmThenRun('new')}
-              className="h-9 cursor-pointer rounded-control border border-line-strong bg-surface px-4 text-[13px] font-medium text-ink hover:bg-hover"
+              className={`b ${leadsToReview ? '' : 'main'}`}
+              disabled={!dbConnected || !browserReady}
+              onClick={() => confirmThenRun('retry')}
             >
-              New search
+              {actions.pending === 'retry' ? 'Opening the browser…' : 'Retry search'}
             </button>
-            <button
-              type="button"
-              onClick={clearLastJobDone}
-              className="h-9 cursor-pointer rounded-control px-3 text-[13px] font-medium text-faint hover:text-ink"
-            >
-              Dismiss
-            </button>
+          )}
+          {result.type === 'send' && (
+            <Link to="/history" className={`b ${leadsToReview ? '' : 'main'}`}>
+              View in History
+            </Link>
+          )}
+          {result.type === 'sync' && (
+            <Link to="/connections" className="b main">
+              Open Connections
+            </Link>
+          )}
+          {newSearch}
+          <button type="button" className="b" onClick={clearLastJobDone}>
+            Dismiss
+          </button>
+        </RunResult>
+      ) : (
+        <section className="panel" aria-label="Current run">
+          <div>
+            <h2 ref={titleRef} tabIndex={-1}>
+              {title}
+            </h2>
+            <p>{hasStagedProfiles ? waitingText : 'Find people to invite, choose who gets one in Review, then send.'}</p>
+          </div>
+          <div className="line">
+            <Link to={hasStagedProfiles ? '/review' : '/search'} className="b main">
+              {hasStagedProfiles ? 'Continue review' : 'Find people'}
+            </Link>
+            {hasStagedProfiles && newSearch}
           </div>
         </section>
       )}
-
-      {/* Empty Idle State */}
-      {!job && !lastJobDone && sendLog.length === 0 && (
-        <section className="mb-10 border-b border-line pb-8">
-          <p className="text-[15px] font-semibold text-ink">No active run right now</p>
-          <p className="mt-1 text-[13.5px] text-quiet">
-            Start a people search or send selected profiles from Review to watch live progress here.
-          </p>
-          <div className="mt-4 flex gap-2.5">
-            <Link
-              to="/"
-              className="inline-flex h-9 items-center rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent no-underline hover:bg-accent-hover"
-            >
-              Go to Search
-            </Link>
-            <Link
-              to="/review"
-              className="inline-flex h-9 items-center rounded-control border border-line-strong bg-surface px-4 text-[13px] font-medium text-ink no-underline hover:bg-hover"
-            >
-              Open Review
-            </Link>
-          </div>
-        </section>
+      {result && hasStagedProfiles && !leadsToReview && (
+        <div className="say split">
+          <span>{waitingText}</span>
+          <Link to="/review" className="b small">
+            Continue review
+          </Link>
+        </div>
       )}
-
-      {/* Chronological Outcomes Log */}
-      {sendLog.length > 0 && (
-        <section className="mb-10">
-          <h2 className="mb-3 text-[15px] font-bold tracking-tight text-ink">Session outcomes</h2>
-          <ul className="divide-y divide-line border-t border-line">
-            {sendLog.map((entry) => {
-              const label = OUTCOME_LABELS[entry.state] || { text: entry.state, cls: 'text-quiet' };
-              const batchMatch = activeBatchProfiles.find((p) => p.profileUrl === entry.profileUrl);
-              const avatarSrc = batchMatch?.avatarUrl || entry.avatarUrl || '';
-              return (
-                <li key={entry.profileUrl} className="flex items-center justify-between gap-4 py-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <a
-                      href={entry.profileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Open ${entry.name} on LinkedIn`}
-                      className="shrink-0"
-                    >
-                      <ProfileAvatar name={entry.name} src={avatarSrc} size="sm" />
-                    </a>
-                    <div className="min-w-0">
-                      <a
-                        href={entry.profileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="block truncate text-[13.5px] font-semibold text-ink hover:text-accent hover:underline"
-                      >
-                        {entry.name}
-                      </a>
-                      {entry.errorReason && (
-                        <p className="truncate text-[12px] text-faint" title={entry.errorReason}>
-                          {entry.errorReason}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <span className={`shrink-0 text-[12.5px] font-semibold ${label.cls}`}>
-                    {label.text}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+      {settledRows.length > 0 && (
+        <>
+          <h2>People in your last run</h2>
+          <RunPeople rows={settledRows} run={run} label="People in your last run" />
+        </>
       )}
-
-      {/* Recent Runs */}
       {recentRuns.length > 0 && (
-        <section>
-          <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="text-[15px] font-bold tracking-tight text-ink">Recent runs</h2>
-            <Link to="/history" className="text-[12.5px] font-medium text-accent hover:underline">
-              Full history
+        <>
+          <div className="split">
+            <h2>Past runs</h2>
+            <Link className="b small" to="/history">
+              Open History
             </Link>
           </div>
-          <ul className="divide-y divide-line border-t border-line">
-            {recentRuns.slice(0, 5).map((r) => (
-              <li key={r._id} className="flex flex-wrap items-baseline justify-between gap-3 py-3 text-[13px]">
-                <div className="min-w-0">
-                  <p className="truncate font-mono text-[12px] text-ink">{formatSearchTag(r.searchParams)}</p>
-                  <p className="num mt-0.5 text-[12px] text-faint">
-                    {formatDateTime(r.startedAt)}
-                  </p>
-                </div>
-                <p className="num text-[12.5px] text-quiet">
-                  <span className={`font-semibold capitalize ${RUN_STATUS_CLASS[r.status] || 'text-quiet'}`}>
-                    {formatRunStatus(r.status)}
-                  </span>
-                  {' · '}
-                  {r.sentCount ?? 0}/{r.targetCount ?? 0} sent · {r.failedCount ?? 0} failed
-                </p>
-              </li>
+          <ul role="list" className="lines">
+            {recentRuns.slice(0, 5).map((past) => (
+              <RunSummary key={past._id} run={past} />
             ))}
           </ul>
-        </section>
+        </>
       )}
+    </>
+  );
+
+  return (
+    <RunFocus headings={[titleRef]}>
+      <p role="status" className="vh">
+        {announcementFor(run, result, title)}
+      </p>
+      <WorkPage>
+        <div className="head">
+          <h1>Activity</h1>
+          <p className="sub">Follow a search, a sync or your invites while they run.</p>
+        </div>
+        {job ? renderRunning() : renderIdle()}
+      </WorkPage>
+      <RunAttention actions={actions} />
       <ConfirmModal
         isOpen={pendingDiscard !== null}
-        title="Discard the Review queue?"
-        description="Starting a new search clears the profiles waiting in Review and any unsaved Later or Skip choices."
-        confirmLabel={pendingDiscard === 'retry' ? 'Discard and retry' : 'Discard and start new'}
-        destructive
+        title={pendingDiscard === 'retry' ? 'Retry this search?' : 'Start a new search?'}
+        description={`${stagedPeople} will leave Review${
+          dirtyDecisions ? ', with the choices you have not saved' : ''
+        }. Anything already saved is still in History.`}
+        confirmLabel={pendingDiscard === 'retry' ? 'Retry search' : 'New search'}
         onCancel={() => setPendingDiscard(null)}
         onConfirm={() => {
           setPendingDiscard(null);
           discardActions[pendingDiscard]();
         }}
       />
-    </div>
+    </RunFocus>
   );
 }

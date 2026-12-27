@@ -98,7 +98,7 @@ test('an unreadable run record is ignored', () => {
 test('a lost run is reported as failed, with how far it got', () => {
   const lost = lostJobResult(record({ log: play([outcome(1, 'sent')]).sendLog }));
   assert.equal(lost.status, 'failed');
-  assert.match(lost.message, /1 of 4 profiles/);
+  assert.match(lost.message, /1 of 4 people/);
   assert.match(lostJobResult(record({ type: 'fetch' })).message, /run it again/);
 });
 
@@ -110,7 +110,7 @@ test('people the server left out of a send are explained when it ends, also afte
     'Run finished — 3 sent, 0 failed. 1 person you selected was already invited or connected, so they were left out.'
   );
   assert.match(withTabNotes(done, { alreadySentCount: 4 }).message, /4 people you selected were already invited/);
-  assert.match(lostJobResult(record({ alreadySentCount: 1 })).message, /0 of 3 profiles/);
+  assert.match(lostJobResult(record({ alreadySentCount: 1 })).message, /0 of 3 people/);
   assert.equal(parseJobRecord('{"jobId":"a","type":"send","alreadySentCount":"x"}').alreadySentCount, 0);
 });
 

@@ -37,19 +37,28 @@ class FakeEventSource {
   }
 }
 
+export const NO_ANSWER = Symbol('no answer');
+
 /**
  * Opens the real app on `path` against a fake server.
- * `routes` maps "METHOD /path" to an answer, or to a function of the query that returns one (or a promise of one).
+ * `routes` maps "METHOD /path" to an answer, or to a function of the query
+ * and the sent body that returns one (or a promise of one). A function that
+ * throws answers with that error; one that throws NO_ANSWER does not answer.
  */
 export async function openApp(path, { routes = {}, session = {}, unknownRuns = [] } = {}) {
   server = { requests: [], streams: [], unknownRuns, routes: { ...DEFAULT_ROUTES, ...routes } };
   globalThis.EventSource = FakeEventSource;
-  globalThis.fetch = async (url, { method = 'GET' } = {}) => {
+  globalThis.fetch = async (url, { method = 'GET', body } = {}) => {
     const { pathname, searchParams } = new URL(url, window.location.origin);
     server.requests.push(`${method} ${url}`);
     const route = server.routes[`${method} ${pathname}`];
     if (route === undefined) return Response.json({ error: `No fake answer for ${method} ${pathname}` }, { status: 404 });
-    return Response.json(await (typeof route === 'function' ? route(searchParams) : route));
+    try {
+      return Response.json(await (typeof route === 'function' ? route(searchParams, body && JSON.parse(body)) : route));
+    } catch (err) {
+      if (err === NO_ANSWER) throw new TypeError('Failed to fetch');
+      return Response.json({ error: err.message }, { status: 500 });
+    }
   };
   for (const [key, value] of Object.entries(session)) sessionStorage.setItem(key, JSON.stringify(value));
   window.history.replaceState(null, '', path);

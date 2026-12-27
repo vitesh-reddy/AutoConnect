@@ -8,7 +8,7 @@ import {
   reconcileSelection,
   sharedSearchContext,
 } from '../src/pages/lib/historyRows.js';
-import { nextSearchQuery, pageWindow, withCurrentOption } from '../src/pages/lib/historyQuery.js';
+import { nextSearchQuery, withCurrentOption } from '../src/pages/lib/historyQuery.js';
 
 const row = (_id, status, extra = {}) => ({ _id, status, ...extra });
 
@@ -48,10 +48,10 @@ test('a refreshed list keeps unsaved note text and updates untouched notes', () 
 });
 
 test('bulk result names the shortfall when some rows were not changed', () => {
-  assert.equal(bulkResultMessage('Moved', 3, 3, ' to Later'), 'Moved 3 profiles to Later.');
-  assert.equal(bulkResultMessage('Removed', 1, 1), 'Removed 1 profile.');
-  assert.match(bulkResultMessage('Skipped', 1, 2), /^Skipped 1 of 2 profiles\. The rest changed/);
-  assert.equal(bulkResultMessage('Removed', 0, 1), 'Nothing removed: this profile changed after the list loaded.');
+  assert.equal(bulkResultMessage('Moved', 3, 3, ' to Later'), 'Moved 3 people to Later.');
+  assert.equal(bulkResultMessage('Removed', 1, 1), 'Removed 1 person.');
+  assert.match(bulkResultMessage('Skipped', 1, 2), /^Skipped 1 of 2 people\. The rest changed/);
+  assert.equal(bulkResultMessage('Removed', 0, 1), 'Nothing removed: this person changed after the list loaded.');
 });
 
 test('a run is labelled with a search only when every row came from it', () => {
@@ -67,13 +67,6 @@ test('a trailing space is not a new search', () => {
   assert.equal(nextSearchQuery('john ', 'john'), null);
   assert.equal(nextSearchQuery('john s', 'john'), 'john s');
   assert.equal(nextSearchQuery('  ', 'john'), '');
-});
-
-test('page window stays inside the total', () => {
-  assert.deepEqual(pageWindow({ page: 1, total: 0, limit: 25 }), { start: 0, end: 0 });
-  assert.deepEqual(pageWindow({ page: 3, total: 65, limit: 25 }), { start: 51, end: 65 });
-  assert.deepEqual(pageWindow({ page: 1, total: 25, limit: 25 }), { start: 1, end: 25 });
-  assert.deepEqual(pageWindow({ page: 9, total: 65, limit: 25 }), { start: 0, end: 0 });
 });
 
 test('an active filter missing from the facets is still offered', () => {

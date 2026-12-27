@@ -8,15 +8,9 @@ export const STATE_LABEL = {
   unchecked: 'Not checked yet',
 };
 
-/** Follows the words "No longer pending". Never says that anyone declined: LinkedIn does not tell. */
-export const NOT_PENDING_MEANING =
-  'means the invitation is no longer in your Sent list and the person is not in your Connections. ' +
-  'They may have declined it, or it was withdrawn or expired. LinkedIn does not say which.';
-
 /** LinkedIn gives the day of an acceptance but not the time, and sometimes not even the day. */
 export function acceptedText({ state, acceptedAt }) {
-  if (state !== 'accepted') return '—';
-  return acceptedAt ? formatDate(acceptedAt) : 'Date not known';
+  return state === 'accepted' ? formatDate(acceptedAt) : '';
 }
 
 export const CONNECTION_FILTERS = [
@@ -51,7 +45,7 @@ export function mergeParams(searchParams, patch) {
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
 export function syncProgressView(progress) {
-  if (!progress) return { title: 'Starting browser…', rows: '', people: '', pct: 0 };
+  if (!progress) return { title: 'Opening the browser…', rows: '', people: '', pct: 0 };
   const { stage, read, settled, total } = progress;
   return {
     title: stage === 'connections' ? 'Reading page 2 of 2: Connections' : 'Reading page 1 of 2: Sent invitations',
@@ -105,8 +99,10 @@ export function comparisonText({ status, invitationsList, connectionsList, unche
   return [
     complete.length === 2 && 'Compare these numbers with the ones LinkedIn shows.',
     complete.length === 1 && `Compare the ${complete[0]} number with the one LinkedIn shows.`,
-    ...partial.map((name) => `${name} was not read to the end.`),
-    partial.length > 0 && !uncheckedCount && 'That is normal once everyone is accounted for.',
+    partial.length > 0 &&
+      `The sync did not read ${partial.join(' or ')} to the end${
+        uncheckedCount ? ', so some people may have no answer yet.' : '. That is fine, because everyone has an answer.'
+      }`,
   ]
     .filter(Boolean)
     .join(' ');
@@ -115,7 +111,7 @@ export function comparisonText({ status, invitationsList, connectionsList, unche
 export function attentionText(needsAttention) {
   return (
     needsAttention.message ||
-    'LinkedIn asked for a sign-in or a security check. Finish it in the Chrome window, then click Resume.'
+    'LinkedIn asked for a sign-in or a security check. Finish it in the LinkedIn window, then click Resume.'
   );
 }
 
@@ -126,8 +122,8 @@ export function syncAnnouncement({ isSyncing, needsAttention, result }) {
 }
 
 export function syncBlockedReason({ dbConnected, browserReady, job }) {
-  if (!dbConnected) return 'Database is offline.';
-  if (!browserReady) return 'Browser is not installed — see Guide to set it up.';
+  if (!dbConnected) return 'The database is not connected.';
+  if (!browserReady) return 'The browser for LinkedIn is not installed.';
   return job ? `Wait for the active run on ${jobPage(job.type).name} to finish first.` : '';
 }
 
@@ -137,7 +133,7 @@ export function emptyListText({ state, q, counts }) {
   if (!counts?.all) {
     return search
       ? `Nobody matches “${search}”.`
-      : 'Nobody invited yet. People appear here once you have sent them an invitation.';
+      : 'Nobody invited yet. People appear here once you have sent them an invite.';
   }
   return `Nobody ${search ? `matching “${search}” ` : ''}is in “${STATE_LABEL[state]}”.`;
 }

@@ -6,8 +6,8 @@ export const { window } = new JSDOM('<!doctype html><div id="root"></div>', {
 });
 window.scrollTo = () => {}; // jsdom only logs "not implemented".
 
-// React and Testing Library read these as globals. Defined, not assigned: newer Node versions have their own
+// React, Testing Library and the app read these as globals. Defined, not assigned: newer Node versions have their own
 // `navigator` and storage, which would otherwise be used instead of the page's.
-for (const name of ['window', 'document', 'navigator', 'localStorage', 'sessionStorage']) {
+for (const name of ['window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'getComputedStyle']) {
   Object.defineProperty(globalThis, name, { value: window[name], configurable: true, writable: true });
 }

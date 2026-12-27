@@ -29,9 +29,16 @@ test('LinkedIn filters are announced only when every active switch is AND', () =
   assert.equal(preview({ company: 'google', locationRoleOp: 'OR' }).nativeFilters.length, 1);
 });
 
-test('the plain sentence reads the same as the query', () => {
-  assert.equal(
-    preview({ company: 'Acme', role: 'Engineer', companyLocationOp: 'OR' }).plainSummary,
-    'Find people at Acme or with role Engineer.'
-  );
+test('the plain sentence and the heading say what the query says', () => {
+  const either = preview({ company: 'Acme', role: 'Engineer', companyLocationOp: 'OR' });
+  assert.equal(either.plainSummary, 'Find people at Acme or working as Engineer.');
+  assert.equal(either.title, 'People at Acme or working as Engineer');
+
+  const both = preview({ company: 'Acme', location: 'Pune' });
+  assert.equal(both.plainSummary, 'Find people at Acme and in Pune.');
+  assert.equal(both.title, 'People at Acme in Pune');
+});
+
+test('a search saved without its switches still has a heading', () => {
+  assert.equal(buildQueryPreview({ company: 'Acme', role: 'Engineer' }).title, 'People at Acme working as Engineer');
 });

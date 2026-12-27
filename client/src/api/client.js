@@ -5,6 +5,8 @@ async function request(url, options = {}) {
       ...options.headers,
     },
     ...options,
+  }).catch(() => {
+    throw new Error('The app did not answer. Check that it is running, then try again.');
   });
 
   const data = await res.json().catch(() => ({}));

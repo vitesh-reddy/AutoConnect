@@ -8,19 +8,19 @@ function wholeNumberIn(value, min, max) {
 export function maxFetchError(maxFetch) {
   return wholeNumberIn(maxFetch, 1, 150)
     ? ''
-    : 'Max profiles to fetch must be a whole number between 1 and 150.';
+    : 'People to find must be a whole number from 1 to 150.';
 }
 
 /** Checks the settings a send depends on: the pause between invites and the 24h warning limit. */
 export function sendSettingsError({ minDelaySec, maxDelaySec, dailySoftLimit }) {
   if (!wholeNumberIn(minDelaySec, 5, 120)) {
-    return 'Minimum delay must be a whole number between 5 and 120 seconds.';
+    return 'Wait between invites: the first number must be a whole number of seconds from 5 to 120.';
   }
   if (!wholeNumberIn(maxDelaySec, 5, 300) || Number(maxDelaySec) < Number(minDelaySec)) {
-    return 'Maximum delay must be a whole number between the minimum delay and 300 seconds.';
+    return 'Wait between invites: the second number must be a whole number of seconds, from the first number up to 300.';
   }
   if (!wholeNumberIn(dailySoftLimit, 1, 200)) {
-    return 'Daily soft limit must be a whole number between 1 and 200.';
+    return 'Daily invite limit must be a whole number from 1 to 200.';
   }
   return '';
 }

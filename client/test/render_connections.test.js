@@ -17,9 +17,12 @@ const SUMMARY = {
   invitationsList: 'complete',
   connectionsList: 'complete',
 };
-const FULL = 'Sync finished. 1 newly accepted, 1 still pending, 1 no longer pending.';
-const STOPPED = 'Sync stopped before it finished. It saved 1 newly accepted and 0 still pending.';
-const OLDER = 'Sync finished. 0 newly accepted, 3 still pending, 0 no longer pending.';
+// As the server words them: only a finished sync says how much it read.
+const FULL =
+  'Sync finished. 1 newly accepted, 1 still pending, 1 no longer pending. Read 10 connections and 13 sent invitations.';
+const STOPPED = 'Sync stopped. Saved so far: 1 newly accepted, 0 still pending.';
+const OLDER =
+  'Sync finished. 0 newly accepted, 3 still pending, 0 no longer pending. Read 8 connections and 11 sent invitations.';
 
 const person = (name, state, extra = {}) => ({
   _id: name,
@@ -46,9 +49,18 @@ const progress = (read, settled) => ({ stage: 'invitations', read, settled, tota
 
 const LIST = 'GET /api/connections';
 const button = (name) => screen.getByRole('button', { name });
-const rowOf = (name) => screen.getByRole('row', { name: new RegExp(name) });
+const filters = () => within(screen.getByRole('group', { name: WORDS.stateFilter }));
+/** The running sync in the page. While it is paused, its buttons are in a bar of their own, outside the page. */
+const runningBlock = () => within(screen.getByRole('main')).getByRole('region', { name: WORDS.runningBlock });
+const rowOf = (name) => {
+  const rows = screen.getAllByRole('listitem').filter((row) => within(row).queryByText(name));
+  assert.equal(rows.length, 1, `${rows.length} rows for ${name}`);
+  return rows[0];
+};
 const resultBlock = () => screen.getByRole('region', { name: WORDS.resultBlock });
-const announced = () => screen.getByRole('status').textContent;
+/** The page has two regions that are read out: what the run does, and how many people the list shows. */
+const runStatus = () => screen.getAllByRole('status')[0];
+const announced = () => runStatus().textContent;
 const press = (element) =>
   act(async () => {
     element.focus();
@@ -60,7 +72,7 @@ async function openConnections({ answer = list([person('Asha Fixture', 'pending'
     routes: { [LIST]: answer, 'POST /api/automation/sync': { jobId: JOB }, ...routes },
     ...options,
   });
-  await screen.findAllByRole('row', { name: /Fixture/ });
+  await screen.findAllByText(/ Fixture$/, { selector: 'li *' });
   return app;
 }
 const deferred = () => {
@@ -77,9 +89,10 @@ test('a newer sync from another tab replaces the one this tab stopped earlier', 
   assert.ok(within(resultBlock()).getByText(STOPPED));
 
   app.routes[LIST] = list([person('Asha Fixture', 'accepted')], stored(FULL));
-  await press(screen.getByRole('tab', { name: new RegExp(`^${WORDS.state.accepted}`) }));
+  await press(filters().getByRole('button', { name: new RegExp(`^${WORDS.state.accepted}`) }));
+  assert.match(filters().getByRole('button', { pressed: true }).textContent, new RegExp(`^${WORDS.state.accepted}`));
   await waitFor(() => assert.ok(within(resultBlock()).getByText(FULL)));
-  assert.doesNotMatch(resultBlock().textContent, /stopped before/);
+  assert.doesNotMatch(resultBlock().textContent, /Sync stopped/);
 });
 
 test('a run the server no longer knows does not hide the result the server stored', async () => {
@@ -122,28 +135,58 @@ test('a sync whose browser never opened is shown with its time, over the older s
   await app.emit('job_done', done('The browser could not be opened.', 'failed', {}));
   assert.ok(within(resultBlock()).getByText('The browser could not be opened.'));
   assert.match(resultBlock().textContent, /\d{2}:\d{2}/);
-  assert.doesNotMatch(resultBlock().textContent, /05 Jan 2026|13 read|undefined/);
+  assert.doesNotMatch(resultBlock().textContent, /05 Jan 2026|\d read|Compare|undefined/);
 });
 
-test('the last result shows what was read and whether the numbers can be compared', async () => {
-  await openConnections({ answer: list([person('Asha Fixture', 'accepted')], stored(FULL)) });
-  assert.match(resultBlock().textContent, /13 read/);
-  assert.match(resultBlock().textContent, /10 read/);
-  assert.ok(within(resultBlock()).getByText(WORDS.compareBoth));
-});
-
-test('a sync that ends before the list is fetched again shows its own numbers', async () => {
-  const app = await openConnections();
-  await press(button(WORDS.syncNow));
-  await app.emit('job_done', done(FULL));
+test('a finished sync shows what it read, once, when, and whether the numbers can be compared', async () => {
+  await openConnections({
+    answer: list([person('Asha Fixture', 'accepted')], stored(FULL, { at: '2026-01-05T10:00:00.000Z' })),
+  });
   assert.ok(within(resultBlock()).getByText(FULL));
-  assert.match(resultBlock().textContent, /13 read/);
+  assert.match(resultBlock().textContent, /05 Jan 2026/);
+  assert.ok(resultBlock().textContent.includes(WORDS.compareBoth));
+  assert.doesNotMatch(resultBlock().textContent, /\d read/, 'the message has the numbers already');
 });
+
+test('a sync that did not finish shows what it read of each list, without offering to compare', async () => {
+  await openConnections({
+    answer: list(
+      [person('Asha Fixture', 'accepted')],
+      stored(STOPPED, { status: 'aborted', connectionsList: 'partial', at: '2026-01-05T10:00:00.000Z' })
+    ),
+  });
+  assert.ok(within(resultBlock()).getByText(STOPPED));
+  assert.match(
+    resultBlock().textContent,
+    /05 Jan 2026.*Sent invitations: 13 read\. Connections: 10 read, not the whole list\./
+  );
+  assert.doesNotMatch(resultBlock().textContent, /Compare/);
+});
+
+for (const { how, message, status, own } of [
+  { how: 'finishes', message: FULL, status: 'completed', own: WORDS.compareBoth },
+  { how: 'is stopped', message: STOPPED, status: 'aborted', own: 'Sent invitations: 13 read. Connections: 10 read.' },
+]) {
+  test(`a sync that ${how} before the list is fetched again shows its own result`, async () => {
+    const app = await openConnections();
+    await press(button(WORDS.syncNow));
+    await app.emit('job_done', done(message, status));
+    assert.ok(within(resultBlock()).getByText(message));
+    assert.ok(resultBlock().textContent.includes(own), resultBlock().textContent);
+  });
+}
 
 test('a sync that could not start says so', async () => {
   await openConnections({ routes: { 'POST /api/automation/sync': undefined } });
   await press(button(WORDS.syncNow));
   assert.match(screen.getByRole('alert').textContent, new RegExp(`^${WORDS.couldNotStart}: .+`));
+});
+
+test('a sync that could not be stopped says so', async () => {
+  await openConnections();
+  await press(button(WORDS.syncNow));
+  await press(button(WORDS.stop));
+  assert.match(screen.getByRole('alert').textContent, new RegExp(`^${WORDS.couldNotStop}: .+`));
 });
 
 test('a result stored without its sentence still shows its time and numbers', async () => {
@@ -156,20 +199,23 @@ test('a result stored without its sentence still shows its time and numbers', as
 test('keyboard focus follows the run, and each change is announced once', async () => {
   const older = stored(OLDER, { at: '2026-01-05T10:00:00.000Z' });
   const app = await openConnections({ answer: list([person('Asha Fixture', 'pending')], older) });
-  const status = screen.getByRole('status');
+  const status = runStatus();
   assert.equal(announced(), '');
 
   await press(button(WORDS.syncNow));
-  const runningHeading = () =>
-    within(screen.getByRole('region', { name: WORDS.runningBlock })).getByRole('heading');
+  const runningHeading = () => within(runningBlock()).getByRole('heading');
   assertFocus(runningHeading(), 'the running sync');
   assert.equal(announced(), WORDS.announceRunning);
 
   await app.emit('needs_attention', { reason: 'login_required', message: 'Sign in to LinkedIn in Chrome, then click Resume.' });
   assert.equal(announced(), WORDS.announcePaused('Sign in to LinkedIn in Chrome, then click Resume.'));
+  assertFocus(runningHeading(), 'the paused sync');
+  assert.equal(runningHeading().textContent, 'The sync is paused');
+  assert.ok(!screen.queryByRole('alert'), 'the pause is announced twice');
+  assert.ok(!within(runningBlock()).queryByRole('button'), 'its buttons are with the reason, once');
 
   app.routes[`POST /api/automation/resume/${JOB}`] = { ok: true };
-  await press(button(WORDS.resume));
+  await press(screen.getByRole('button', { name: WORDS.resume }));
   await app.emit('resumed', {});
   assertFocus(runningHeading(), 'the running sync');
   assert.equal(announced(), WORDS.announceRunning);
@@ -179,7 +225,7 @@ test('keyboard focus follows the run, and each change is announced once', async 
   await app.emit('job_done', done(STOPPED, 'aborted'));
   assertFocus(within(resultBlock()).getByRole('heading'), 'the result');
   assert.equal(announced(), STOPPED);
-  assert.ok(screen.getByRole('status') === status, 'a region added together with its text is not read out');
+  assert.ok(runStatus() === status, 'a region added together with its text is not read out');
 });
 
 test('the numbers that change every few seconds are shown but not announced', async () => {
@@ -187,9 +233,19 @@ test('the numbers that change every few seconds are shown but not announced', as
   await press(button(WORDS.syncNow));
   await app.emit('sync_progress', progress(12, 3));
   assert.ok(screen.getByRole('heading', { name: WORDS.readingInvitations }));
-  const people = screen.getByText(WORDS.peopleChecked(3, 5), { exact: false });
+  const people = within(runningBlock()).getByText(WORDS.peopleChecked(3, 5), { exact: false });
   assert.ok(!people.closest('[aria-live], [role="status"], [role="alert"]'), 'the numbers are inside a live region');
   assert.equal(announced(), WORDS.announceRunning);
+});
+
+test('while the connection to a sync is lost the page says so, and the sync can still be stopped', async () => {
+  await openConnections({
+    routes: { 'GET /api/health': { db: 'connected', browserReady: true, activeJob: { jobId: JOB, type: 'sync' } } },
+    unknownRuns: [JOB],
+  });
+  await within(runningBlock()).findByText('Reconnecting to the run.');
+  assert.equal(announced(), WORDS.announceRunning);
+  within(runningBlock()).getByRole('button', { name: WORDS.stop });
 });
 
 test('somebody typing in the search box keeps their place when the run ends', async () => {
@@ -206,7 +262,7 @@ test('opening the page during a run, or watching it end, does not move focus', a
   const app = await openConnections({
     routes: { 'GET /api/health': { db: 'connected', browserReady: true, activeJob: { jobId: JOB, type: 'sync' } } },
   });
-  assert.ok(screen.getByRole('region', { name: WORDS.runningBlock }));
+  assert.ok(runningBlock());
   assertFocus(document.body, 'the page');
   await app.emit('job_done', done(FULL));
   assertFocus(document.body, 'the page');
@@ -237,11 +293,20 @@ test('a slow old answer does not replace a newer one', async () => {
   assert.match(rowOf('Asha Fixture').textContent, new RegExp(WORDS.state.accepted));
 });
 
+test('filtering says how many people the list shows now', async () => {
+  const app = await openConnections();
+  const shown = () => screen.getAllByRole('status')[1].textContent;
+  assert.equal(shown(), '1 of 1 shown');
+  app.routes[LIST] = list([]);
+  await press(filters().getByRole('button', { name: /^Accepted/ }));
+  await waitFor(() => assert.equal(shown(), 'Nobody is shown'));
+});
+
 test('"No longer pending" is explained without saying that anyone declined', async () => {
   await openConnections({ answer: list([person('Asha Fixture', 'not_pending')]) });
   const page = screen.getByRole('main').textContent.replace(/\s+/g, ' ');
   assert.ok(page.includes(WORDS.notPendingMeans), page);
-  assert.doesNotMatch(page.replace('may have declined', ''), /declined|rejected|ignored/i);
+  assert.doesNotMatch(page, /declined|rejected|ignored/i);
 });
 
 test('an acceptance shows its date without a time, or says that the date is not known', async () => {
@@ -254,6 +319,6 @@ test('an acceptance shows its date without a time, or says that the date is not 
   });
   assert.match(rowOf('Asha Fixture').textContent, /14 Jul 2026/);
   assert.doesNotMatch(rowOf('Asha Fixture').textContent, /\d:\d{2}/);
-  assert.ok(within(rowOf('Bram Fixture')).getByRole('cell', { name: WORDS.acceptedDateUnknown }));
+  assert.ok(within(rowOf('Bram Fixture')).getByText(WORDS.acceptedDateUnknown));
   assert.ok(!rowOf('Chen Fixture').textContent.includes(WORDS.acceptedDateUnknown));
 });

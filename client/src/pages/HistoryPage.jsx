@@ -1,14 +1,21 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import ProfileAvatar from '../components/ProfileAvatar.jsx';
-import PastRunsDrawer from '../components/PastRunsDrawer.jsx';
-import SoftCapModal from '../components/SoftCapModal.jsx';
-import { exceedsSoftCap, sendSettingsError } from '../utils/runSettings.js';
 import ConfirmModal from '../components/ConfirmModal.jsx';
-import { formatDateGroupLabel, formatDateTime, formatSearchTag } from './lib/format.js';
-import { nextSearchQuery, pageWindow, withCurrentOption } from './lib/historyQuery.js';
+import HistoryCheckbox from '../components/HistoryCheckbox.jsx';
+import HistoryFilters from '../components/HistoryFilters.jsx';
+import HistoryRow from '../components/HistoryRow.jsx';
+import HistorySelection from '../components/HistorySelection.jsx';
+import Pager from '../components/Pager.jsx';
+import PastRunsDrawer from '../components/PastRunsDrawer.jsx';
+import SkipList from '../components/SkipList.jsx';
+import SoftCapModal from '../components/SoftCapModal.jsx';
+import WorkPage from '../components/WorkPage.jsx';
+import { exceedsSoftCap, sendSettingsError } from '../utils/runSettings.js';
+import { formatDateGroupLabel } from './lib/format.js';
+import { nextSearchQuery } from './lib/historyQuery.js';
+import { hasLostFocus } from './lib/pageFocus.js';
 import {
   bulkResultMessage,
   confirmStillSendable,
@@ -18,44 +25,40 @@ import {
   reconcileSelection,
   sharedSearchContext,
 } from './lib/historyRows.js';
-
-function IndeterminateCheckbox({ checked, indeterminate, disabled, onChange, ariaLabel }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = Boolean(indeterminate && !checked);
-  }, [indeterminate, checked]);
-  return (
-    <input
-      ref={ref}
-      type="checkbox"
-      checked={checked}
-      disabled={disabled}
-      onChange={onChange}
-      aria-label={ariaLabel}
-      className="h-4 w-4 cursor-pointer rounded accent-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-35"
-    />
-  );
-}
+import { countOf } from './lib/runView.js';
 
 const STATUS_TABS = [
   { id: 'all', label: 'All' },
   { id: 'sent', label: 'Sent' },
+  { id: 'accepted', label: 'Accepted' },
   { id: 'later', label: 'Later' },
   { id: 'skipped', label: 'Skipped' },
   { id: 'failed', label: 'Failed' },
-  { id: 'accepted', label: 'Accepted' },
 ];
 
-const STATUS_TEXT = {
-  sent: 'text-ok bg-[var(--ok-soft)]',
-  later: 'text-warn bg-[var(--warn-soft)]',
-  skipped: 'text-quiet bg-[var(--muted-soft)]',
-  failed: 'text-danger bg-[var(--danger-soft)]',
-  accepted: 'text-accent bg-accent-soft',
+const HEADINGS = {
+  all: (n) => countOf(n, 'person', 'people'),
+  sent: (n) => `${countOf(n, 'person', 'people')} invited`,
+  accepted: (n) => `${countOf(n, 'person', 'people')} accepted`,
+  later: (n) => `${countOf(n, 'person', 'people')} saved for later`,
+  skipped: (n) => `${countOf(n, 'person', 'people')} skipped`,
+  failed: (n) => `${countOf(n, 'person', 'people')} whose invite failed`,
+};
+
+/** The two lists that can be sent as a whole. `runLabel` names the run in Activity and Past runs. */
+const SEND_ALL = {
+  later: { verb: 'Send', runLabel: 'Saved for later queue' },
+  failed: { verb: 'Retry', runLabel: 'Retry failed queue' },
+};
+const MAX_PER_RUN = 100;
+
+const sendAllText = (verb, total) => {
+  if (total > MAX_PER_RUN) return `${verb} the first ${MAX_PER_RUN} invites`;
+  return total === 1 ? `${verb} 1 invite` : `${verb} all ${total} invites`;
 };
 
 const DATE_RANGES = [
-  { id: 'all', label: 'Any time' },
+  { id: 'all', label: 'Any date' },
   { id: 'today', label: 'Today' },
   { id: '7d', label: 'Last 7 days' },
   { id: '30d', label: 'Last 30 days' },
@@ -64,19 +67,17 @@ const DATE_RANGES = [
 const SORT_OPTIONS = [
   { id: 'newest', label: 'Newest first' },
   { id: 'oldest', label: 'Oldest first' },
-  { id: 'name_asc', label: 'Name (A–Z)' },
-  { id: 'company_asc', label: 'Company (A–Z)' },
+  { id: 'name_asc', label: 'Name, A to Z' },
+  { id: 'company_asc', label: 'Company, A to Z' },
 ];
 
 const VIEW_MODES = [
-  { id: 'list', label: 'List' },
-  { id: 'company', label: 'By company' },
-  { id: 'date', label: 'By date' },
+  { id: 'list', label: 'List', button: 'List' },
+  { id: 'company', label: 'Group by company', button: 'By company' },
+  { id: 'date', label: 'Group by date', button: 'By date' },
 ];
 
 const LIMIT_OPTIONS = [25, 50, 100];
-
-const optionLabel = ({ value, count }) => (count === null ? value : `${value} (${count})`);
 
 /** The server sorts and filters by the same date: SHOWN_DATE in server/routes/profiles.js. */
 function getItemDate(item) {
@@ -152,13 +153,13 @@ export default function HistoryPage() {
   const [loadError, setLoadError] = useState('');
   const loadSeqRef = useRef(0);
   const busyRef = useRef(false);
-  const noticeTimerRef = useRef(null);
   const ownQueryRef = useRef(queryParam);
-  const skipNoteSaveRef = useRef(false);
+  const titleRef = useRef(null);
+  const listRef = useRef(null);
+  const focusAfterRef = useRef(null); // { pressed, rows, index }, see rememberFocus
 
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const lastClickedIdRef = useRef(null);
-  const shiftHeldRef = useRef(false);
   const [bulkModal, setBulkModal] = useState(null); // 'skip' | 'remove' | null
   const [bulkSkipNote, setBulkSkipNote] = useState('');
 
@@ -171,6 +172,12 @@ export default function HistoryPage() {
   const [runs, setRuns] = useState([]);
   const [runsLoading, setRunsLoading] = useState(false);
   const [runsError, setRunsError] = useState('');
+
+  /** What the last action did leaves when the next thing starts: another filter, another selection. */
+  const closeResult = useCallback(() => {
+    setError('');
+    setBulkNotice(null);
+  }, []);
 
   const updateParams = useCallback(
     (patch, { replace = false } = {}) => {
@@ -187,10 +194,10 @@ export default function HistoryPage() {
         if (isDefault) next.delete(k);
         else next.set(k, String(v));
       }
-      if (!replace) setError('');
+      if (!replace) closeResult();
       if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace });
     },
-    [searchParams, setSearchParams]
+    [searchParams, setSearchParams, closeResult]
   );
 
   // Back / Forward moves the query into the input. Our own debounced write must not: the input is already ahead of it.
@@ -220,7 +227,6 @@ export default function HistoryPage() {
 
   useEffect(
     () => () => {
-      clearTimeout(noticeTimerRef.current);
       loadSeqRef.current += 1; // A late response must not move the URL after the user has left this page.
     },
     []
@@ -242,6 +248,7 @@ export default function HistoryPage() {
       setData({
         ...res,
         listKey,
+        query,
         facets: res.facets || { companies: [], locations: [], blankCompanyCount: 0 },
       });
     } catch (err) {
@@ -339,18 +346,25 @@ export default function HistoryPage() {
     }
   };
 
-  const showNotice = (text, complete = true) => {
-    clearTimeout(noticeTimerRef.current);
-    setBulkNotice({ text, complete });
-    noticeTimerRef.current = setTimeout(() => setBulkNotice(null), complete ? 3000 : 8000);
+  /**
+   * The button just pressed may disappear with its row, its selection or its page. The effect below then moves the
+   * keyboard to the row that took its place, or to the heading.
+   */
+  const rememberFocus = () => {
+    const pressed = document.activeElement;
+    if (!pressed || pressed === document.body) return;
+    const items = [...(listRef.current?.querySelectorAll('li') ?? [])];
+    focusAfterRef.current = { pressed, rows, index: items.indexOf(pressed.closest('li')) };
   };
 
   /** One action at a time: a double click must not send, skip or remove twice. Resolves true on success. */
   const runExclusive = async (action) => {
     if (busyRef.current) return false;
     busyRef.current = true;
+    rememberFocus();
     setBulkLoading(true);
     setError('');
+    setBulkNotice(null);
     try {
       await action();
       return true;
@@ -364,7 +378,8 @@ export default function HistoryPage() {
   };
 
   const finishAction = (verb, done, items, suffix) => {
-    showNotice(bulkResultMessage(verb, done, items.length, suffix), done >= items.length);
+    // It stays until the next action. If it went by itself, the filters below it would move under the pointer.
+    setBulkNotice({ text: bulkResultMessage(verb, done, items.length, suffix), complete: done >= items.length });
     setSelectedIds((prev) => new Set([...prev].filter((id) => !items.some((item) => item._id === id))));
     refreshList();
     refreshHistoryCount();
@@ -431,7 +446,7 @@ export default function HistoryPage() {
   };
 
   const handleSendAllForStatus = async (targetStatus, label) => {
-    const listParams = { ...query, status: targetStatus, page: 1, limit: 100 };
+    const listParams = { ...query, status: targetStatus, page: 1, limit: MAX_PER_RUN };
     let items = [];
     await runExclusive(async () => {
       const res = await api.listProfiles(listParams);
@@ -490,16 +505,16 @@ export default function HistoryPage() {
       c.skipped ? `${c.skipped} skipped` : '',
     ]
       .filter(Boolean)
-      .join(' · ');
+      .join(', ');
   }, [selectedRows]);
 
   const allPageSelected =
     orderedActionableIds.length > 0 && orderedActionableIds.every((id) => selectedIds.has(id));
-  const somePageSelected = orderedActionableIds.some((id) => selectedIds.has(id));
 
   const toggleRowSelection = (id, shiftKey = false) => {
     const anchor = lastClickedIdRef.current;
     lastClickedIdRef.current = id;
+    closeResult();
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (shiftKey && anchor && anchor !== id) {
@@ -523,6 +538,7 @@ export default function HistoryPage() {
 
   const toggleIds = (ids) => {
     if (ids.length === 0) return;
+    closeResult();
     setSelectedIds((prev) => {
       const next = new Set(prev);
       const allSelected = ids.every((id) => next.has(id));
@@ -569,670 +585,309 @@ export default function HistoryPage() {
     sendProfilesNow(selectedSendable, label);
   };
 
-  const sendSelectedLabel = (() => {
-    const hasLater = selectedSendable.some((r) => r.status === 'later');
-    const hasFailed = selectedSendable.some((r) => r.status === 'failed');
-    if (hasLater && hasFailed) return `Send & retry (${selectedSendable.length})`;
-    if (hasFailed) return `Retry (${selectedSendable.length})`;
-    return `Send (${selectedSendable.length})`;
-  })();
-
   const allSelectedAreSkipped =
     selectedRows.length > 0 && selectedRows.every((r) => r.status === 'skipped');
 
-  const { start: startIdx, end: endIdx } = pageWindow({ page: data.page, total, limit: limitParam });
-  const showActionsCol = rows.some(isActionable);
-  const colSpan = showActionsCol ? 7 : 5;
   const canChange = dbConnected && !bulkLoading;
   const canSend = canChange && browserReady && !isJobActive;
-  const bulkCount = Math.min(100, total);
 
-  const renderRow = (item) => {
-    const avatarSrc = item.avatarUrl || '';
-    const displayDate = getItemDate(item);
-    const ns = noteStatus[item._id] || {};
-    const isEditable = canEdit(item);
-    const isSelected = isEditable && selectedIds.has(item._id);
+  useEffect(() => {
+    const next = focusAfterRef.current;
+    if (!next || bulkLoading || (!isCurrent && !loadError)) return;
+    if (rows !== next.rows) focusAfterRef.current = null;
+    if (!hasLostFocus()) return;
+    const { pressed, index } = next;
+    const items = listRef.current?.querySelectorAll('li') ?? [];
+    const row = index >= 0 ? items[Math.min(index, items.length - 1)] : null;
+    const isUsable = pressed.isConnected && !pressed.disabled;
+    const target =
+      (isUsable && pressed) ||
+      row?.querySelector('.named a') ||
+      titleRef.current;
+    target?.focus({ preventScroll: true });
+  }, [rows, bulkLoading, isCurrent, loadError, selectedRows]);
 
+  const clearSelectionByHand = () => {
+    rememberFocus();
+    clearSelection();
+  };
+
+  const isPickable = rows.some(isActionable);
+
+  const rowActions = (item) => {
+    const later = { name: 'Later', disabled: !canChange, onClick: () => moveToLater([item]) };
+    if (item.status === 'skipped') return [later];
+    const isFailed = item.status === 'failed';
+    return [
+      {
+        name: isFailed ? 'Retry invite' : 'Send invite',
+        sends: true,
+        disabled: !canSend,
+        onClick: () => sendProfilesNow([item], isFailed ? `Retry ${item.name}` : `Later: ${item.name}`),
+      },
+      ...(isFailed ? [later] : []),
+      { name: 'Skip', disabled: !canChange, onClick: () => moveToSkipped([item]) },
+    ];
+  };
+
+  const renderRow = (item) => (
+    <HistoryRow
+      key={item._id}
+      item={item}
+      date={getItemDate(item)}
+      isQueued={isActionable(item) && queuedUrls.has(item.profileUrl)}
+      isPickable={isPickable}
+      isSelected={selectedIds.has(item._id)}
+      onSelect={(shiftKey) => toggleRowSelection(item._id, shiftKey)}
+      note={{
+        value: noteDrafts[item._id] ?? '',
+        status: noteStatus[item._id] || {},
+        onChange: (value) => setNoteDrafts((prev) => ({ ...prev, [item._id]: value })),
+        onSave: () => saveNote(item),
+        onRevert: () => {
+          setNoteDrafts((prev) => ({ ...prev, [item._id]: item.skipNote || '' }));
+          setNoteStatus((prev) => ({ ...prev, [item._id]: { saved: false, error: '' } }));
+        },
+      }}
+      actions={rowActions(item)}
+      canChange={canChange}
+      isConfirming={confirmRemoveId === item._id}
+      onAsk={() => setConfirmRemoveId(item._id)}
+      onCancel={() => setConfirmRemoveId(null)}
+      onRemove={() => removeRows([item])}
+    />
+  );
+
+  const renderGroup = ({ key, label, items }) => {
+    const ids = items.filter(canEdit).map((item) => item._id);
     return (
-      <tr key={item._id} className={isSelected ? 'bg-accent-soft/45' : 'hover:bg-hover/60'}>
-        {showActionsCol && (
-          <td className="w-10 py-3 pr-2 align-middle">
-            {isEditable && (
-              <input
-                type="checkbox"
-                checked={isSelected}
-                onClick={(e) => {
-                  shiftHeldRef.current = e.shiftKey;
-                }}
-                onChange={() => {
-                  const useShift = shiftHeldRef.current;
-                  shiftHeldRef.current = false;
-                  toggleRowSelection(item._id, useShift);
-                }}
-                aria-label={`Select ${item.name}`}
-                className="h-4 w-4 cursor-pointer rounded accent-[var(--accent)]"
+      <section key={key}>
+        {label && (
+          <div className="group-head">
+            {ids.length > 0 && (
+              <HistoryCheckbox
+                ids={ids}
+                selectedIds={selectedIds}
+                onToggle={toggleIds}
+                label={`Select everyone listed under ${label}`}
               />
             )}
-          </td>
-        )}
-        <td className="max-w-0 py-3 pr-4 align-middle">
-          <div className="flex items-center gap-3">
-            <a
-              href={item.profileUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Open ${item.name} on LinkedIn`}
-              className="shrink-0"
-            >
-              <ProfileAvatar name={item.name} src={avatarSrc} size="sm" />
-            </a>
-            <div className="min-w-0 flex-1">
-              <a
-                href={item.profileUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block truncate font-semibold text-ink no-underline hover:text-accent hover:underline"
-              >
-                {item.name}
-              </a>
-              <p className="truncate text-[12px] text-faint" title={item.headline || undefined}>
-                {item.headline || '—'}
-              </p>
-            </div>
+            <h2>{label}</h2>
+            <span className="quiet small">
+              {data.totalPages > 1 ? `${items.length} on this page` : countOf(items.length, 'person', 'people')}
+            </span>
           </div>
-        </td>
-        <td className="max-w-0 py-3 pr-4 align-middle">
-          <p className="truncate text-[12.5px] font-medium text-ink">{item.company || '—'}</p>
-          <p className="truncate text-[12px] text-faint">{item.location || '—'}</p>
-        </td>
-        <td className="py-3 pr-4 align-middle">
-          <span
-            className={`inline-flex rounded-control px-2 py-0.5 text-[11.5px] font-semibold capitalize ${
-              STATUS_TEXT[item.status] || 'text-quiet bg-[var(--muted-soft)]'
-            }`}
-          >
-            {item.status}
-          </span>
-        </td>
-        <td className="num whitespace-nowrap py-3 pr-4 align-middle text-[12px] text-quiet">
-          {formatDateTime(displayDate)}
-        </td>
-        <td className="max-w-0 py-3 pr-4 align-middle">
-          {item.status === 'skipped' ? (
-            <div>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  maxLength={500}
-                  aria-label={`Skip note for ${item.name}`}
-                  value={noteDrafts[item._id] ?? ''}
-                  onChange={(e) =>
-                    setNoteDrafts((prev) => ({ ...prev, [item._id]: e.target.value }))
-                  }
-                  onBlur={() => {
-                    if (!skipNoteSaveRef.current) saveNote(item);
-                    skipNoteSaveRef.current = false;
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') e.currentTarget.blur();
-                    else if (e.key === 'Escape') {
-                      skipNoteSaveRef.current = true;
-                      setNoteDrafts((prev) => ({ ...prev, [item._id]: item.skipNote || '' }));
-                      setNoteStatus((prev) => ({ ...prev, [item._id]: { saved: false, error: '' } }));
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  className={`h-7 w-full rounded-control border bg-subtle px-2 text-[12px] text-ink ${
-                    ns.error ? 'border-danger' : 'border-line'
-                  }`}
-                />
-                {ns.saved && <span className="shrink-0 text-[11px] font-medium text-ok">Saved</span>}
-              </div>
-              {ns.error && (
-                <p className="mt-0.5 truncate text-[11px] text-danger" title={ns.error}>
-                  {ns.error}
-                </p>
-              )}
-            </div>
-          ) : item.status === 'failed' ? (
-            <p className="truncate text-[12px] text-danger" title={item.errorReason || undefined}>
-              {item.errorReason || '—'}
-            </p>
-          ) : (
-            <p
-              className="truncate font-mono text-[11.5px] text-faint"
-              title={item.errorReason || formatSearchTag(item.searchContext)}
-            >
-              {item.errorReason || formatSearchTag(item.searchContext)}
-            </p>
-          )}
-        </td>
-        {showActionsCol && (
-          <td className="whitespace-nowrap py-3 text-right align-middle text-[12px]">
-            {queuedUrls.has(item.profileUrl) && isActionable(item) && (
-              <span className="text-faint">In the current run</span>
-            )}
-
-            {isEditable &&
-              item.status === 'skipped' &&
-              (confirmRemoveId === item._id ? (
-                <div className="inline-flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={!canChange}
-                    onClick={() => removeRows([item])}
-                    className="cursor-pointer font-semibold text-danger hover:underline disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    Confirm
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmRemoveId(null)}
-                    className="cursor-pointer text-quiet hover:underline"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <div className="inline-flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    disabled={!canChange}
-                    onClick={() => moveToLater([item])}
-                    className="cursor-pointer font-medium text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    Later
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmRemoveId(item._id)}
-                    className="cursor-pointer font-medium text-quiet hover:text-ink"
-                  >
-                    Un-skip
-                  </button>
-                </div>
-              ))}
-
-            {isEditable &&
-              item.status !== 'skipped' &&
-              (confirmRemoveId === item._id ? (
-                <div className="inline-flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={!canChange}
-                    onClick={() => removeRows([item])}
-                    className="cursor-pointer font-semibold text-danger hover:underline disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    Remove
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmRemoveId(null)}
-                    className="cursor-pointer text-quiet hover:underline"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <div className="inline-flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    disabled={!canSend}
-                    onClick={() =>
-                      sendProfilesNow(
-                        [item],
-                        item.status === 'failed' ? `Retry ${item.name}` : `Later: ${item.name}`
-                      )
-                    }
-                    className="cursor-pointer font-semibold text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    {item.status === 'failed' ? 'Retry' : 'Send'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!canChange}
-                    onClick={() => moveToSkipped([item])}
-                    className="cursor-pointer text-quiet hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    Skip
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmRemoveId(item._id)}
-                    className="cursor-pointer text-faint hover:text-danger"
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
-          </td>
         )}
-      </tr>
+        <ul className={`people ${statusParam} ${isPickable ? '' : 'plain'}`} role="list" aria-label={label || 'People in History'}>
+          {items.map(renderRow)}
+        </ul>
+      </section>
     );
   };
 
-  return (
-    <div className={`mx-auto max-w-6xl px-6 pt-8 lg:px-10 lg:pt-10 ${selectedRows.length > 0 ? 'pb-44 sm:pb-28' : 'pb-10'}`}>
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
-        <div>
-          <h1 className="text-[26px] font-bold tracking-tight text-ink">History</h1>
-          <p className="mt-1 text-[13.5px] text-quiet">
-            Filter, sort, and group everyone you&apos;ve contacted, deferred, or skipped.
-          </p>
-        </div>
+  const isEmpty = isCurrent && rows.length === 0;
+  const clearFiltersButton = (
+    <button
+      type="button"
+      className="b"
+      onClick={() => {
+        rememberFocus();
+        clearAllFilters();
+      }}
+    >
+      Clear filters
+    </button>
+  );
 
-        <div className="flex flex-wrap items-center gap-2">
-          {statusParam === 'later' && total > 0 && (
-            <button
-              type="button"
-              disabled={!canSend}
-              onClick={() => handleSendAllForStatus('later', 'Saved for later queue')}
-              className="num h-8 cursor-pointer rounded-control bg-accent px-3.5 text-[12.5px] font-semibold text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              {bulkLoading ? 'Loading…' : `Send all later (${bulkCount})`}
-            </button>
-          )}
-          {statusParam === 'failed' && total > 0 && (
-            <button
-              type="button"
-              disabled={!canSend}
-              onClick={() => handleSendAllForStatus('failed', 'Retry failed queue')}
-              className="num h-8 cursor-pointer rounded-control bg-accent px-3.5 text-[12.5px] font-semibold text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              {bulkLoading ? 'Loading…' : `Retry all failed (${bulkCount})`}
-            </button>
-          )}
+  const sendAll = total > 0 && SEND_ALL[statusParam];
+  const sendAllLabel = sendAll && sendAllText(sendAll.verb, total);
+  const sendNote = isJobActive ? 'A run is active. You can send when it ends.' : '';
+  const hasSelection = selectedRows.length > 0;
+  const result = error || bulkNotice?.text;
+
+  const foot = (hasSelection || result) && (
+    <>
+      {result && (
+        <div className={`say ${error || !bulkNotice.complete ? 'bad' : ''}`}>
+          <p role={error ? 'alert' : undefined}>{result}</p>
           <button
             type="button"
-            onClick={openPastRuns}
-            className="h-8 cursor-pointer rounded-control border border-line-strong bg-surface px-3.5 text-[12.5px] font-medium text-ink hover:bg-hover"
+            className="b small"
+            onClick={closeResult}
           >
+            Close
+          </button>
+        </div>
+      )}
+      {hasSelection && (
+        <HistorySelection
+          selected={selectedRows}
+          sendable={selectedSendable}
+          toLater={selectedToLater}
+          toSkip={selectedToSkip}
+          breakdown={
+            selectedRows.length !== selectedSendable.length && selectedSendable.length > 0 ? selectedBreakdown : ''
+          }
+          hint={
+            allPageSelected && total > rows.length && sendAll
+              ? `This is one page of ${total}. To reach every page, clear the selection and use “${sendAllLabel}”.`
+              : ''
+          }
+          sendNote={sendNote}
+          canChange={canChange}
+          canSend={canSend}
+          onSend={sendSelectedNow}
+          onLater={handleBulkMoveToLater}
+          onSkip={() => {
+            setBulkSkipNote('');
+            setBulkModal('skip');
+          }}
+          onRemove={() => setBulkModal('remove')}
+          onClear={clearSelectionByHand}
+        />
+      )}
+    </>
+  );
+
+  const skipCount = countOf(selectedToSkip.length, 'person', 'people');
+  const removeCount = countOf(selectedRows.length, 'person', 'people');
+
+  return (
+    <>
+      <WorkPage foot={foot}>
+        <div className="head">
+          <h1 ref={titleRef} tabIndex={-1}>
+            History
+          </h1>
+          <p className="sub">
+            {isCurrent && `${HEADINGS[statusParam](total)}.`}
+            {sendAll && total > rows.length && ` “${sendAllLabel}” covers every page.`}
+            {sendAll && total > MAX_PER_RUN && ` One run sends up to ${MAX_PER_RUN}.`}
+            {sendNote && rows.some((item) => pickSendable([item]).length > 0) && ` ${sendNote}`}
+          </p>
+          {sendAll && !hasSelection && (
+            <button
+              type="button"
+              className="b go"
+              data-sends
+              disabled={!canSend}
+              onClick={() => handleSendAllForStatus(statusParam, sendAll.runLabel)}
+            >
+              {sendAllLabel}
+            </button>
+          )}
+          <button type="button" className="b" onClick={openPastRuns}>
             Past runs
           </button>
         </div>
-      </header>
 
-      {/* Underline status tabs */}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-b border-line">
-        <div className="flex flex-wrap items-center gap-5" role="tablist" aria-label="Filter history by status">
-          {STATUS_TABS.map((tab) => {
-            const active = statusParam === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => updateParams({ status: tab.id, page: 1 })}
-                className={`relative cursor-pointer pb-2.5 text-[13px] font-medium transition-colors ${
-                  active ? 'text-ink' : 'text-faint hover:text-ink'
-                }`}
-              >
-                {tab.label}{' '}
-                <span className="num ml-0.5 text-[12px]">
-                  {data.counts?.[tab.id] ?? '–'}
-                </span>
-                {active && (
-                  <span className="absolute inset-x-0 bottom-0 h-0.5 bg-accent" aria-hidden="true" />
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        <input
-          type="search"
-          aria-label="Search history"
-          placeholder="Search name, company, role, note…"
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          className="mb-2 h-8 w-full max-w-xs rounded-control border border-line bg-subtle px-3 text-[12.5px] text-ink placeholder:text-faint focus:border-accent"
+        <HistoryFilters
+          statuses={STATUS_TABS}
+          counts={data.counts}
+          facets={data.facets}
+          ranges={DATE_RANGES}
+          sorts={SORT_OPTIONS}
+          views={VIEW_MODES}
+          chosen={{
+            status: statusParam,
+            company: companyParam,
+            location: locationParam,
+            range: rangeParam,
+            sort: sortParam,
+            view: viewParam,
+          }}
+          onChange={updateParams}
+          search={
+            <input
+              type="search"
+              className="box find"
+              aria-label="Find a name, company or note"
+              placeholder="Find a person"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+          }
+          end={hasActiveFilters && !isEmpty && clearFiltersButton}
         />
-      </div>
 
-      {/* Segregation toolbar: company, location, date range, sort, grouping */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-3 text-[12.5px]">
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-          <select
-            aria-label="Filter by company"
-            value={companyParam}
-            onChange={(e) => updateParams({ company: e.target.value, page: 1 })}
-            className="h-8 max-w-full sm:max-w-60 rounded-control border border-line bg-subtle px-2.5 text-[12.5px] text-ink"
-          >
-            <option value="">All companies</option>
-            {withCurrentOption(data.facets.companies, companyParam).map((c) => (
-              <option key={c.value} value={c.value}>
-                {optionLabel(c)}
-              </option>
-            ))}
-            {(data.facets.blankCompanyCount > 0 || companyParam === '__none__') && (
-              <option value="__none__">No company ({data.facets.blankCompanyCount})</option>
-            )}
-          </select>
-
-          <select
-            aria-label="Filter by location"
-            value={locationParam}
-            onChange={(e) => updateParams({ location: e.target.value, page: 1 })}
-            className="h-8 max-w-full sm:max-w-60 rounded-control border border-line bg-subtle px-2.5 text-[12.5px] text-ink"
-          >
-            <option value="">All locations</option>
-            {withCurrentOption(data.facets.locations, locationParam).map((l) => (
-              <option key={l.value} value={l.value}>
-                {optionLabel(l)}
-              </option>
-            ))}
-            <option value="__none__">No location</option>
-          </select>
-
-          <select
-            aria-label="Filter by date range"
-            value={rangeParam}
-            onChange={(e) => updateParams({ range: e.target.value, page: 1 })}
-            className="h-8 rounded-control border border-line bg-subtle px-2.5 text-[12.5px] text-ink"
-          >
-            {DATE_RANGES.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Sort history"
-            value={sortParam}
-            onChange={(e) => updateParams({ sort: e.target.value, page: 1 })}
-            className="h-8 rounded-control border border-line bg-subtle px-2.5 text-[12.5px] text-ink"
-          >
-            {SORT_OPTIONS.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-
-          {hasActiveFilters && (
+        <p className="vh" role="status">
+          {isCurrent && !loading && (total === 0 ? 'Nobody is shown' : `${rows.length} of ${total} shown`)}
+        </p>
+        <p className="vh" role="status">
+          {bulkNotice?.text}
+        </p>
+        {loadError && (
+          <p className="say bad" role="alert">
+            {isCurrent ? 'This list could not be refreshed.' : 'This list could not be loaded.'} {loadError}{' '}
             <button
               type="button"
-              onClick={clearAllFilters}
-              className="ml-1 cursor-pointer font-medium text-accent hover:underline"
+              className="b small"
+              onClick={() => {
+                rememberFocus();
+                refreshList();
+              }}
             >
-              Clear filters
+              Try again
             </button>
+          </p>
+        )}
+
+        <div className="stay-put" ref={listRef} aria-busy={loading || bulkLoading}>
+          {!isCurrent && !loadError && <p className="quiet">Loading people…</p>}
+          {isEmpty && (
+            <div className="stack">
+              <p>
+                {hasActiveFilters
+                  ? 'Nobody in History matches these filters.'
+                  : 'Everyone you invite, save for later or skip is listed here.'}
+              </p>
+              <div>
+                {hasActiveFilters ? (
+                  clearFiltersButton
+                ) : (
+                  <Link className="b main" to="/search">
+                    Find people
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
+          {rows.length > 0 && (
+            <SkipList>
+              <div className={`people cols ${statusParam} ${isPickable ? '' : 'plain'}`}>
+                {isPickable && (
+                  <label className="tickbox">
+                    <HistoryCheckbox ids={orderedActionableIds} selectedIds={selectedIds} onToggle={toggleIds} />
+                    <span className="all">Select this page</span>
+                  </label>
+                )}
+                <span aria-hidden="true" className="c-who">
+                  Person
+                </span>
+                <span aria-hidden="true">Company and place</span>
+                <span aria-hidden="true">Status</span>
+                <span aria-hidden="true">Reason or search</span>
+              </div>
+              {groupedSections.map(renderGroup)}
+            </SkipList>
           )}
         </div>
 
-        <div
-          role="group"
-          aria-label="Group view"
-          className="inline-flex rounded-control border border-line bg-subtle p-0.5 text-[12px]"
-        >
-          {VIEW_MODES.map((mode) => {
-            const active = viewParam === mode.id;
-            return (
-              <button
-                key={mode.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => updateParams({ view: mode.id })}
-                className={`cursor-pointer rounded-[4px] px-2.5 py-1 font-medium transition-colors ${
-                  active
-                    ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-inset ring-line'
-                    : 'text-faint hover:text-ink'
-                }`}
-              >
-                {mode.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div role="status">
-        {bulkNotice && (
-          <p
-            className={`mt-4 rounded-control px-4 py-2.5 text-[13px] font-medium ${
-              bulkNotice.complete ? 'bg-[var(--ok-soft)] text-ok' : 'bg-[var(--warn-soft)] text-warn'
-            }`}
-          >
-            {bulkNotice.text}
-          </p>
+        {data.query === query && data.total > 0 && (
+          <Pager
+            page={pageParam}
+            totalPages={Math.max(1, Math.ceil(data.total / limitParam))}
+            total={data.total}
+            limit={limitParam}
+            pageSizes={LIMIT_OPTIONS}
+            onPage={(page) => {
+              rememberFocus();
+              updateParams({ page });
+            }}
+            onLimit={(limit) => updateParams({ limit, page: 1 })}
+          />
         )}
-      </div>
-
-      {error && (
-        <p
-          role="alert"
-          className="mt-4 rounded-control bg-[var(--danger-soft)] px-4 py-2.5 text-[13px] font-medium text-danger"
-        >
-          {error}
-        </p>
-      )}
-
-      {loadError && (
-        <p
-          role="alert"
-          className="mt-4 rounded-control bg-[var(--danger-soft)] px-4 py-2.5 text-[13px] font-medium text-danger"
-        >
-          {isCurrent ? 'This list could not be refreshed' : 'This list could not be loaded'}: {loadError}{' '}
-          <button type="button" onClick={refreshList} className="cursor-pointer font-semibold underline">
-            Try again
-          </button>
-        </p>
-      )}
-
-      {/* Open Table (flat or grouped by company / date) */}
-      <div className="overflow-x-auto">
-        <table aria-busy={loading} className="w-full min-w-[860px] border-collapse text-left text-[13.5px]">
-          <thead className="border-b border-line text-[11.5px] font-semibold text-faint">
-            <tr>
-              {showActionsCol && (
-                <th className="w-10 py-3 pr-2">
-                  <IndeterminateCheckbox
-                    checked={allPageSelected}
-                    indeterminate={somePageSelected}
-                    disabled={orderedActionableIds.length === 0}
-                    onChange={() => toggleIds(orderedActionableIds)}
-                    ariaLabel="Select all actionable profiles on this page"
-                  />
-                </th>
-              )}
-              <th className={`${showActionsCol ? 'w-[28%]' : 'w-[30%]'} py-3 pr-4`}>Person</th>
-              <th className={`${showActionsCol ? 'w-[17%]' : 'w-[18%]'} py-3 pr-4`}>Company &amp; location</th>
-              <th className="w-[10%] py-3 pr-4">Status</th>
-              <th className="w-[14%] py-3 pr-4">Date</th>
-              <th className={`${showActionsCol ? 'w-[14%]' : 'w-[28%]'} py-3 pr-4`}>Note / query</th>
-              {showActionsCol && <th className="w-[14%] py-3 text-right">Actions</th>}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {!isCurrent && !loadError && (
-              <tr>
-                <td colSpan={colSpan} className="py-12 text-center text-[13px] text-faint">
-                  Loading profiles…
-                </td>
-              </tr>
-            )}
-            {isCurrent && rows.length === 0 && (
-              <tr>
-                <td colSpan={colSpan} className="py-12 text-center text-[13px] text-faint">
-                  <p>
-                    {hasActiveFilters
-                      ? 'No profiles match these filters.'
-                      : 'No profiles yet. Everyone you send, save for later or skip is listed here.'}
-                  </p>
-                  {hasActiveFilters && (
-                    <button
-                      type="button"
-                      onClick={clearAllFilters}
-                      className="mt-2.5 cursor-pointer text-[12.5px] font-medium text-accent hover:underline"
-                    >
-                      Clear filters
-                    </button>
-                  )}
-                </td>
-              </tr>
-            )}
-            {rows.length > 0 &&
-              groupedSections.map((group) => {
-                const groupActionableIds = group.items
-                  .filter(canEdit)
-                  .map((item) => item._id);
-                const groupAllSelected =
-                  groupActionableIds.length > 0 &&
-                  groupActionableIds.every((id) => selectedIds.has(id));
-                const groupSomeSelected = groupActionableIds.some((id) => selectedIds.has(id));
-
-                return (
-                  <Fragment key={group.key}>
-                    {group.label && (
-                      <tr className="bg-subtle">
-                        <td colSpan={colSpan} className="py-2 pl-0 pr-4 text-[12px] font-semibold text-ink">
-                          <div className="flex items-center gap-2.5 pl-1">
-                            {showActionsCol && groupActionableIds.length > 0 && (
-                              <IndeterminateCheckbox
-                                checked={groupAllSelected}
-                                indeterminate={groupSomeSelected}
-                                onChange={() => toggleIds(groupActionableIds)}
-                                ariaLabel={`Select all actionable profiles in ${group.label}`}
-                              />
-                            )}
-                            <span>
-                              {group.label}{' '}
-                              <span className="num ml-1 font-normal text-faint">({group.items.length})</span>
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                    {group.items.map(renderRow)}
-                  </Fragment>
-                );
-              })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Pagination + per-page density */}
-      <footer className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-[12.5px] text-quiet">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="num">
-            {isCurrent ? `Showing ${startIdx}–${endIdx} of ${total}` : loading ? 'Loading…' : 'Not loaded'}
-          </span>
-          <select
-            aria-label="Rows per page"
-            value={limitParam}
-            onChange={(e) => updateParams({ limit: Number(e.target.value), page: 1 })}
-            className="h-7 rounded-control border border-line bg-subtle px-2 text-[12px] text-ink"
-          >
-            {LIMIT_OPTIONS.map((n) => (
-              <option key={n} value={n}>
-                {n} / page
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={pageParam <= 1}
-            onClick={() => updateParams({ page: Math.max(1, pageParam - 1) })}
-            className="h-8 cursor-pointer rounded-control border border-line bg-surface px-3 font-medium text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            Previous
-          </button>
-          <span className="num px-1">
-            Page {pageParam}
-            {isCurrent ? ` of ${data.totalPages}` : ''}
-          </span>
-          <button
-            type="button"
-            disabled={!isCurrent || pageParam >= data.totalPages}
-            onClick={() => updateParams({ page: Math.min(data.totalPages, pageParam + 1) })}
-            className="h-8 cursor-pointer rounded-control border border-line bg-surface px-3 font-medium text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            Next
-          </button>
-        </div>
-      </footer>
-
-      {/* Sticky Bulk Action Bar */}
-      {selectedRows.length > 0 && (
-        <div
-          role="region"
-          aria-label="Bulk actions for selected profiles"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur-sm md:left-[228px]"
-        >
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-3.5 lg:px-10">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-quiet">
-              <span className="num font-semibold text-ink">{selectedRows.length} selected</span>
-              {selectedRows.length !== selectedSendable.length && selectedSendable.length > 0 && (
-                <span className="num text-[12px] text-faint">({selectedBreakdown})</span>
-              )}
-              <button
-                type="button"
-                onClick={clearSelection}
-                className="cursor-pointer text-[12.5px] font-medium text-faint hover:text-ink"
-              >
-                Clear
-              </button>
-              {allPageSelected &&
-                total > rows.length &&
-                (statusParam === 'later' || statusParam === 'failed') && (
-                  <span className="text-[12px] text-faint">
-                    Use &ldquo;{statusParam === 'later' ? `Send all later (${bulkCount})` : `Retry all failed (${bulkCount})`}&rdquo; above for all pages.
-                  </span>
-                )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {selectedToLater.length > 0 && (
-                <button
-                  type="button"
-                  disabled={!canChange}
-                  onClick={handleBulkMoveToLater}
-                  className="num h-9 cursor-pointer rounded-control border border-line-strong bg-surface px-3.5 text-[13px] font-medium text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  Move to Later ({selectedToLater.length})
-                </button>
-              )}
-              {selectedToSkip.length > 0 && (
-                <button
-                  type="button"
-                  disabled={!canChange}
-                  onClick={() => {
-                    setBulkSkipNote('');
-                    setBulkModal('skip');
-                  }}
-                  className="num h-9 cursor-pointer rounded-control border border-line-strong bg-surface px-3.5 text-[13px] font-medium text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  Skip ({selectedToSkip.length})
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={!canChange}
-                onClick={() => setBulkModal('remove')}
-                className="num h-9 cursor-pointer rounded-control border border-danger/35 bg-surface px-3.5 text-[13px] font-medium text-danger hover:bg-[var(--danger-soft)] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                {allSelectedAreSkipped ? `Un-skip (${selectedRows.length})` : `Remove (${selectedRows.length})`}
-              </button>
-              {selectedSendable.length > 0 && (
-                <button
-                  type="button"
-                  disabled={!canSend}
-                  onClick={sendSelectedNow}
-                  className="num h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  {sendSelectedLabel}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      </WorkPage>
 
       <PastRunsDrawer
         isOpen={drawerOpen}
@@ -1253,13 +908,12 @@ export default function HistoryPage() {
 
       <ConfirmModal
         isOpen={bulkModal === 'skip'}
-        title={`Skip ${selectedToSkip.length} profile${selectedToSkip.length === 1 ? '' : 's'}?`}
-        description="They will be hidden from future searches. Add an optional reason to apply to all selected profiles."
-        inputLabel="Skip reason (optional)"
-        inputPlaceholder="e.g. Not relevant role"
+        title={`Skip ${skipCount}?`}
+        description="Future searches leave them out. A reason you type here is saved with each of them."
+        inputLabel="Reason, if you want to keep one"
         inputValue={bulkSkipNote}
         onInputChange={setBulkSkipNote}
-        confirmLabel={`Skip ${selectedToSkip.length}`}
+        confirmLabel={`Skip ${skipCount}`}
         onCancel={() => {
           setBulkModal(null);
           setBulkSkipNote('');
@@ -1269,21 +923,16 @@ export default function HistoryPage() {
 
       <ConfirmModal
         isOpen={bulkModal === 'remove'}
-        title={
-          allSelectedAreSkipped
-            ? `Un-skip ${selectedRows.length} profile${selectedRows.length === 1 ? '' : 's'}?`
-            : `Remove ${selectedRows.length} profile${selectedRows.length === 1 ? '' : 's'}?`
-        }
+        title={allSelectedAreSkipped ? `Undo the skip for ${removeCount}?` : `Remove ${removeCount}?`}
         description={
           allSelectedAreSkipped
-            ? 'These profiles will be removed from your Skipped list and can appear in future searches again.'
-            : 'These Later, Failed, or Skipped records will be removed from History. Sent and Accepted profiles are never affected.'
+            ? 'They leave History, together with their notes, and searches can find them again.'
+            : 'They leave History, and searches can find them again. People you already invited are not touched.'
         }
-        confirmLabel={allSelectedAreSkipped ? `Un-skip ${selectedRows.length}` : `Remove ${selectedRows.length}`}
-        destructive
+        confirmLabel={allSelectedAreSkipped ? `Undo ${countOf(selectedRows.length, 'skip')}` : `Remove ${removeCount}`}
         onCancel={() => setBulkModal(null)}
         onConfirm={handleBulkRemoveConfirm}
       />
-    </div>
+    </>
   );
 }

@@ -4,7 +4,6 @@ import {
   EMPTY_JOB_VIEW,
   createJobRecord,
   jobPage,
-  liveJobLabel,
   lostJobResult,
   parseJobRecord,
   reduceJobEvent,
@@ -112,27 +111,6 @@ test('both sync events reach a tab that follows the run', () => {
   source.emit(...result(1, 'accepted'));
   assert.deepEqual(seen, [3, 'accepted']);
   stop();
-});
-
-test('the live label says what each kind of run is doing', () => {
-  const label = (type, view = {}) => liveJobLabel(type && { type }, { ...EMPTY_JOB_VIEW, ...view });
-  assert.equal(label(null), '');
-  assert.equal(label('fetch', { fetchProgress: { collected: 7, target: 50 } }), 'Fetching profiles (7/50)');
-  assert.equal(label('send'), 'Starting invite batch');
-  assert.equal(
-    label('send', { sendProgress: { name: 'Fixture 1', index: 2, total: 9 } }),
-    'Visiting Fixture 1 (2/9)'
-  );
-  assert.equal(label('sync'), 'Starting connections sync');
-  assert.equal(
-    label('sync', { syncProgress: { stage: 'invitations', read: 3, settled: 2, total: 5 } }),
-    'Reading Sent invitations (2 of 5 people checked)'
-  );
-  assert.equal(
-    label('sync', { syncProgress: { stage: 'connections', read: 4, settled: 1, total: 1 } }),
-    'Reading Connections (1 of 1 person checked)'
-  );
-  assert.equal(label('sync', { needsAttention: { message: 'Sign in' } }), 'Action needed in Chrome — paused');
 });
 
 test('the client starts a sync and asks for a list page in the way the server expects', async () => {

@@ -1,3 +1,5 @@
+const UNKNOWN_DATE = 'Date not known';
+
 function toDate(value) {
   if (!value) return null;
   const date = new Date(value);
@@ -6,7 +8,7 @@ function toDate(value) {
 
 export function formatDateTime(value) {
   const date = toDate(value);
-  if (!date) return '—';
+  if (!date) return UNKNOWN_DATE;
   return date.toLocaleString('en-GB', {
     day: '2-digit',
     month: 'short',
@@ -18,12 +20,12 @@ export function formatDateTime(value) {
 
 export function formatDate(value) {
   const date = toDate(value);
-  return date ? date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+  return date ? date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : UNKNOWN_DATE;
 }
 
 export function formatDateGroupLabel(value, now = new Date()) {
   const date = toDate(value);
-  if (!date) return 'Unknown date';
+  if (!date) return UNKNOWN_DATE;
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const startOfItem = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const dayDiff = Math.round((startOfToday - startOfItem) / 86400000);
@@ -32,17 +34,25 @@ export function formatDateGroupLabel(value, now = new Date()) {
   return formatDate(date);
 }
 
-export function formatSearchTag(ctx, separator = ' · ') {
-  if (ctx?.queryPreview) return ctx.queryPreview;
-  return [ctx?.company, ctx?.location, ctx?.role].filter(Boolean).join(separator) || '—';
+/** The search in the words it was made with. Empty when nothing was recorded. */
+export function formatSearchTag(search) {
+  return search?.queryPreview || [search?.company, search?.location, search?.role].filter(Boolean).join(', ');
 }
 
-export const RUN_STATUS_CLASS = {
-  completed: 'text-ok',
-  running: 'text-live',
-  aborted: 'text-quiet',
-  failed: 'text-danger',
-  rate_limited: 'text-warn',
+const RUN_STATUS_TEXT = {
+  completed: 'Finished',
+  running: 'Running',
+  aborted: 'Stopped',
+  failed: 'Failed',
+  rate_limited: 'Stopped by a LinkedIn limit',
 };
 
-export const formatRunStatus = (status) => String(status || '').replaceAll('_', ' ');
+/** What ended a run early, in the server's words. The person who reads this is the "user". */
+export const stopReason = (reason) => (reason ?? '').replace(/^Stopped by user\b/, 'Stopped by you');
+
+export function runStatus(status) {
+  return {
+    text: RUN_STATUS_TEXT[status] ?? String(status || 'Status not known').replaceAll('_', ' '),
+    isProblem: ['failed', 'rate_limited'].includes(status),
+  };
+}

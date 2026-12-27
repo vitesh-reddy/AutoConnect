@@ -2,10 +2,22 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import ProfileAvatar from '../components/ProfileAvatar.jsx';
+import SkipList from '../components/SkipList.jsx';
 import SoftCapModal from '../components/SoftCapModal.jsx';
 import ConfirmModal from '../components/ConfirmModal.jsx';
+import { Place, Who } from '../components/Person.jsx';
+import ProfileAvatar from '../components/ProfileAvatar.jsx';
+import WorkPage from '../components/WorkPage.jsx';
+import { hasLostFocus } from './lib/pageFocus.js';
+import { countOf } from './lib/runView.js';
+import { buildQueryPreview } from '../utils/queryPreview.js';
 import { exceedsSoftCap, sendSettingsError } from '../utils/runSettings.js';
+
+const DECISIONS = [
+  { value: 'send', label: 'Send' },
+  { value: 'later', label: 'Later' },
+  { value: 'skip', label: 'Skip' },
+];
 
 export default function ReviewPage() {
   const navigate = useNavigate();
@@ -42,6 +54,7 @@ export default function ReviewPage() {
   const [confirmMode, setConfirmMode] = useState(null); // 'discard' | 'new_search' | null
   const [focusNoteUrl, setFocusNoteUrl] = useState(null);
   const noteInputRefs = useRef({});
+  const savedNoticeRef = useRef(null);
 
   const freshProfiles = reviewData?.freshProfiles || [];
   const previouslyLater = reviewData?.previouslyLater || [];
@@ -150,8 +163,13 @@ export default function ReviewPage() {
     });
   };
 
+  // The save button is disabled once everything is saved, so the focus moves on to what it did.
+  useEffect(() => {
+    if (savedNotice && hasLostFocus()) savedNoticeRef.current?.focus({ preventScroll: true });
+  }, [savedNotice]);
+
   const handleSaveDecisions = async () => {
-    if (unsavedLaterProfiles.length === 0 && unsavedSkippedProfiles.length === 0) return;
+    if (savingDecisions || (unsavedLaterProfiles.length === 0 && unsavedSkippedProfiles.length === 0)) return;
     setSavingDecisions(true);
     setJobError('');
     setDirtyDecisions(false); // Before the request, so an edit made while it runs marks the queue unsaved again.
@@ -173,7 +191,11 @@ export default function ReviewPage() {
         }
         return next;
       });
-      setSavedNotice(`Saved ${res.savedLaterCount} later, ${res.savedSkippedCount} skipped.`);
+      const saved = [
+        res.savedLaterCount > 0 && `${res.savedLaterCount} for later`,
+        res.savedSkippedCount > 0 && `${res.savedSkippedCount} skipped`,
+      ].filter(Boolean);
+      setSavedNotice(saved.length > 0 ? `Saved ${saved.join(' and ')}.` : 'There was nothing left to save.');
       refreshHistoryCount();
     } catch (err) {
       setDirtyDecisions(true);
@@ -207,10 +229,11 @@ export default function ReviewPage() {
     }
   };
 
-  const sendBlocked = selectedProfiles.length === 0 || !dbConnected || !browserReady || isJobActive || startingSend;
+  const sendBlocked = selectedProfiles.length === 0 || !dbConnected || !browserReady || isJobActive;
 
+  // Not disabled while a send starts: that would drop the keyboard focus.
   const handleSendClick = async () => {
-    if (sendBlocked) return;
+    if (sendBlocked || startingSend) return;
     setJobError('');
     setStartingSend(true);
     // The count in memory can be hours old, or miss invites sent from another tab.
@@ -230,376 +253,239 @@ export default function ReviewPage() {
     setConfirmMode(null);
     discardQueue();
     if (mode === 'discard') resetSearchForm();
-    navigate('/');
-  };
-
-  const handleNewSearch = () => {
-    setConfirmMode('new_search');
-  };
-
-  const handleDiscardSearch = () => {
-    setConfirmMode('discard');
+    navigate('/search');
   };
 
   if (!reviewData) {
     return (
-      <div className="mx-auto max-w-2xl px-6 py-20 text-center">
-        <h1 className="text-[22px] font-bold tracking-tight text-ink">No profiles staged for review</h1>
-        <p className="mt-2 text-[14px] text-quiet">
-          Run a people search first to collect people into this queue before deciding who to invite.
-        </p>
+      <WorkPage>
+        <div className="head">
+          <h1>Review</h1>
+        </div>
         {jobError && (
-          <p role="alert" className="mt-4 rounded-control border border-line bg-subtle px-4 py-2 text-[12.5px] text-warn">
+          <p className="say bad" role="alert">
             {jobError}
           </p>
         )}
-        <Link
-          to="/"
-          className="mt-6 inline-flex h-10 items-center rounded-control bg-accent px-5 text-[13.5px] font-semibold text-on-accent no-underline hover:bg-accent-hover"
-        >
-          Go to Search
-        </Link>
-      </div>
+        <div className="stack">
+          <p>Nobody to review yet. Find people first. They wait here until you decide who to invite.</p>
+          <div>
+            <Link className="b" to="/search">
+              Find people
+            </Link>
+          </div>
+        </div>
+      </WorkPage>
     );
   }
 
-  const unsavedTotal = unsavedLaterProfiles.length + unsavedSkippedProfiles.length;
-  const saveLabel =
-    unsavedLaterProfiles.length > 0 && unsavedSkippedProfiles.length > 0
-      ? `Save ${unsavedLaterProfiles.length} later & ${unsavedSkippedProfiles.length} skip`
-      : unsavedLaterProfiles.length > 0
-        ? `Save ${unsavedLaterProfiles.length} later`
-        : unsavedSkippedProfiles.length > 0
-          ? `Save ${unsavedSkippedProfiles.length} skip`
-          : 'All choices saved';
+  const decisionOf = (profile) => decisions[profile.profileUrl] || { status: 'send', note: '', saved: false };
+  const hasEarlierPeople = previouslyLater.length > 0 || previouslySkipped.length > 0;
+  const unsaved = [
+    unsavedLaterProfiles.length > 0 && `${unsavedLaterProfiles.length} later`,
+    unsavedSkippedProfiles.length > 0 && `${unsavedSkippedProfiles.length} skipped`,
+  ].filter(Boolean);
+  const sendLabel = startingSend ? 'Starting…' : `Send ${countOf(selectedProfiles.length, 'invite')}`;
+  const averageWaitSec = (Number(runConfig.minDelaySec) + Number(runConfig.maxDelaySec)) / 2;
+  const sendingMinutes = Math.max(1, Math.round((selectedProfiles.length * averageWaitSec) / 60));
+
+  // The label counts who the button really changes: people already set to Skip keep that choice.
+  const bulkLabel = (count, name) => {
+    if (count === 0 || count === allPool.length) return `Set all to ${name}`;
+    return `Set ${count === 1 ? 'this one' : `these ${count}`} to ${name}`;
+  };
+  const notSkipped = rows.filter((p) => decisionOf(p).status !== 'skip').length;
+
+  const foot = (
+    <>
+      {jobError && (
+        <p className="say bad" role="alert">
+          {jobError}
+        </p>
+      )}
+      <div className="sum">
+        <p>
+          <b>{counts.send}</b> to send, <b>{counts.later}</b> later, <b>{counts.skip}</b> skipped
+        </p>
+        <p className="quiet small">
+          <span ref={savedNoticeRef} role="status" tabIndex={-1}>
+            {savedNotice}
+          </span>
+          {isJobActive && ' Another run is active. You can send when it ends.'}
+          {!isJobActive &&
+            !savedNotice &&
+            selectedProfiles.length > 0 &&
+            Number.isFinite(sendingMinutes) &&
+            `Sending takes about ${countOf(sendingMinutes, 'minute')}`}
+        </p>
+      </div>
+      <button type="button" className="b" disabled={unsaved.length === 0 || !dbConnected} onClick={handleSaveDecisions}>
+        {savingDecisions ? 'Saving…' : unsaved.length > 0 ? `Save ${unsaved.join(' and ')}` : 'All choices saved'}
+      </button>
+      <button type="button" className="b go main-send" data-sends disabled={sendBlocked} onClick={handleSendClick}>
+        {sendLabel}
+      </button>
+    </>
+  );
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <div className="mx-auto w-full max-w-5xl flex-1 px-6 pt-8 pb-28 lg:px-10">
-        {/* Header */}
-        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
-          <div>
-            <h1 className="text-[26px] font-bold tracking-tight text-ink">Review queue</h1>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-quiet">
-              {activeQuery?.queryPreview && (
-                <span className="font-mono text-[12px] text-ink">{activeQuery.queryPreview}</span>
-              )}
-              <span className="num">
-                {freshProfiles.length} new · {alreadySentCount} already invited hidden
-              </span>
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleDiscardSearch}
-              className="h-8 cursor-pointer rounded-control border border-line bg-surface px-3 text-[12.5px] font-medium text-danger hover:bg-[var(--danger-soft)]"
-            >
-              Discard search
-            </button>
-            <button
-              type="button"
-              onClick={handleNewSearch}
-              className="h-8 cursor-pointer rounded-control border border-line-strong bg-surface px-3 text-[12.5px] font-medium text-ink hover:bg-hover"
-            >
-              Edit / new search
-            </button>
-          </div>
-        </header>
+    <>
+      <WorkPage foot={foot}>
+        <div className="head">
+          <h1>Review</h1>
+          <p className="sub">
+            {buildQueryPreview(activeQuery ?? {}).title}. {countOf(freshProfiles.length, 'new person', 'new people')}
+            {alreadySentCount > 0 && `, ${alreadySentCount} already invited left out`}.
+          </p>
+          <button type="button" className="b" onClick={() => setConfirmMode('new_search')}>
+            Change search
+          </button>
+          <button type="button" className="b red" onClick={() => setConfirmMode('discard')}>
+            Discard list
+          </button>
+        </div>
 
-        {jobError && (
-          <div
-            role="alert"
-            className="mt-4 rounded-control border border-line bg-subtle px-4 py-2 text-[12.5px] text-warn"
-          >
-            {jobError}
+        <div className="sift">
+          <div className="kinds" role="group" aria-label="Show people by decision">
+            {[{ value: 'all', label: 'All' }, ...DECISIONS].map(({ value, label }) => (
+              <button key={value} type="button" aria-pressed={filterTab === value} onClick={() => setFilterTab(value)}>
+                {label} <span>{counts[value]}</span>
+              </button>
+            ))}
           </div>
-        )}
+          <input
+            className="box find"
+            type="search"
+            aria-label="Find a name or role"
+            placeholder="Find a name or role"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+          />
+          <div className="line push" style={{ '--gap': '8px' }}>
+            <button type="button" className="b" disabled={startingSend || notSkipped === 0} onClick={() => bulkSet('send')}>
+              {bulkLabel(notSkipped, 'Send')}
+            </button>
+            <button type="button" className="b" disabled={startingSend || rows.length === 0} onClick={() => bulkSet('later')}>
+              {bulkLabel(rows.length, 'Later')}
+            </button>
+          </div>
+        </div>
 
-        {/* Secondary bucket toggles */}
-        {(previouslyLater.length > 0 || previouslySkipped.length > 0) && (
-          <div className="mt-4 flex flex-wrap items-center gap-4 text-[12.5px]">
+        {hasEarlierPeople && (
+          <div className="line" style={{ '--gap': '4px 24px' }}>
             {previouslyLater.length > 0 && (
-              <label className="inline-flex cursor-pointer items-center gap-2 text-quiet hover:text-ink">
+              <label className="check">
                 <input
                   type="checkbox"
                   checked={showLaterBefore}
                   onChange={(e) => setShowLaterBefore(e.target.checked)}
-                  className="accent-[var(--accent)]"
                 />
-                Show previously saved for later ({previouslyLater.length})
+                <span>Also show {countOf(previouslyLater.length, 'person', 'people')} you saved for later</span>
               </label>
             )}
             {previouslySkipped.length > 0 && (
-              <label className="inline-flex cursor-pointer items-center gap-2 text-quiet hover:text-ink">
+              <label className="check">
                 <input
                   type="checkbox"
                   checked={showSkippedBefore}
                   onChange={(e) => setShowSkippedBefore(e.target.checked)}
-                  className="accent-[var(--accent)]"
                 />
-                Show previously skipped ({previouslySkipped.length})
+                <span>Also show {countOf(previouslySkipped.length, 'person', 'people')} you skipped</span>
               </label>
             )}
           </div>
         )}
 
-        {/* Filter underline bar + search + bulk actions */}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-b border-line">
-          <div className="flex items-center gap-5" role="tablist" aria-label="Filter queue by decision">
-            {[
-              { id: 'all', label: 'All' },
-              { id: 'send', label: 'Send' },
-              { id: 'later', label: 'Later' },
-              { id: 'skip', label: 'Skip' },
-            ].map((tab) => {
-              const active = filterTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setFilterTab(tab.id)}
-                  className={`relative cursor-pointer pb-2.5 text-[13px] font-medium transition-colors ${
-                    active ? 'text-ink' : 'text-faint hover:text-ink'
-                  }`}
-                >
-                  {tab.label} <span className="num ml-0.5 text-[12px]">{counts[tab.id]}</span>
-                  {active && (
-                    <span className="absolute inset-x-0 bottom-0 h-0.5 bg-accent" aria-hidden="true" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 pb-2">
-            <button
-              type="button"
-              disabled={startingSend}
-              onClick={() => bulkSet('send')}
-              className="cursor-pointer text-[12.5px] font-medium text-accent hover:underline"
-            >
-              Set non-skipped to Send
-            </button>
-            <button
-              type="button"
-              disabled={startingSend}
-              onClick={() => bulkSet('later')}
-              className="cursor-pointer text-[12.5px] font-medium text-quiet hover:text-ink"
-            >
-              Set all to Later
-            </button>
-            <input
-              type="search"
-              aria-label="Filter fetched profiles"
-              placeholder="Filter names or roles…"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              className="h-8 w-48 rounded-control border border-line bg-subtle px-2.5 text-[12.5px] text-ink placeholder:text-faint focus:border-accent"
-            />
-          </div>
-        </div>
-
-        <p className="mt-3 text-[12px] text-faint">
-          Click any name or photo to open their LinkedIn profile in a new tab. Every new profile starts as Send.
+        <p className="vh" role="status">
+          {rows.length === 0 ? 'Nobody is shown' : `${countOf(rows.length, 'person', 'people')} shown`}
         </p>
 
-        {/* Profile List (clean hairline rows, no nested boxes) */}
         {rows.length === 0 ? (
-          <div className="py-14 text-center text-[13.5px] text-faint">
+          <div className="stack" style={{ '--gap': '10px' }}>
             <p>
-              {freshProfiles.length === 0 && (previouslyLater.length > 0 || previouslySkipped.length > 0)
-                ? 'No brand-new profiles matched. Toggle saved-for-later or previously-skipped above to review them.'
-                : 'No profiles match your current filter.'}
+              {freshProfiles.length === 0 && hasEarlierPeople && allPool.length === 0
+                ? 'Nobody new this time. Show the people you saved or skipped before to decide on them again.'
+                : 'Nobody matches this filter.'}
             </p>
             {(filterTab !== 'all' || searchText.trim()) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setFilterTab('all');
-                  setSearchText('');
-                }}
-                className="mt-3 cursor-pointer text-[13px] font-medium text-accent hover:underline"
-              >
-                Clear filter
-              </button>
+              <div>
+                <button
+                  type="button"
+                  className="b"
+                  onClick={() => {
+                    setFilterTab('all');
+                    setSearchText('');
+                  }}
+                >
+                  Clear filter
+                </button>
+              </div>
             )}
           </div>
         ) : (
-          <ul className="mt-2 divide-y divide-line">
-            {rows.map((p) => {
-              const dec = decisions[p.profileUrl] || { status: 'send', note: '', saved: false };
-              const avatarSrc = p.avatarUrl || '';
-              const degree = p.degree || '';
-              const mutualText = p.mutualText || '';
-              const metaLine = [p.company, p.location].filter(Boolean).join(' · ');
-
-              return (
-                <li
-                  key={p.profileUrl}
-                  className="py-4"
-                >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex min-w-0 flex-1 items-start gap-3.5">
-                      <a
-                        href={p.profileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="shrink-0"
-                      >
-                        <ProfileAvatar name={p.name} src={avatarSrc} size="md" />
-                      </a>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <a
-                            href={p.profileUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={`text-[14.5px] font-semibold no-underline decoration-accent/50 underline-offset-2 hover:text-accent hover:underline ${
-                              dec.status === 'skip' ? 'text-quiet' : 'text-ink'
-                            }`}
-                          >
-                            {p.name}
-                          </a>
-
-                          {degree && (
-                            <span className="num text-[11.5px] text-faint">{degree}</span>
-                          )}
-                          {p.bucket === 'later_before' && (
-                            <span className="rounded-control bg-[var(--warn-soft)] px-1.5 py-0.5 text-[11px] font-medium text-warn">
-                              Saved before
-                            </span>
-                          )}
-                          {p.bucket === 'skipped_before' && (
-                            <span className="rounded-control bg-[var(--muted-soft)] px-1.5 py-0.5 text-[11px] font-medium text-quiet">
-                              Skipped before
-                            </span>
-                          )}
-                          {p.previousError && (
-                            <span className="rounded-control bg-[var(--danger-soft)] px-1.5 py-0.5 text-[11px] font-medium text-danger">
-                              Failed before
-                            </span>
-                          )}
-                          {dec.saved && (dec.status === 'later' || dec.status === 'skip') && (
-                            <span className="text-[11px] font-medium text-ok">Saved</span>
-                          )}
-                        </div>
-
-                        {p.headline && (
-                          <p className="mt-0.5 line-clamp-1 text-[13px] text-quiet" title={p.headline}>
-                            {p.headline}
-                          </p>
-                        )}
-
-                        <p className="mt-0.5 truncate text-[12px] text-faint">
-                          {metaLine || '—'}
-                          {mutualText ? ` · ${mutualText}` : ''}
-                        </p>
-
-                        {dec.status === 'skip' && (
-                          <div className="mt-2.5">
-                            <input
-                              ref={(el) => {
-                                if (el) noteInputRefs.current[p.profileUrl] = el;
-                              }}
-                              type="text"
-                              maxLength={500}
-                              aria-label={`Skip reason for ${p.name}`}
-                              placeholder="Skip reason (optional, e.g. Recruiter)"
-                              value={dec.note || ''}
-                              onChange={(e) => setRowNote(p.profileUrl, e.target.value)}
-                              className="h-8 w-full max-w-sm rounded-control border border-line-strong bg-subtle px-2.5 text-[12.5px] text-ink placeholder:text-faint focus:border-accent"
-                            />
-                          </div>
-                        )}
-                      </div>
+          <SkipList>
+            <ul className="queue" role="list" aria-label="People to review">
+              {rows.map((p) => {
+                const decision = decisionOf(p);
+                const tags = [
+                  p.bucket === 'later_before' && 'Saved before',
+                  p.bucket === 'skipped_before' && 'Skipped before',
+                  p.previousError && 'Failed before',
+                  decision.saved && decision.status !== 'send' && 'Saved',
+                ].filter(Boolean);
+                return (
+                  <li key={p.profileUrl}>
+                    <ProfileAvatar name={p.name} src={p.avatarUrl} />
+                    <Who person={p}>{p.degree && <small>{p.degree}</small>}</Who>
+                    <Place person={p} />
+                    <div className="mind">
+                      {tags.map((tag) => (
+                        <span className={`chip ${tag === 'Failed before' ? 'failed' : ''}`} key={tag}>
+                          {tag}
+                        </span>
+                      ))}
+                      {decision.status === 'skip' ? (
+                        <input
+                          ref={(el) => {
+                            if (el) noteInputRefs.current[p.profileUrl] = el;
+                          }}
+                          className="box small"
+                          type="text"
+                          maxLength={500}
+                          aria-label={`Reason for skipping ${p.name}`}
+                          placeholder="Reason (optional)"
+                          value={decision.note || ''}
+                          onChange={(e) => setRowNote(p.profileUrl, e.target.value)}
+                        />
+                      ) : (
+                        p.mutualText && (
+                          <span className="mutual" title={p.mutualText}>
+                            {p.mutualText}
+                          </span>
+                        )
+                      )}
                     </div>
-
-                    {/* Mutually exclusive Send | Later | Skip */}
-                    <div
-                      role="group"
-                      aria-label={`Decision for ${p.name}`}
-                      className="inline-flex shrink-0 self-start rounded-control border border-line bg-subtle p-0.5 sm:self-center"
-                    >
-                      {[
-                        { id: 'send', label: 'Send' },
-                        { id: 'later', label: 'Later' },
-                        { id: 'skip', label: 'Skip' },
-                      ].map((opt) => {
-                        const active = dec.status === opt.id;
-                        const activeCls =
-                          opt.id === 'send'
-                            ? 'bg-accent text-on-accent'
-                            : opt.id === 'later'
-                              ? 'bg-[var(--warn-soft)] text-warn ring-1 ring-inset ring-warn/25'
-                              : 'bg-[var(--skip-bg)] text-[var(--skip-ink)]';
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            aria-pressed={active}
-                            disabled={startingSend}
-                            onClick={() => setRowStatus(p.profileUrl, opt.id)}
-                            className={`h-7 cursor-pointer rounded-[4px] px-3 text-[12.5px] font-medium transition-colors ${
-                              active ? activeCls : 'text-quiet hover:text-ink'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
+                    <div className="choice" role="group" aria-label={`Decision for ${p.name}`}>
+                      {DECISIONS.map(({ value, label }) => (
+                        <button
+                          key={value}
+                          type="button"
+                          className={value}
+                          aria-pressed={decision.status === value}
+                          disabled={startingSend}
+                          onClick={() => setRowStatus(p.profileUrl, value)}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          </SkipList>
         )}
-      </div>
-
-      {/* Bottom Sticky Action Bar */}
-      <div className="sticky bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-6 py-3.5 lg:px-10">
-          <div className="num flex items-center gap-3 text-[13px] text-quiet">
-            <span>
-              <strong className="text-ink">{selectedProfiles.length}</strong> send
-            </span>
-            <span>·</span>
-            <span>
-              <strong className="text-ink">{counts.later}</strong> later
-            </span>
-            <span>·</span>
-            <span>
-              <strong className="text-ink">{counts.skip}</strong> skip
-            </span>
-            {savedNotice && (
-              <span className="ml-2 font-medium text-ok">{savedNotice}</span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              disabled={unsavedTotal === 0 || savingDecisions || !dbConnected}
-              onClick={handleSaveDecisions}
-              className="h-9 cursor-pointer rounded-control border border-line-strong bg-surface px-3.5 text-[13px] font-medium text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              {savingDecisions ? 'Saving…' : saveLabel}
-            </button>
-            <button
-              type="button"
-              disabled={sendBlocked}
-              onClick={handleSendClick}
-              className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              Send {selectedProfiles.length} invite{selectedProfiles.length === 1 ? '' : 's'}
-            </button>
-          </div>
-        </div>
-      </div>
+      </WorkPage>
 
       <SoftCapModal
         isOpen={softCapOpen}
@@ -612,19 +498,14 @@ export default function ReviewPage() {
 
       <ConfirmModal
         isOpen={Boolean(confirmMode)}
-        title={confirmMode === 'discard' ? 'Discard this search?' : 'Start a new search?'}
-        description={
-          dirtyDecisions
-            ? 'Your staged search results and any unsaved Later or Skip choices will be cleared. Anything already saved in History stays safe.'
-            : confirmMode === 'discard'
-              ? 'This clears your staged Review queue and resets the search form.'
-              : 'This clears your staged Review queue and returns to Search with your current filters.'
-        }
-        confirmLabel={confirmMode === 'discard' ? 'Discard search' : 'Clear queue & edit'}
-        destructive={confirmMode === 'discard' || dirtyDecisions}
+        title={confirmMode === 'discard' ? 'Discard this list?' : 'Change search?'}
+        description={`${countOf(allPool.length, 'person', 'people')} will leave Review${
+          dirtyDecisions ? ', with the choices you have not saved' : ''
+        }. ${confirmMode === 'discard' ? 'The search is cleared too.' : 'Your search stays filled in.'} Anything already saved is still in History.`}
+        confirmLabel={confirmMode === 'discard' ? 'Discard list' : 'Change search'}
         onCancel={() => setConfirmMode(null)}
         onConfirm={performConfirmAction}
       />
-    </div>
+    </>
   );
 }

@@ -1,281 +1,166 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
+import { jobPage } from '../context/jobState.js';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import { jobPage, liveJobLabel } from '../context/jobState.js';
-import { useDialog } from '../pages/lib/useDialog.js';
+import { useFocusKeeper, useTitleFocus } from '../pages/lib/pageFocus.js';
+import { useHeightVariable } from '../pages/lib/useHeightVariable.js';
+import { useSecondClickGuard } from '../pages/lib/secondClick.js';
+import { useSmallScreenDialog } from '../pages/lib/useDialog.js';
+import { PAGE_GROUPS, PAGES } from '../utils/pages.js';
+import RunDock from './RunDock.jsx';
+
+function PageLinks({ onNavigate }) {
+  const { reviewData, historyTotal, job, needsAttention } = useWorkbench();
+  const runPath = job && jobPage(job.type).path;
+  const counts = { '/review': reviewData?.freshProfiles?.length || null, '/history': historyTotal };
+  return PAGE_GROUPS.map(({ title, pages }) => (
+    <div className="group" key={title}>
+      <p>{title}</p>
+      {pages.map(({ path, name }) => (
+        <NavLink key={path} to={path} onClick={onNavigate}>
+          <span>{name}</span>
+          {(counts[path] ?? null) !== null && <span className="count">{counts[path]}</span>}
+          {path === runPath && (
+            <span className={`on-air ${needsAttention ? 'need' : ''}`}>{needsAttention ? 'Paused' : 'Running'}</span>
+          )}
+        </NavLink>
+      ))}
+    </div>
+  ));
+}
+
+function SystemStatus() {
+  const { dbConnected, browserReady, dailyCount, dark, toggleTheme } = useWorkbench();
+  const { sentLast24h: used, dailySoftLimit: limit } = dailyCount;
+  return (
+    <div className="facts">
+      <p>
+        <span>Invites in 24 hours</span>
+        <b>
+          {used} of {limit}
+        </b>
+      </p>
+      <div className="used" aria-hidden="true">
+        <i style={{ width: `${Math.min(100, (used / (limit || 1)) * 100)}%` }} />
+      </div>
+      <p>
+        <span>Database</span>
+        <b className={dbConnected ? '' : 'bad'}>{dbConnected ? 'Connected' : 'Not connected'}</b>
+      </p>
+      <p>
+        <span>Browser</span>
+        <b className={browserReady === false ? 'bad' : ''}>{browserReady === false ? 'Not installed' : 'Ready'}</b>
+      </p>
+      <button type="button" className="b small" onClick={toggleTheme}>
+        {dark ? 'Use light theme' : 'Use dark theme'}
+      </button>
+    </div>
+  );
+}
+
+function ProblemBar({ children }) {
+  const { checkingHealth, refreshHealth } = useWorkbench();
+  return (
+    <section className="dock need" role="alert">
+      <p>{children}</p>
+      <div className="acts">
+        <button type="button" className="b main" onClick={refreshHealth}>
+          {checkingHealth ? 'Checking…' : 'Try again'}
+        </button>
+      </div>
+    </section>
+  );
+}
 
 export default function AppShell() {
-  const {
-    dbConnected,
-    browserReady,
-    checkingHealth,
-    refreshHealth,
-    dailyCount,
-    historyTotal,
-    reviewData,
-    job,
-    fetchProgress,
-    sendProgress,
-    syncProgress,
-    needsAttention,
-    dark,
-    toggleTheme,
-  } = useWorkbench();
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const { dialogRef: drawerRef } = useDialog(mobileNavOpen, () => setMobileNavOpen(false));
-  const location = useLocation();
+  const { dbConnected, browserReady, dailyCount } = useWorkbench();
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [barSlot, setBarSlot] = useState(null); // Where the open page puts its own bar, above the run.
+  const { dialogRef: menuRef } = useSmallScreenDialog(isMenuOpen, () => setIsMenuOpen(false));
+  const openMenu = () => setIsMenuOpen(true);
+  const { pathname } = useLocation();
+  const isLanding = pathname === '/'; // The landing page has a head of its own, and no sidebar.
   const navigationType = useNavigationType();
 
   // Back and Forward keep the position the browser restores.
   useEffect(() => {
     if (navigationType !== 'POP') window.scrollTo(0, 0);
-  }, [location.pathname, navigationType]);
+  }, [pathname, navigationType]);
+  useTitleFocus(pathname);
+  useFocusKeeper();
+  useSecondClickGuard();
 
-  const stagedCount = reviewData?.freshProfiles?.length ?? 0;
-  const pct =
-    dailyCount.dailySoftLimit > 0
-      ? Math.min(100, Math.round((dailyCount.sentLast24h / dailyCount.dailySoftLimit) * 100))
-      : 0;
+  useEffect(() => {
+    const page = PAGES.find(({ path }) => path === pathname);
+    document.title = page ? `${page.name} - AutoConnect` : 'AutoConnect';
+  }, [pathname]);
 
-  const runPage = jobPage(job?.type);
-  const showFloatingJobBar = Boolean(job) && !['/activity', runPage.path].includes(location.pathname);
-
-  const navLinkClass = ({ isActive }) =>
-    `flex items-center justify-between rounded-control px-3 py-2 text-[13.5px] font-medium transition-colors ${
-      isActive
-        ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(18,22,25,0.06)] ring-1 ring-inset ring-line'
-        : 'text-quiet hover:bg-hover hover:text-ink'
-    }`;
-
-  const liveLabel = liveJobLabel(job, { fetchProgress, sendProgress, syncProgress, needsAttention });
-
-  const SidebarContent = (
-    <div className="flex h-full flex-col justify-between px-3 py-5">
-      <div>
-        <Link
-          to="/"
-          onClick={() => setMobileNavOpen(false)}
-          className="mb-7 flex items-center gap-2.5 px-2.5 text-ink no-underline"
-        >
-          <img
-            src="/favicon.svg"
-            alt=""
-            width="24"
-            height="24"
-            className="h-6 w-6 shrink-0"
-          />
-          <span>
-            <span className="block text-[15px] font-bold leading-tight tracking-tight">AutoConnect</span>
-            <span className="block text-[12px] leading-tight text-faint">Personal desk</span>
-          </span>
-        </Link>
-
-        <nav aria-label="Main navigation" className="space-y-6">
-          <div className="space-y-0.5">
-            <p className="mb-1.5 px-3 text-[11px] font-semibold text-faint">Workflow</p>
-            <NavLink to="/" end className={navLinkClass} onClick={() => setMobileNavOpen(false)}>
-              <span>Search</span>
-            </NavLink>
-            <NavLink to="/review" className={navLinkClass} onClick={() => setMobileNavOpen(false)}>
-              <span>Review</span>
-              {stagedCount > 0 && (
-                <span className="num text-[11px] font-semibold text-accent">{stagedCount}</span>
-              )}
-            </NavLink>
-            <NavLink to="/activity" className={navLinkClass} onClick={() => setMobileNavOpen(false)}>
-              <span>Activity</span>
-              {job && (
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    needsAttention ? 'bg-warn' : 'live-dot bg-live'
-                  }`}
-                  role="img"
-                  aria-label="Run active"
-                />
-              )}
-            </NavLink>
-          </div>
-
-          <div className="space-y-0.5">
-            <p className="mb-1.5 px-3 text-[11px] font-semibold text-faint">Library</p>
-            <NavLink to="/history" className={navLinkClass} onClick={() => setMobileNavOpen(false)}>
-              <span>History</span>
-              {historyTotal !== null && (
-                <span className="num text-[11px] text-faint">{historyTotal}</span>
-              )}
-            </NavLink>
-            <NavLink to="/connections" className={navLinkClass} onClick={() => setMobileNavOpen(false)}>
-              <span>Connections</span>
-              {job?.type === 'sync' && (
-                <span
-                  className={`h-2 w-2 rounded-full ${needsAttention ? 'bg-warn' : 'live-dot bg-live'}`}
-                  role="img"
-                  aria-label="Sync running"
-                />
-              )}
-            </NavLink>
-            <NavLink to="/guide" className={navLinkClass} onClick={() => setMobileNavOpen(false)}>
-              <span>Guide</span>
-            </NavLink>
-          </div>
-        </nav>
-      </div>
-
-      <div className="mt-8 space-y-4 border-t border-line pt-4 px-2">
-        <div>
-          <div className="mb-1.5 flex items-baseline justify-between text-[12px]">
-            <span className="text-quiet">24h invites</span>
-            <span className="num font-semibold text-ink">
-              {dailyCount.sentLast24h} / {dailyCount.dailySoftLimit}
-            </span>
-          </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
-            <div
-              className={`h-full rounded-full transition-[width] duration-300 ${
-                pct >= 100 ? 'bg-warn' : 'bg-accent'
-              }`}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1.5 text-[12px]">
-          <div className="flex items-center justify-between">
-            <span className="text-faint">Database</span>
-            <span className={`font-medium ${dbConnected ? 'text-ok' : 'text-danger'}`}>
-              {dbConnected ? 'Connected' : 'Offline'}
-            </span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-faint">Browser</span>
-            <span className={`font-medium ${browserReady ? 'text-ok' : 'text-warn'}`}>
-              {browserReady ? 'Ready' : 'Missing'}
-            </span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="flex w-full cursor-pointer items-center justify-between rounded-control border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-quiet transition-colors hover:border-edge hover:text-ink"
-          aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
-        >
-          <span>Theme</span>
-          <span className="text-ink">{dark ? 'Dark' : 'Light'}</span>
-        </button>
-      </div>
-    </div>
-  );
+  const bottomRef = useRef(null);
+  useHeightVariable(bottomRef, '--bottom');
 
   return (
-    <div className="flex min-h-screen bg-page text-ink">
-      {/* Desktop Sidebar Rail */}
-      <aside className="sticky top-0 hidden h-screen w-[228px] shrink-0 border-r border-line bg-rail md:block">
-        {SidebarContent}
-      </aside>
-
-      {/* Mobile Drawer */}
-      {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden">
-          <div
-            className="fixed inset-0 bg-black/35"
-            aria-hidden="true"
-            onClick={() => setMobileNavOpen(false)}
-          />
-          <aside
-            ref={drawerRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Menu"
-            className="relative z-10 h-full w-[248px] overflow-y-auto border-r border-line bg-rail"
-          >
-            {SidebarContent}
-          </aside>
-        </div>
+    <div className={`app desk ${isLanding ? 'front' : ''}`}>
+      {!isLanding && (
+        <aside className="side">
+          <Link className="brand" to="/">
+            AutoConnect
+          </Link>
+          <nav aria-label="Main navigation">
+            <PageLinks />
+          </nav>
+          <SystemStatus />
+        </aside>
       )}
 
-      {/* Main Content Region */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Mobile Top Bar */}
-        <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-line bg-rail px-4 md:hidden">
-          <button
-            type="button"
-            aria-expanded={mobileNavOpen}
-            onClick={() => setMobileNavOpen(true)}
-            className="cursor-pointer rounded-control border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink"
-          >
-            Menu
-          </button>
-          <span className="text-sm font-bold tracking-tight">AutoConnect</span>
-          <span className="num text-xs text-faint">
-            {dailyCount.sentLast24h}/{dailyCount.dailySoftLimit}
-          </span>
-        </header>
-
-        {/* System Guard Banners */}
-        {!dbConnected && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-[var(--danger-soft)] px-6 py-2.5 text-[13px] font-medium text-danger"
-          >
-            <span>
-              Database is offline. Check your connection settings and restart the server.
-            </span>
-            <button
-              type="button"
-              disabled={checkingHealth}
-              onClick={refreshHealth}
-              className="cursor-pointer rounded-control border border-danger/35 bg-surface px-2.5 py-1 text-[12px] font-semibold text-danger hover:bg-hover disabled:opacity-50"
-            >
-              {checkingHealth ? 'Checking…' : 'Retry'}
+      {isMenuOpen && (
+        <>
+          <div className="veil" onMouseDown={() => setIsMenuOpen(false)} />
+          <div ref={menuRef} className="side menu" role="dialog" aria-modal="true" aria-label="Menu">
+            <button type="button" className="b" onClick={() => setIsMenuOpen(false)}>
+              Close
             </button>
+            <nav aria-label="All pages">
+              <PageLinks onNavigate={() => setIsMenuOpen(false)} />
+            </nav>
+            <SystemStatus />
           </div>
-        )}
+        </>
+      )}
 
-        {browserReady === false && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-[var(--warn-soft)] px-6 py-2.5 text-[13px] font-medium text-warn"
-          >
-            <span>
-              Chrome browser is not installed yet. Run <code>npm run ensure:browser</code> in the project folder, then retry.
-            </span>
-            <button
-              type="button"
-              disabled={checkingHealth}
-              onClick={refreshHealth}
-              className="cursor-pointer rounded-control border border-warn/35 bg-surface px-2.5 py-1 text-[12px] font-semibold text-warn hover:bg-hover disabled:opacity-50"
-            >
-              {checkingHealth ? 'Checking…' : 'Retry'}
+      <div className="main">
+        {!isLanding && (
+          <header className="top">
+            <button type="button" className="b" aria-expanded={isMenuOpen} onClick={openMenu}>
+              Menu
             </button>
-          </div>
+            <Link className="brand" to="/">
+              AutoConnect
+            </Link>
+            <span className="usage">
+              {dailyCount.sentLast24h} of {dailyCount.dailySoftLimit} invites
+            </span>
+          </header>
         )}
 
-        {/* Slim active-run strip when browsing other routes */}
-        {showFloatingJobBar && (
-          <Link
-            to={runPage.path}
-            className={`flex items-center justify-between border-b border-line px-6 py-2 text-[13px] no-underline transition-colors ${
-              needsAttention
-                ? 'bg-[var(--warn-soft)] text-warn hover:brightness-95'
-                : 'bg-accent-soft text-accent hover:brightness-95'
-            }`}
-          >
-            <span className="flex items-center gap-2 font-medium">
-              <span
-                className={`h-2 w-2 rounded-full ${needsAttention ? 'bg-warn' : 'live-dot bg-live'}`}
-              />
-              {liveLabel}
-            </span>
-            <span className="text-[12px] font-semibold underline underline-offset-2">
-              Open {runPage.name}
-            </span>
-          </Link>
-        )}
-
-        <main className="min-w-0 flex-1">
-          <Outlet />
+        <main>
+          <Outlet context={{ barSlot, isMenuOpen, openMenu }} />
         </main>
+
+        <div className="bottom" ref={bottomRef}>
+          <div ref={setBarSlot} />
+          <RunDock />
+          {!dbConnected && (
+            <ProblemBar>
+              <b>The database is not connected.</b> Check your internet connection. Nothing can be saved or sent until it is back.
+            </ProblemBar>
+          )}
+          {browserReady === false && (
+            <ProblemBar>
+              <b>The browser for LinkedIn is not installed.</b> Run <code>npm run ensure:browser</code> in the project
+              folder, then try again.
+            </ProblemBar>
+          )}
+        </div>
       </div>
     </div>
   );

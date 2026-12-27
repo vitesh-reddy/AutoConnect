@@ -1,73 +1,33 @@
-import { useDialog } from '../pages/lib/useDialog.js';
+import { countOf } from '../pages/lib/runView.js';
+import Dialog from './Dialog.jsx';
 
-export default function SoftCapModal({
-  isOpen,
-  sentLast24h,
-  dailySoftLimit,
-  selectedCount,
-  onCancel,
-  onProceed,
-}) {
-  const { dialogRef, onBackdropMouseDown } = useDialog(isOpen, onCancel);
-
+export default function SoftCapModal({ isOpen, sentLast24h, dailySoftLimit, selectedCount, onCancel, onProceed }) {
   if (!isOpen) return null;
-
-  const projected = sentLast24h + selectedCount;
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="soft-cap-title"
-      ref={dialogRef}
-      onMouseDown={onBackdropMouseDown}
-    >
-      <div
-        className="w-full max-w-md rounded-panel border border-edge bg-surface p-6"
-        style={{ boxShadow: 'var(--shadow-float)' }}
-      >
-        <h2 id="soft-cap-title" className="text-[18px] font-bold tracking-tight text-ink">
-          24-hour soft limit reached
-        </h2>
-        <p className="mt-2 text-[13.5px] leading-relaxed text-quiet">
-          Sending this batch exceeds your soft warning limit of{' '}
-          <strong className="num text-ink">{dailySoftLimit}</strong> invites in 24 hours. You can
-          continue if you want, or cancel to keep pacing conservative.
-        </p>
-
-        <dl className="mt-5 divide-y divide-line border-y border-line text-[13.5px]">
-          <div className="flex items-center justify-between py-2.5">
-            <dt className="text-quiet">Sent in last 24h</dt>
-            <dd className="num font-semibold text-ink">{sentLast24h}</dd>
-          </div>
-          <div className="flex items-center justify-between py-2.5">
-            <dt className="text-quiet">Selected in this batch</dt>
-            <dd className="num font-semibold text-ink">{selectedCount}</dd>
-          </div>
-          <div className="flex items-center justify-between py-2.5">
-            <dt className="font-medium text-ink">Projected 24h total</dt>
-            <dd className="num font-bold text-warn">{projected}</dd>
-          </div>
-        </dl>
-
-        <div className="mt-6 flex justify-end gap-2.5">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="h-9 cursor-pointer rounded-control border border-line bg-surface px-4 text-[13px] font-medium text-ink hover:bg-hover"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onProceed}
-            className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover"
-          >
-            Proceed and send {selectedCount}
-          </button>
+    <Dialog title={`This goes over your daily limit of ${countOf(dailySoftLimit, 'invite')}`} onClose={onCancel}>
+      <p>The limit counts the last 24 hours. You can send them anyway, or go back and choose fewer people.</p>
+      <dl className="stack" style={{ '--gap': '4px' }}>
+        <div className="split">
+          <dt className="quiet">Sent in the last 24 hours</dt>
+          <dd>{sentLast24h}</dd>
         </div>
+        <div className="split">
+          <dt className="quiet">In this batch</dt>
+          <dd>{selectedCount}</dd>
+        </div>
+        <div className="split total">
+          <dt>Total after sending</dt>
+          <dd>{sentLast24h + selectedCount}</dd>
+        </div>
+      </dl>
+      <div className="acts">
+        <button type="button" className="b" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className="b go" data-sends onClick={onProceed}>
+          Send {countOf(selectedCount, 'invite')}
+        </button>
       </div>
-    </div>
+    </Dialog>
   );
 }

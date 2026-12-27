@@ -46,26 +46,8 @@ export function jobPage(type) {
   return type === 'sync' ? { path: '/connections', name: 'Connections' } : { path: '/activity', name: 'Activity' };
 }
 
-/** One line on what the active run is doing, for the bar shown on every other page. */
-export function liveJobLabel(job, { fetchProgress, sendProgress, syncProgress, needsAttention }) {
-  if (needsAttention) return 'Action needed in Chrome — paused';
-  switch (job?.type) {
-    case 'fetch':
-      return `Fetching profiles (${fetchProgress?.collected ?? 0}/${fetchProgress?.target ?? '?'})`;
-    case 'send':
-      return sendProgress?.name
-        ? `Visiting ${sendProgress.name} (${sendProgress.index}/${sendProgress.total})`
-        : 'Starting invite batch';
-    case 'sync': {
-      if (!syncProgress) return 'Starting connections sync';
-      const { stage, settled, total } = syncProgress;
-      const page = stage === 'connections' ? 'Connections' : 'Sent invitations';
-      return `Reading ${page} (${settled} of ${total} ${total === 1 ? 'person' : 'people'} checked)`;
-    }
-    default:
-      return '';
-  }
-}
+/** True on the pages that show this run in full: its own page, and Activity, which shows every run. */
+export const isRunShownOn = (pathname, job) => ['/activity', jobPage(job.type).path].includes(pathname);
 
 /** False for an invite this tab already logged, which a reconnect replays. */
 export function isNewInvite(view, payload) {
@@ -159,7 +141,7 @@ export function lostJobResult(record) {
     status: 'failed',
     summary: {},
     message:
-      `Lost contact with this run after ${record.log.length} of ${total || '?'} profiles. ` +
+      `Lost contact with this run after ${record.log.length} of ${total || '?'} people. ` +
       'Check History before sending to the rest.',
   };
 }

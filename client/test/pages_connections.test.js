@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { formatDate } from '../src/pages/lib/format.js';
 import {
   CONNECTION_FILTERS,
-  NOT_PENDING_MEANING,
   STATE_LABEL,
   acceptedText,
   comparisonText,
@@ -44,7 +43,7 @@ test('the four states use the words of the spec and never claim a person decline
 
 test('accepted and invited dates show the day only', () => {
   assert.equal(formatDate(new Date(2026, 11, 5, 12).toISOString()), '05 Dec 2026');
-  for (const value of [null, undefined, '', 'not a date']) assert.equal(formatDate(value), '—');
+  for (const value of [null, undefined, '', 'not a date']) assert.equal(formatDate(value), 'Date not known');
 });
 
 test('filter, search and page come from the URL, and nonsense falls back to the defaults', () => {
@@ -63,7 +62,7 @@ test('defaults stay out of the URL and the other parameters are kept', () => {
 });
 
 test('progress names the page being read, the rows and the people checked', () => {
-  assert.deepEqual(syncProgressView(null), { title: 'Starting browser…', rows: '', people: '', pct: 0 });
+  assert.deepEqual(syncProgressView(null), { title: 'Opening the browser…', rows: '', people: '', pct: 0 });
   assert.deepEqual(syncProgressView({ stage: 'invitations', read: 0, settled: 0, total: 5 }), {
     title: 'Reading page 1 of 2: Sent invitations',
     rows: '0 rows read on this page',
@@ -121,7 +120,7 @@ test('the numbers are only called comparable for a list that was read to the end
   assert.equal(
     text('complete', 'partial'),
     'Compare the Sent invitations number with the one LinkedIn shows. ' +
-      'Connections was not read to the end. That is normal once everyone is accounted for.'
+      'The sync did not read Connections to the end. That is fine, because everyone has an answer.'
   );
   assert.equal(text('unreadable', 'complete'), 'Compare the Connections number with the one LinkedIn shows.');
   assert.equal(text('complete', 'skipped'), 'Compare the Sent invitations number with the one LinkedIn shows.');
@@ -130,17 +129,21 @@ test('the numbers are only called comparable for a list that was read to the end
   assert.equal(text('complete', 'complete', { status: 'failed' }), '');
 });
 
-test('a list that was not read to the end is not called normal while people are left unchecked', () => {
+test('a list that was not read to the end is not called fine while people are left unchecked', () => {
   const text = (invitationsList, connectionsList) =>
     comparisonText({ ...summary({ invitationsList, connectionsList, uncheckedCount: 2 }), status: 'completed' });
   assert.equal(
     text('complete', 'partial'),
-    'Compare the Sent invitations number with the one LinkedIn shows. Connections was not read to the end.'
+    'Compare the Sent invitations number with the one LinkedIn shows. ' +
+      'The sync did not read Connections to the end, so some people may have no answer yet.'
   );
   assert.equal(
     text('partial', 'partial'),
-    'Sent invitations was not read to the end. Connections was not read to the end.'
+    'The sync did not read Sent invitations or Connections to the end, so some people may have no answer yet.'
   );
+  for (const lists of [['complete', 'partial'], ['partial', 'complete'], ['partial', 'partial']]) {
+    assert.doesNotMatch(text(...lists), /fine|normal|everyone/);
+  }
 });
 
 test('a screen reader hears that a sync runs, what a pause needs, and how it ended', () => {
@@ -161,18 +164,13 @@ test('an acceptance shows its day, or says that the day is not known', () => {
   const acceptedAt = '2026-02-03T12:00:00.000Z';
   assert.equal(acceptedText({ state: 'accepted', acceptedAt }), formatDate(acceptedAt));
   assert.equal(acceptedText({ state: 'accepted', acceptedAt: null }), 'Date not known');
-  assert.equal(acceptedText({ state: 'pending', acceptedAt: null }), '—');
-});
-
-test('the meaning of "No longer pending" gives every possible reason and picks none', () => {
-  assert.match(NOT_PENDING_MEANING, /may have declined it, or it was withdrawn or expired/);
-  assert.match(NOT_PENDING_MEANING, /LinkedIn does not say which/);
+  assert.equal(acceptedText({ state: 'pending', acceptedAt: null }), '');
 });
 
 test('Sync now is only blocked for a reason the user can act on', () => {
   const ready = { dbConnected: true, browserReady: true, job: null };
   assert.equal(syncBlockedReason(ready), '');
-  assert.match(syncBlockedReason({ ...ready, dbConnected: false }), /Database is offline/);
+  assert.match(syncBlockedReason({ ...ready, dbConnected: false }), /database is not connected/);
   assert.match(syncBlockedReason({ ...ready, browserReady: false }), /not installed/);
   assert.equal(
     syncBlockedReason({ ...ready, job: { type: 'send' } }),

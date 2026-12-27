@@ -79,7 +79,9 @@ export function WorkbenchProvider({ children }) {
   });
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const desk = getComputedStyle(document.documentElement).getPropertyValue('--desk').trim();
+    if (desk) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', desk);
     try {
       localStorage.setItem('theme', dark ? 'dark' : 'light');
     } catch {
@@ -312,6 +314,7 @@ export function WorkbenchProvider({ children }) {
       setDbConnected(connected);
       setBrowserReady(health.browserReady !== false);
       if (health.activeJob?.jobId && !jobRecordRef.current) {
+        setActiveBatchProfiles([]); // Another tab started this run: the people kept here are from an earlier one.
         attachToJob(createJobRecord({ ...health.activeJob, label: 'Reconnected active run' }));
       }
       return connected;

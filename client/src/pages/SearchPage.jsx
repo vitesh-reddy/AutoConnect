@@ -1,41 +1,47 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
 import { jobPage } from '../context/jobState.js';
+import WorkPage from '../components/WorkPage.jsx';
 import ConfirmModal from '../components/ConfirmModal.jsx';
 import { hasStagedRows } from '../context/stagedQueue.js';
+import { formatDate } from './lib/format.js';
+import { hasLostFocus } from './lib/pageFocus.js';
+import { countOf } from './lib/runView.js';
 import { buildQueryPreview } from '../utils/queryPreview.js';
 import { maxFetchError, sendSettingsError } from '../utils/runSettings.js';
 
-function LogicSwitch({ value, onChange, ariaLabel, hint, dimmed = false }) {
+const FORM_ID = 'search-form';
+const PEOPLE_CHOICES = [25, 50, 100];
+
+/** "with its own company filter set to Google", from the preview's "Company filter: Google". */
+function describeFilters(nativeFilters) {
+  if (nativeFilters.length === 0) return '';
+  const filters = nativeFilters.map((filter) =>
+    filter.replace(/^(\w+) filter: /, (_, field) => `${field.toLowerCase()} filter set to `)
+  );
+  return `, with its own ${filters.join(' and ')}`;
+}
+
+function describeRun({ fetchedCount, sentCount, startedAt }) {
+  return [
+    fetchedCount > 0 && `${fetchedCount} found`, // Zero means that nobody counted.
+    `${sentCount > 0 ? sentCount : 'none'} sent`,
+    startedAt && formatDate(startedAt),
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** Joins the field before it to the field after it. Two buttons with the chosen one filled in, so it reads as a choice. */
+function AndOr({ label, value, onChange, disabled }) {
   return (
-    <div className={`flex items-center gap-3 py-2.5 pl-3 transition-opacity ${dimmed ? 'opacity-45' : ''}`}>
-      <div className="h-5 w-px bg-line-strong" aria-hidden="true" />
-      <div
-        role="group"
-        aria-label={ariaLabel}
-        className="inline-flex rounded-control border border-line bg-subtle p-0.5 text-[11.5px]"
-      >
-        {['AND', 'OR'].map((op) => {
-          const active = value === op;
-          return (
-            <button
-              key={op}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onChange(op)}
-              className={`cursor-pointer rounded-[4px] px-2.5 py-0.5 font-semibold transition-colors ${
-                active
-                  ? 'bg-surface text-accent shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-inset ring-line'
-                  : 'text-faint hover:text-ink'
-              }`}
-            >
-              {op}
-            </button>
-          );
-        })}
-      </div>
-      {hint && <span className="text-[12px] text-faint">{hint}</span>}
+    <div className="choice either" role="group" aria-label={label}>
+      {['AND', 'OR'].map((op) => (
+        <button key={op} type="button" aria-pressed={op === value} disabled={disabled} onClick={() => onChange(op)}>
+          {op === 'AND' ? 'And' : 'Or'}
+        </button>
+      ))}
     </div>
   );
 }
@@ -61,6 +67,7 @@ export default function SearchPage() {
     jobError,
     setJobError,
     reviewData,
+    dirtyDecisions,
     discardQueue,
   } = useWorkbench();
 
@@ -68,13 +75,21 @@ export default function SearchPage() {
   const [savingDefaults, setSavingDefaults] = useState(false);
   const [defaultsNotice, setDefaultsNotice] = useState('');
   const [validationError, setValidationError] = useState('');
+  const [settingsError, setSettingsError] = useState('');
   const [confirmReplaceOpen, setConfirmReplaceOpen] = useState(false);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  // Where the focus goes when the button that was pressed leaves the page.
+  const companyRef = useRef(null);
+  const settingsStatusRef = useRef(null);
+  const noticeTimerRef = useRef(null);
+  useEffect(() => () => clearTimeout(noticeTimerRef.current), []);
 
   const preview = useMemo(() => buildQueryPreview(searchDraft), [searchDraft]);
   const hasFilter = preview.hasAny;
   const stagedCount = reviewData?.freshProfiles?.length ?? 0;
   const hasStagedQueue = hasStagedRows(reviewData);
+  // Review can hold only people from earlier searches, who are not in the count.
+  const stagedPeople = stagedCount > 0 ? countOf(stagedCount, 'person', 'people') : 'Your last search';
   const locationEmptyWithCompanyAndRole =
     !searchDraft.location.trim() && searchDraft.company.trim() && searchDraft.role.trim();
 
@@ -94,7 +109,7 @@ export default function SearchPage() {
       const key = `${p.company || ''}|${p.location || ''}|${p.role || ''}|${p.companyLocationOp || ''}|${p.locationRoleOp || ''}`;
       if ((!p.company && !p.location && !p.role) || seen.has(key)) continue;
       seen.add(key);
-      out.push(p);
+      out.push({ key, search: p, run: r });
       if (out.length >= 4) break;
     }
     return out;
@@ -139,7 +154,7 @@ export default function SearchPage() {
     setJobError('');
 
     if (!hasFilter) {
-      setValidationError('Enter at least one of Company, Location, or Role.');
+      setValidationError('Fill in a company, a location or a role first.');
       return;
     }
     const fetchProblem = maxFetchError(runConfig.maxFetch);
@@ -147,7 +162,7 @@ export default function SearchPage() {
       setValidationError(fetchProblem);
       return;
     }
-    if (!dbConnected || !browserReady || isJobActive || submitting) return;
+    if (blockedReason || submitting) return; // The button stays enabled while starting, so that a failed start does not lose the focus.
 
     if (hasStagedQueue) {
       setConfirmReplaceOpen(true);
@@ -156,12 +171,21 @@ export default function SearchPage() {
     executeFetch();
   };
 
-  const handleSaveDefaults = async () => {
-    setValidationError('');
+  // The pressed button goes away, so its focus moves to the notice. Somebody who is typing elsewhere by now stays there.
+  const showSettingsNotice = (notice, button) => {
+    setDefaultsNotice(notice);
+    if (hasLostFocus() || document.activeElement === button) settingsStatusRef.current?.focus();
+    clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => setDefaultsNotice(''), 2500);
+  };
+
+  const handleSaveDefaults = async ({ currentTarget }) => {
+    if (savingDefaults) return; // The button stays enabled, so that a failed save does not lose the focus.
+    setSettingsError('');
     setDefaultsNotice('');
     const problem = maxFetchError(runConfig.maxFetch) || sendSettingsError(runConfig);
     if (problem) {
-      setValidationError(problem);
+      setSettingsError(problem);
       return;
     }
 
@@ -173,373 +197,337 @@ export default function SearchPage() {
         maxDelaySec: Number(runConfig.maxDelaySec),
         dailySoftLimit: Number(runConfig.dailySoftLimit),
       });
-      setDefaultsNotice('Defaults saved.');
-      setTimeout(() => setDefaultsNotice(''), 2500);
+      showSettingsNotice('Saved as default.', currentTarget);
     } catch (err) {
-      setValidationError(err.message);
+      setSettingsError(err.message);
     } finally {
       setSavingDefaults(false);
     }
   };
 
-  const blockedReason = !dbConnected
-    ? 'Database is offline.'
-    : !browserReady
-      ? 'Browser is not installed — see Guide to set it up.'
-      : isJobActive
-        ? `Wait for the active run on ${jobPage(job?.type).name} to finish first.`
-        : !hasFilter
-          ? 'Add at least one search filter to fetch profiles.'
-          : '';
+  const handleReset = ({ currentTarget }) => {
+    setSettingsError('');
+    resetRunConfigToDefaults();
+    showSettingsNotice('Changes undone.', currentTarget);
+  };
 
-  const quotaPct =
-    runConfig.dailySoftLimit > 0
-      ? Math.min(100, Math.round((dailyCount.sentLast24h / runConfig.dailySoftLimit) * 100))
-      : 0;
+  const setField = (field) => (e) => setSearchDraft((prev) => ({ ...prev, [field]: e.target.value }));
+  const setOp = (field) => (op) => setSearchDraft((prev) => ({ ...prev, [field]: op }));
+  const runConfigRef = useRef(runConfig);
+  runConfigRef.current = runConfig;
+  // A number that cannot be used is reported when the focus leaves the numbers, not at the next send.
+  const checkSettings = (e) => {
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    const check = () =>
+      setSettingsError(maxFetchError(runConfigRef.current.maxFetch) || sendSettingsError(runConfigRef.current));
+    // A press elsewhere is finished first, or the message would move the pressed button away from under the pointer.
+    if (document.querySelector(':active')) window.addEventListener('pointerup', () => setTimeout(check), { once: true });
+    else check();
+  };
+  const setSetting = (field) => (e) => setRunConfig((prev) => ({ ...prev, [field]: e.target.value }));
+
+  const activePage = jobPage(job?.type);
+  const blockedReason = !dbConnected
+    ? 'The database is not connected. You can search when it is.'
+    : !browserReady
+      ? 'The browser for LinkedIn is not installed. The bar below says how to install it.'
+      : isJobActive
+        ? 'A run is active. You can search when it ends.'
+        : !hasFilter
+          ? 'Fill in a company, a location or a role first.'
+          : '';
 
   const errorBanner = validationError || jobError;
 
+  const leavesReview = `${stagedPeople} will leave Review${
+    dirtyDecisions ? ', with the choices you have not saved' : ''
+  }. Anything already saved is still in History.`;
+
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8 lg:px-10 lg:py-10">
-      <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
-        <div>
-          <h1 className="text-[26px] font-bold tracking-tight text-ink">Search LinkedIn people</h1>
-          <p className="mt-1 text-[13.5px] text-quiet">
-            Find people on LinkedIn. Nothing is sent until you review and approve the list.
-          </p>
+    <>
+      <WorkPage>
+        <div className="head">
+          <h1>Search</h1>
+          <p className="sub">Finding people only reads LinkedIn. Nothing is sent until you choose who to invite.</p>
         </div>
+
         {hasStagedQueue && (
-          <div className="flex items-center gap-2">
-            <Link
-              to="/review"
-              className="inline-flex h-8 items-center rounded-control border border-line bg-subtle px-3 text-[12.5px] font-medium text-ink no-underline hover:bg-hover"
-            >
-              Resume review ({stagedCount || 'saved'})
-            </Link>
-            <button
-              type="button"
-              onClick={() => setConfirmDiscardOpen(true)}
-              className="h-8 cursor-pointer rounded-control px-2.5 text-[12.5px] font-medium text-faint hover:bg-hover hover:text-danger"
-            >
-              Discard
-            </button>
-          </div>
-        )}
-      </header>
-
-      {errorBanner && (
-        <div
-          role="alert"
-          className="mb-6 rounded-control border border-danger/25 bg-[var(--danger-soft)] px-4 py-2.5 text-[13px] font-medium text-danger"
-        >
-          {errorBanner}
-        </div>
-      )}
-
-      <form onSubmit={handleFetch} className="grid gap-10 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,1fr)]">
-        {/* Left: Search Filters */}
-        <section aria-label="Search criteria">
-          <div className="space-y-0">
-            <div>
-              <div className="mb-1.5 flex items-baseline justify-between">
-                <label htmlFor="search-company" className="text-[13px] font-semibold text-ink">
-                  Company
-                </label>
-                {hasFilter && (
-                  <button
-                    type="button"
-                    onClick={resetSearchForm}
-                    className="cursor-pointer text-[12px] font-medium text-faint hover:text-ink"
-                  >
-                    Clear fields
-                  </button>
-                )}
-              </div>
-              <input
-                id="search-company"
-                type="text"
-                placeholder="e.g. Google, Microsoft, IDFC First Bank"
-                value={searchDraft.company}
-                onChange={(e) => setSearchDraft((prev) => ({ ...prev, company: e.target.value }))}
-                className="h-10 w-full rounded-control border border-line-strong bg-surface px-3.5 text-[14px] text-ink placeholder:text-faint transition-colors focus:border-accent"
-              />
+          <section className="say split" aria-label="People waiting in Review">
+            <p>
+              <b>
+                {stagedPeople} {stagedCount > 1 ? 'are' : 'is'} waiting in Review.
+              </b>{' '}
+              A new search replaces them.
+            </p>
+            <div className="line" style={{ '--gap': '8px' }}>
+              <Link className="b" to="/review">
+                Continue review
+              </Link>
+              <button type="button" className="b red" onClick={() => setConfirmDiscardOpen(true)}>
+                Discard list
+              </button>
             </div>
+          </section>
+        )}
 
-            <LogicSwitch
+        <form id={FORM_ID} className="panel" onSubmit={handleFetch}>
+          <div className="terms">
+            <label className="boxed">
+              <span>Company</span>
+              <input
+                ref={companyRef}
+                id="search-company"
+                className="box"
+                type="text"
+                placeholder="Any company"
+                value={searchDraft.company}
+                onChange={setField('company')}
+              />
+            </label>
+            <AndOr
+              label="Between company and location"
               value={searchDraft.companyLocationOp}
-              onChange={(op) => setSearchDraft((prev) => ({ ...prev, companyLocationOp: op }))}
-              ariaLabel="Logic between Company and Location"
-              hint={locationEmptyWithCompanyAndRole ? 'Joins Company directly to Role' : ''}
+              onChange={setOp('companyLocationOp')}
             />
-
-            <div>
-              <label htmlFor="search-location" className="mb-1.5 block text-[13px] font-semibold text-ink">
-                Location
-              </label>
+            <label className="boxed">
+              <span>Location</span>
               <input
                 id="search-location"
+                className="box"
                 type="text"
-                placeholder="e.g. Hyderabad, Bengaluru, Chennai"
+                placeholder="Any location"
                 value={searchDraft.location}
-                onChange={(e) => setSearchDraft((prev) => ({ ...prev, location: e.target.value }))}
-                className="h-10 w-full rounded-control border border-line-strong bg-surface px-3.5 text-[14px] text-ink placeholder:text-faint transition-colors focus:border-accent"
+                onChange={setField('location')}
               />
-            </div>
-
-            <LogicSwitch
+            </label>
+            <AndOr
+              label="Between location and role"
               value={searchDraft.locationRoleOp}
-              onChange={(op) => setSearchDraft((prev) => ({ ...prev, locationRoleOp: op }))}
-              ariaLabel="Logic between Location and Role"
-              dimmed={locationEmptyWithCompanyAndRole}
-              hint={locationEmptyWithCompanyAndRole ? 'Used when Location is filled' : ''}
+              onChange={setOp('locationRoleOp')}
+              disabled={Boolean(locationEmptyWithCompanyAndRole)}
             />
-
-            <div>
-              <label htmlFor="search-role" className="mb-1.5 block text-[13px] font-semibold text-ink">
-                Role / Title
-              </label>
+            <label className="boxed">
+              <span>Role</span>
               <input
                 id="search-role"
+                className="box"
                 type="text"
-                placeholder="e.g. Senior Android Engineer, Technical Recruiter"
+                placeholder="Any role"
                 value={searchDraft.role}
-                onChange={(e) => setSearchDraft((prev) => ({ ...prev, role: e.target.value }))}
-                className="h-10 w-full rounded-control border border-line-strong bg-surface px-3.5 text-[14px] text-ink placeholder:text-faint transition-colors focus:border-accent"
+                onChange={setField('role')}
               />
-            </div>
+            </label>
           </div>
 
-          {/* Inline Live Query Preview */}
-          <div className="mt-7 border-t border-line pt-5">
-            <p className="text-[12px] font-semibold text-faint">Query preview</p>
+          <div>
             {hasFilter ? (
-              <div className="mt-1.5 space-y-1.5">
-                <p className="text-[14px] text-ink">{preview.plainSummary}</p>
-                <p className="font-mono text-[12px] text-quiet">{preview.previewText}</p>
-                {preview.nativeFilters.length > 0 && (
-                  <p className="text-[12px] text-accent">
-                    Using LinkedIn filters: {preview.nativeFilters.join(' · ')}
-                  </p>
-                )}
-              </div>
+              <>
+                <p>
+                  <b>{preview.plainSummary}</b>
+                </p>
+                <p className="hint">
+                  LinkedIn will search for {preview.previewText}
+                  {describeFilters(preview.nativeFilters)}.
+                  {locationEmptyWithCompanyAndRole && ' With no location, the first And / Or joins company and role.'}
+                </p>
+              </>
             ) : (
-              <p className="mt-1 text-[13.5px] text-faint">
-                Fill in any field above to preview the exact Boolean query LinkedIn will receive.
+              <p className="hint">
+                Choose And when both must match, and Or when either one is enough. Your search will show here in words.
               </p>
             )}
           </div>
 
-          {/* Recent Searches quick-fill */}
-          {recentUniqueSearches.length > 0 && (
-            <div className="mt-7 border-t border-line pt-5">
-              <p className="mb-2.5 text-[12px] font-semibold text-faint">Recent searches</p>
-              <div className="flex flex-wrap gap-2">
-                {recentUniqueSearches.map((p, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() =>
-                      setSearchDraft({
-                        company: p.company || '',
-                        companyLocationOp: p.companyLocationOp || 'AND',
-                        location: p.location || '',
-                        locationRoleOp: p.locationRoleOp || 'AND',
-                        role: p.role || '',
-                      })
-                    }
-                    className="cursor-pointer rounded-control border border-line bg-subtle px-2.5 py-1 text-[12.5px] text-quiet transition-colors hover:border-edge hover:text-ink"
-                  >
-                    {p.queryPreview || [p.company, p.location, p.role].filter(Boolean).join(' · ')}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Right: Run Settings (single flat divider column, no nested cards) */}
-        <aside aria-label="Run settings" className="space-y-6 lg:border-l lg:border-line lg:pl-9">
-          <div>
-            <div className="mb-2 flex items-baseline justify-between gap-2">
-              <label htmlFor="cfg-max-fetch" className="text-[13px] font-semibold text-ink">
-                Max profiles to fetch
-              </label>
-              <div className="flex items-center gap-1">
-                {[25, 50, 100].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setRunConfig((prev) => ({ ...prev, maxFetch: preset }))}
-                    className={`num cursor-pointer rounded-control px-2 py-0.5 text-[11.5px] font-medium transition-colors ${
-                      Number(runConfig.maxFetch) === preset
-                        ? 'bg-accent-soft text-accent'
-                        : 'text-faint hover:bg-hover hover:text-ink'
-                    }`}
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <input
-                type="range"
-                min={1}
-                max={150}
-                value={Math.min(150, Math.max(1, Number(runConfig.maxFetch) || 1))}
-                onChange={(e) => setRunConfig((prev) => ({ ...prev, maxFetch: Number(e.target.value) }))}
-                className="desk-range flex-1"
-                aria-label="Max profiles slider"
-              />
-              <input
-                id="cfg-max-fetch"
-                type="number"
-                min={1}
-                max={150}
-                value={runConfig.maxFetch}
-                onChange={(e) => setRunConfig((prev) => ({ ...prev, maxFetch: e.target.value }))}
-                className="num h-8 w-16 rounded-control border border-line-strong bg-surface px-2 text-center text-[13px] font-semibold text-ink"
-              />
-            </div>
-            <p className="mt-1.5 text-[12px] text-faint">
-              Search results (1–150) staged into your Review queue. Sending happens in a separate step.
+          {errorBanner && (
+            <p className="say bad" role="alert">
+              {errorBanner}
             </p>
-          </div>
+          )}
 
-          <div className="border-t border-line pt-5">
-            <p className="mb-2 text-[13px] font-semibold text-ink">Delay between invites</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="cfg-min-delay" className="mb-1 block text-[11.5px] text-faint">
-                  Min (5–120 sec)
-                </label>
+          <div className="line" style={{ '--gap': '10px' }}>
+            <button type="submit" className="b main" disabled={Boolean(blockedReason)}>
+              {submitting ? 'Opening the browser…' : 'Find people'}
+            </button>
+            {hasFilter && (
+              <button
+                type="button"
+                className="b"
+                onClick={() => {
+                  resetSearchForm();
+                  companyRef.current?.focus();
+                }}
+              >
+                Clear
+              </button>
+            )}
+            {blockedReason && (
+              <p className="hint">
+                {blockedReason} {isJobActive && <Link to={activePage.path}>Open {activePage.name}</Link>}
+              </p>
+            )}
+          </div>
+        </form>
+
+        <section className="panel" aria-labelledby="settings-title">
+          <div className="split">
+            <h2 id="settings-title">Settings</h2>
+            <div className="line" style={{ '--gap': '8px' }}>
+              <p ref={settingsStatusRef} role="status" tabIndex={-1}>
+                {defaultsNotice}
+              </p>
+              {settingsDirty && (
+                <>
+                  <button type="button" className="b small" disabled={!dbConnected} onClick={handleSaveDefaults}>
+                    {savingDefaults ? 'Saving…' : 'Save as default'}
+                  </button>
+                  <button type="button" className="b small" onClick={handleReset}>
+                    Undo changes
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+          {settingsError && (
+            <p className="say bad" role="alert">
+              {settingsError}
+            </p>
+          )}
+          <div className="numbers" onBlur={checkSettings}>
+            <div className="boxed">
+              <label htmlFor="cfg-max-fetch">People to find</label>
+              <div className="line">
+                <input
+                  id="cfg-max-fetch"
+                  className="box num"
+                  type="number"
+                  form={FORM_ID}
+                  min={1}
+                  max={150}
+                  value={runConfig.maxFetch}
+                  onChange={setSetting('maxFetch')}
+                />
+                <div className="choice either three" role="group" aria-label="Quick choices for people to find">
+                  {PEOPLE_CHOICES.map((maxFetch) => (
+                    <button
+                      key={maxFetch}
+                      type="button"
+                      aria-pressed={Number(runConfig.maxFetch) === maxFetch}
+                      onClick={() => setRunConfig((prev) => ({ ...prev, maxFetch }))}
+                    >
+                      {maxFetch}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="hint">In one search. The most is 150.</p>
+            </div>
+
+            <div className="boxed" role="group" aria-labelledby="cfg-wait">
+              <span id="cfg-wait">Wait between invites</span>
+              <div className="line">
                 <input
                   id="cfg-min-delay"
+                  className="box num"
                   type="number"
+                  form={FORM_ID}
                   min={5}
                   max={120}
+                  aria-label="Shortest wait, in seconds"
                   value={runConfig.minDelaySec}
-                  onChange={(e) => setRunConfig((prev) => ({ ...prev, minDelaySec: e.target.value }))}
-                  className="num h-9 w-full rounded-control border border-line-strong bg-surface px-3 text-[13px] font-medium text-ink"
+                  onChange={setSetting('minDelaySec')}
                 />
-              </div>
-              <div>
-                <label htmlFor="cfg-max-delay" className="mb-1 block text-[11.5px] text-faint">
-                  Max (5–300 sec)
-                </label>
+                to
                 <input
                   id="cfg-max-delay"
+                  className="box num"
                   type="number"
+                  form={FORM_ID}
                   min={5}
                   max={300}
+                  aria-label="Longest wait, in seconds"
                   value={runConfig.maxDelaySec}
-                  onChange={(e) => setRunConfig((prev) => ({ ...prev, maxDelaySec: e.target.value }))}
-                  className="num h-9 w-full rounded-control border border-line-strong bg-surface px-3 text-[13px] font-medium text-ink"
+                  onChange={setSetting('maxDelaySec')}
                 />
+                seconds
               </div>
+              <p className="hint">A random time between the two, to keep a natural pace.</p>
             </div>
-            <p className="mt-1.5 text-[12px] text-faint">
-              Random pause between blank connection requests to pace activity naturally.
-            </p>
+
+            <div className="boxed">
+              <label htmlFor="cfg-daily-limit">Daily invite limit</label>
+              <div className="line">
+                <input
+                  id="cfg-daily-limit"
+                  className="box num"
+                  type="number"
+                  form={FORM_ID}
+                  min={1}
+                  max={200}
+                  value={runConfig.dailySoftLimit}
+                  onChange={setSetting('dailySoftLimit')}
+                />
+                invites in 24 hours
+              </div>
+              <p className="hint">{dailyCount.sentLast24h} sent so far. The app asks you before it goes over.</p>
+            </div>
           </div>
+        </section>
 
-          <div className="border-t border-line pt-5">
-            <div className="mb-1.5 flex items-baseline justify-between">
-              <label htmlFor="cfg-daily-cap" className="text-[13px] font-semibold text-ink">
-                24h soft warning limit
-              </label>
-              <input
-                id="cfg-daily-cap"
-                type="number"
-                min={1}
-                max={200}
-                value={runConfig.dailySoftLimit}
-                onChange={(e) => setRunConfig((prev) => ({ ...prev, dailySoftLimit: e.target.value }))}
-                className="num h-8 w-16 rounded-control border border-line-strong bg-surface px-2 text-center text-[13px] font-semibold text-ink"
-              />
-            </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
-              <div
-                className={`h-full rounded-full ${quotaPct >= 100 ? 'bg-warn' : 'bg-accent'}`}
-                style={{ width: `${quotaPct}%` }}
-              />
-            </div>
-            <p className="num mt-1.5 text-[12px] text-faint">
-              {dailyCount.sentLast24h} / {runConfig.dailySoftLimit} used. Prompts before exceeding, never hard-blocks.
-            </p>
-          </div>
-
-          <div className="space-y-2.5 border-t border-line pt-5">
-            <button
-              type="submit"
-              disabled={Boolean(blockedReason) || submitting}
-              className="h-10 w-full cursor-pointer rounded-control bg-accent px-4 text-[13.5px] font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              {submitting ? 'Starting browser…' : 'Fetch profiles'}
-            </button>
-
-            {blockedReason && (
-              <p className="text-[12px] text-faint">
-                {blockedReason}{' '}
-                {isJobActive && (
-                  <Link to={jobPage(job?.type).path} className="font-medium text-accent hover:underline">
-                    View {jobPage(job?.type).name}
-                  </Link>
-                )}
-              </p>
-            )}
-
-            {(settingsDirty || defaultsNotice) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12px]">
-                {defaultsNotice ? (
-                  <span className="font-medium text-ok">{defaultsNotice}</span>
-                ) : (
-                  <>
+        {recentUniqueSearches.length > 0 && (
+          <section className="stack" style={{ '--gap': '8px' }} aria-labelledby="recent-title">
+            <h2 id="recent-title">Recent searches</h2>
+            <ul className="lines" role="list">
+              {recentUniqueSearches.map(({ key, search, run }) => {
+                const { title } = buildQueryPreview(search);
+                return (
+                  <li key={key}>
+                    <p>{title}</p>
+                    <p className="hint">{describeRun(run)}</p>
                     <button
                       type="button"
-                      disabled={savingDefaults || !dbConnected}
-                      onClick={handleSaveDefaults}
-                      className="cursor-pointer font-medium text-accent hover:underline disabled:opacity-50"
+                      className="b small"
+                      aria-label={`Use again: ${title}`}
+                      onClick={() =>
+                        setSearchDraft({
+                          company: search.company || '',
+                          companyLocationOp: search.companyLocationOp || 'AND',
+                          location: search.location || '',
+                          locationRoleOp: search.locationRoleOp || 'AND',
+                          role: search.role || '',
+                        })
+                      }
                     >
-                      {savingDefaults ? 'Saving…' : 'Save settings as default'}
+                      Use again
                     </button>
-                    <button
-                      type="button"
-                      onClick={resetRunConfigToDefaults}
-                      className="cursor-pointer text-faint hover:text-ink"
-                    >
-                      Reset
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        </aside>
-      </form>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+      </WorkPage>
 
       <ConfirmModal
         isOpen={confirmReplaceOpen}
-        title="Replace staged Review queue?"
-        description="Your staged search results and any unsaved Later or Skip choices will be cleared. Profiles already saved in History stay untouched."
-        confirmLabel="Discard and fetch"
-        destructive
+        title="Find people and empty Review?"
+        description={leavesReview}
+        confirmLabel="Find people"
         onCancel={() => setConfirmReplaceOpen(false)}
         onConfirm={executeFetch}
       />
 
       <ConfirmModal
         isOpen={confirmDiscardOpen}
-        title="Discard Review queue?"
-        description="Your staged search results and any unsaved Later or Skip choices will be cleared. Profiles already saved in History stay untouched."
-        confirmLabel="Discard queue"
-        destructive
+        title="Discard this list?"
+        description={leavesReview}
+        confirmLabel="Discard list"
         onCancel={() => setConfirmDiscardOpen(false)}
         onConfirm={() => {
           setConfirmDiscardOpen(false);
           discardQueue();
+          companyRef.current?.focus();
         }}
       />
-    </div>
+    </>
   );
 }

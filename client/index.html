@@ -3,9 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0c5f66" />
+    <meta name="theme-color" content="#dde2e3" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>AutoConnect — Grow your network, skip the grunt work</title>
+    <title>AutoConnect</title>
+    <script>
+      // Before the first paint, so that the dark theme does not start with a white flash.
+      try {
+        if (localStorage.getItem('theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

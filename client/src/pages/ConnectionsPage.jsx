@@ -3,16 +3,21 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
 import { jobPage } from '../context/jobState.js';
+import { useRunActions } from '../context/useRunActions.js';
+import Pager from '../components/Pager.jsx';
+import { Place, Who } from '../components/Person.jsx';
 import ProfileAvatar from '../components/ProfileAvatar.jsx';
-import { formatDate, formatDateTime } from './lib/format.js';
-import { nextSearchQuery, pageWindow } from './lib/historyQuery.js';
+import RunFocus from '../components/RunFocus.jsx';
+import { RunAttention, RunPanel } from '../components/RunPanel.jsx';
+import SkipList from '../components/SkipList.jsx';
+import WorkPage from '../components/WorkPage.jsx';
+import { formatDate, formatDateTime, runStatus } from './lib/format.js';
+import { nextSearchQuery } from './lib/historyQuery.js';
 import {
   CONNECTION_FILTERS,
-  NOT_PENDING_MEANING,
   PAGE_SIZES,
   STATE_LABEL,
   acceptedText,
-  attentionText,
   comparisonText,
   emptyListText,
   latestSyncResult,
@@ -26,29 +31,42 @@ import {
 
 const LIVE_REFRESH_MS = 1000;
 
-const STATE_CLASS = {
-  accepted: 'text-ok bg-[var(--ok-soft)]',
-  pending: 'text-accent bg-accent-soft',
-  not_pending: 'text-ink bg-[var(--muted-soft)]',
-  unchecked: 'text-quiet bg-[var(--muted-soft)]',
-};
+const FILTER_LABEL = { all: 'Everyone' };
 
-const RESULT_CLASS = { completed: 'text-ok', aborted: 'text-quiet' };
+/** The colour of each state's word. The others stay plain. */
+const STATE_LOOK = { accepted: 'accepted', pending: 'sent' };
+
+/** The answers so far in one sentence. `counts` follow the search box. */
+function answersSoFar({ all = 0, accepted = 0, unchecked = 0 }, isSearch) {
+  if (all === 0) return '';
+  const people = `${isSearch ? 'matching ' : ''}${all === 1 ? 'person' : 'people'}`;
+  if (unchecked === all) return `${all} ${people} invited, nobody checked yet.`;
+  return `${accepted} of ${all} ${people} accepted your invite.`;
+}
+
+function InvitedPerson({ item }) {
+  const accepted = acceptedText(item);
+  return (
+    <li>
+      <ProfileAvatar name={item.name} src={item.avatarUrl} />
+      <Who person={item} />
+      <Place person={item} />
+      <div className="state">
+        <span className={`chip ${STATE_LOOK[item.state] ?? ''}`}>{STATE_LABEL[item.state] ?? STATE_LABEL.unchecked}</span>{' '}
+        {accepted && <span className="when">{accepted}</span>}
+      </div>
+      <div className="why">
+        <p>{item.sentAt ? `Invited ${formatDate(item.sentAt)}` : 'Invite date not known'}</p>
+      </div>
+    </li>
+  );
+}
 
 export default function ConnectionsPage() {
-  const {
-    dbConnected,
-    browserReady,
-    job,
-    syncProgress,
-    lastSyncResult,
-    needsAttention,
-    reconnecting,
-    lastJobDone,
-    startSyncJob,
-    resumeActiveJob,
-    abortActiveJob,
-  } = useWorkbench();
+  const run = useWorkbench();
+  const { dbConnected, browserReady, job, syncProgress, lastSyncResult, needsAttention, reconnecting } = run;
+  const { lastJobDone, startSyncJob } = run;
+  const actions = useRunActions();
   const isJobActive = Boolean(job);
   const isSyncing = job?.type === 'sync';
 
@@ -60,8 +78,6 @@ export default function ConnectionsPage() {
   const [data, setData] = useState({ listKey: '', items: [], total: 0, totalPages: 1, counts: {}, lastSync: null });
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [busyAction, setBusyAction] = useState(false);
-  const [actionError, setActionError] = useState('');
   const loadSeqRef = useRef(0);
   const ownQueryRef = useRef(q);
   const liveRefreshRef = useRef(null);
@@ -145,34 +161,11 @@ export default function ConnectionsPage() {
     if ((was.isJobActive && !isJobActive) || (!was.dbConnected && dbConnected && loadError)) refreshList();
   }, [isJobActive, dbConnected, loadError, refreshList]);
 
-  useEffect(() => {
-    setActionError('');
-  }, [job]);
-
-  // A pressed button often disappears with its block, which would send a keyboard user back to the top of the page.
+  const titleRef = useRef(null);
   const blockHeadingRef = useRef(null);
-  const lastFocusedRef = useRef(null);
-  useEffect(() => {
-    const isFocusLost = document.activeElement === document.body && lastFocusedRef.current?.isConnected === false;
-    if (isFocusLost) blockHeadingRef.current?.focus({ preventScroll: true });
-  }, [isSyncing, needsAttention]);
-
-  const runAction = async (failure, action) => {
-    setBusyAction(true);
-    setActionError('');
-    try {
-      await action();
-    } catch (err) {
-      setActionError(`${failure}: ${err.message}`);
-    } finally {
-      setBusyAction(false);
-    }
-  };
 
   const isCurrent = data.listKey === listKey;
   const rows = isCurrent ? data.items : [];
-  const total = isCurrent ? data.total : 0;
-  const shown = pageWindow({ page, total, limit });
   const hasActiveFilters = state !== 'all' || q.trim() !== '';
 
   const progress = syncProgressView(syncProgress);
@@ -180,335 +173,180 @@ export default function ConnectionsPage() {
 
   const endedHere = lastJobDone?.type === 'sync' ? lastJobDone : null;
   const result = latestSyncResult(endedHere, data.lastSync);
-  const counts = readCounts(result);
+  // The message of a finished sync already says how many it read.
+  const counts = result?.status === 'completed' && result.message ? [] : readCounts(result);
   const comparison = result ? comparisonText(result) : '';
   const announcement = syncAnnouncement({ isSyncing, needsAttention, result: endedHere && result });
 
+  const peopleCounts = data.counts ?? {};
+  const isNobodyInvited = isCurrent && !peopleCounts.all && !hasActiveFilters;
+  const isExplained = state === 'not_pending' || peopleCounts.not_pending > 0;
+  const startSync = () => actions.attempt('start', 'Could not start the sync', startSyncJob);
+
+  const clearFilters = () => {
+    setSearchInput('');
+    updateParams({ state: 'all', q: '', page: 1 });
+  };
+
   return (
-    <div
-      onFocus={(e) => {
-        lastFocusedRef.current = e.target;
-      }}
-      className="mx-auto max-w-6xl px-6 pt-8 pb-10 lg:px-10 lg:pt-10"
-    >
-      <p role="status" className="sr-only">
+    <RunFocus headings={[blockHeadingRef, titleRef]}>
+      <p role="status" className="vh">
         {announcement}
       </p>
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="max-w-xl">
-          <h1 className="text-[26px] font-bold tracking-tight text-ink">Connections</h1>
-          <p className="mt-1 text-[13.5px] text-quiet">
-            Everyone this app invited, and whether they accepted. A sync opens LinkedIn in the app&apos;s browser and
-            reads two pages, Sent invitations and Connections. It changes nothing there.
+      <WorkPage>
+        <div className="head">
+          <h1 ref={titleRef} tabIndex={-1}>
+            Connections
+          </h1>
+          <p className="sub">
+            {answersSoFar(peopleCounts, q.trim() !== '')} Only people you invited from this app are listed here.
           </p>
-        </div>
-        {!isSyncing && (
-          <div className="flex flex-col items-start gap-1.5 sm:items-end">
+          {!isSyncing && (
             <button
               type="button"
-              disabled={busyAction || Boolean(blockedReason)}
-              onClick={() => runAction('Could not start the sync', startSyncJob)}
-              className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
+              className={`b ${isNobodyInvited ? '' : 'main'}`} // "Find people" is the main one then.
+              disabled={Boolean(blockedReason)}
+              onClick={startSync}
             >
-              {busyAction ? 'Starting browser…' : 'Sync now'}
+              {actions.pending === 'start' ? 'Opening the browser…' : 'Sync now'}
             </button>
-            {blockedReason && (
-              <p className="text-[12px] text-faint">
-                {blockedReason}{' '}
-                {isJobActive && (
-                  <Link to={jobPage(job.type).path} className="font-medium text-accent hover:underline">
-                    View {jobPage(job.type).name}
-                  </Link>
-                )}
-              </p>
-            )}
-          </div>
-        )}
-      </header>
-
-      {actionError && (
-        <p
-          role="alert"
-          className="mt-4 rounded-control bg-[var(--danger-soft)] px-4 py-2.5 text-[13px] font-medium text-danger"
-        >
-          {actionError}
-        </p>
-      )}
-
-      {/* Sync in progress */}
-      {isSyncing && (
-        <section aria-label="Sync in progress" className="mt-6 border-t border-line pt-5">
-          {reconnecting && (
-            <p className="mb-4 rounded-control bg-[var(--warn-soft)] px-4 py-2 text-[12.5px] font-medium text-warn">
-              Reconnecting…
-            </p>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-4">
+        </div>
+
+        {isSyncing ? (
+          <RunPanel
+            headingRef={blockHeadingRef}
+            title={needsAttention ? 'The sync is paused' : progress.title}
+            sentence={reconnecting ? 'Reconnecting to the run.' : progress.people}
+            detail={syncProgress && `${progress.rows}.`}
+            note="Leave the LinkedIn window open. What is found so far is already saved."
+            actions={actions}
+          />
+        ) : (
+          <section className="panel" aria-label="Last sync">
             <div>
-              <p className="flex items-center gap-2 text-[13px] font-medium text-quiet">
-                <span className={`h-2 w-2 rounded-full ${needsAttention ? 'bg-warn' : 'live-dot bg-live'}`} />
-                {needsAttention ? 'Paused — action needed in Chrome' : 'Syncing with LinkedIn'}
-              </p>
-              <h2
-                ref={blockHeadingRef}
-                tabIndex={-1}
-                className="mt-1 text-[20px] font-bold tracking-tight text-ink"
-              >
-                {progress.title}
+              <h2 ref={blockHeadingRef} tabIndex={-1}>
+                {result ? 'Last sync' : 'No sync yet'}
               </h2>
-            </div>
-            <div className="flex items-center gap-2">
-              {needsAttention && (
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={() => runAction('Could not resume', resumeActiveJob)}
-                  className="h-9 cursor-pointer rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50"
-                >
-                  Resume
-                </button>
+              {result?.message && (
+                <p className={runStatus(result.status).isProblem ? 'error' : ''}>{result.message}</p>
               )}
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => runAction('Could not stop the sync', abortActiveJob)}
-                className="h-9 cursor-pointer rounded-control border border-danger/35 bg-surface px-4 text-[13px] font-medium text-danger hover:bg-[var(--danger-soft)] disabled:opacity-50"
-              >
-                Stop
-              </button>
+              {result ? (
+                <p className="hint">
+                  {[formatDateTime(result.finishedAt), ...counts.map(({ label, text }) => `${label}: ${text}`)].join('. ')}
+                  . {comparison}
+                </p>
+              ) : (
+                <p>
+                  Sync now opens LinkedIn and reads two pages, Sent invitations and Connections. It never sends or
+                  withdraws anything.
+                </p>
+              )}
+              {blockedReason && (
+                <p>
+                  {blockedReason}{' '}
+                  {isJobActive && <Link to={jobPage(job.type).path}>Open {jobPage(job.type).name}</Link>}
+                </p>
+              )}
             </div>
-          </div>
-          <div
-            role="progressbar"
-            aria-label="Sync progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progress.pct}
-            className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-line"
-          >
-            <div
-              className={`h-full rounded-full transition-[width] duration-300 ${needsAttention ? 'bg-warn' : 'bg-accent'}`}
-              style={{ width: `${progress.pct}%` }}
+          </section>
+        )}
+
+        {!isNobodyInvited && (
+          <div className="sift">
+            <div className="kinds five" role="group" aria-label="Show people by answer">
+              {CONNECTION_FILTERS.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={state === id}
+                  onClick={() => updateParams({ state: id, page: 1 })}
+                >
+                  {FILTER_LABEL[id] ?? label} <span>{data.counts?.[id] ?? 0}</span>
+                </button>
+              ))}
+            </div>
+            <input
+              type="search"
+              className="box find"
+              aria-label="Search by name, headline or company"
+              placeholder="Find a name or company"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
             />
           </div>
-          {syncProgress && (
-            <p className="num mt-3 text-[13px] text-quiet">
-              {progress.rows} · {progress.people}
-            </p>
-          )}
-          {needsAttention && (
-            <div className="mt-4 rounded-panel border border-warn/30 bg-[var(--warn-soft)] px-5 py-4 text-[13.5px] text-warn">
-              <p className="font-semibold">Finish the check in Chrome</p>
-              <p className="mt-1 opacity-90">{attentionText(needsAttention)}</p>
+        )}
+        {isExplained && (
+          <p className="hint">
+            <b>{STATE_LABEL.not_pending}</b> means the invite is no longer in your Sent list and the person is not in your
+            Connections. It may have been turned down or withdrawn, or it expired. LinkedIn does not say which.
+          </p>
+        )}
+
+        <p className="vh" role="status">
+          {isCurrent && !loading && (data.total === 0 ? 'Nobody is shown' : `${rows.length} of ${data.total} shown`)}
+        </p>
+        {loadError && (
+          <p role="alert" className="say bad">
+            {isCurrent ? 'This list could not be refreshed.' : 'This list could not be loaded.'} {loadError}{' '}
+            <button type="button" className="b small" onClick={refreshList}>
+              Try again
+            </button>
+          </p>
+        )}
+
+        <div aria-busy={loading}>
+          {!isCurrent && !loadError && <p className="quiet">Loading people…</p>}
+          {isCurrent && rows.length === 0 && (
+            <div className="stack">
+              <p>{emptyListText({ state, q, counts: data.counts })}</p>
+              <div>
+                {hasActiveFilters ? (
+                  <button type="button" className="b" onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                ) : (
+                  <Link to="/search" className="b main">
+                    Find people
+                  </Link>
+                )}
+              </div>
             </div>
           )}
-        </section>
-      )}
-
-      {/* Last sync */}
-      {!isSyncing && result && (
-        <section aria-label="Last sync" className="mt-6 border-t border-line pt-5">
-          <h2
-            ref={blockHeadingRef}
-            tabIndex={-1}
-            className={`text-[12.5px] font-semibold ${RESULT_CLASS[result.status] ?? 'text-warn'}`}
-          >
-            Last sync · {formatDateTime(result.finishedAt)}
-          </h2>
-          <p className="mt-1 max-w-3xl break-words text-[15px] font-semibold text-ink">{result.message}</p>
-          {counts.length > 0 && (
-            <dl className="num mt-3 flex flex-wrap gap-x-8 gap-y-2 text-[13px]">
-              {counts.map(({ label, text }) => (
-                <div key={label} className="flex gap-2">
-                  <dt className="text-quiet">{label}</dt>
-                  <dd className="font-semibold text-ink">{text}</dd>
-                </div>
-              ))}
-            </dl>
+          {rows.length > 0 && (
+            <>
+              <div className="people plain asked cols" aria-hidden="true">
+                <span className="c-who">Person</span>
+                <span>Company and place</span>
+                <span>Answer</span>
+                <span>Invited</span>
+              </div>
+              <section>
+                <SkipList>
+                  <ul role="list" className="people plain asked" aria-label="People you invited">
+                    {rows.map((item) => (
+                      <InvitedPerson key={item._id} item={item} />
+                    ))}
+                  </ul>
+                </SkipList>
+              </section>
+            </>
           )}
-          {comparison && <p className="mt-2 max-w-3xl text-[12.5px] text-faint">{comparison}</p>}
-        </section>
-      )}
-
-      {/* State tabs and search */}
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-b border-line">
-        <div className="flex flex-wrap items-center gap-5" role="tablist" aria-label="Filter connections by state">
-          {CONNECTION_FILTERS.map((filter) => {
-            const active = state === filter.id;
-            return (
-              <button
-                key={filter.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => updateParams({ state: filter.id, page: 1 })}
-                className={`relative cursor-pointer pb-2.5 text-[13px] font-medium transition-colors ${
-                  active ? 'text-ink' : 'text-faint hover:text-ink'
-                }`}
-              >
-                {filter.label} <span className="num ml-0.5 text-[12px]">{data.counts?.[filter.id] ?? '–'}</span>
-                {active && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-accent" aria-hidden="true" />}
-              </button>
-            );
-          })}
         </div>
-        <input
-          type="search"
-          aria-label="Search by name, headline or company"
-          placeholder="Name, headline or company…"
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          className="mb-2 h-8 w-full max-w-xs rounded-control border border-line bg-subtle px-3 text-[12.5px] text-ink placeholder:text-faint focus:border-accent"
-        />
-      </div>
-
-      {(state === 'not_pending' || data.counts?.not_pending > 0) && (
-        <p className="border-b border-line py-3 text-[12.5px] text-quiet">
-          <span className="font-semibold text-ink">{STATE_LABEL.not_pending}</span> {NOT_PENDING_MEANING}
-        </p>
-      )}
-
-      {loadError && (
-        <p
-          role="alert"
-          className="mt-4 rounded-control bg-[var(--danger-soft)] px-4 py-2.5 text-[13px] font-medium text-danger"
-        >
-          {isCurrent ? 'This list could not be refreshed' : 'This list could not be loaded'}: {loadError}{' '}
-          <button type="button" onClick={refreshList} className="cursor-pointer font-semibold underline">
-            Try again
-          </button>
-        </p>
-      )}
-
-      <div className="overflow-x-auto">
-        <table aria-busy={loading} className="w-full min-w-[700px] border-collapse text-left text-[13.5px]">
-          <thead className="border-b border-line text-[11.5px] font-semibold text-faint">
-            <tr>
-              <th className="w-[34%] py-3 pr-4">Person</th>
-              <th className="w-[16%] py-3 pr-4">State</th>
-              <th className="w-[13%] py-3 pr-4">Invited</th>
-              <th className="w-[13%] py-3 pr-4">Accepted</th>
-              <th className="w-[24%] py-3">Company &amp; location</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {!isCurrent && !loadError && (
-              <tr>
-                <td colSpan={5} className="py-12 text-center text-[13px] text-faint">
-                  Loading people…
-                </td>
-              </tr>
-            )}
-            {isCurrent && rows.length === 0 && (
-              <tr>
-                <td colSpan={5} className="py-12 text-center text-[13px] text-faint">
-                  <p>{emptyListText({ state, q, counts: data.counts })}</p>
-                  {hasActiveFilters ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchInput('');
-                        updateParams({ state: 'all', q: '', page: 1 });
-                      }}
-                      className="mt-2.5 cursor-pointer text-[12.5px] font-medium text-accent hover:underline"
-                    >
-                      Clear filters
-                    </button>
-                  ) : (
-                    <Link to="/" className="mt-2.5 inline-block text-[12.5px] font-medium text-accent hover:underline">
-                      Go to Search
-                    </Link>
-                  )}
-                </td>
-              </tr>
-            )}
-            {rows.map((item) => (
-              <tr key={item._id} className="hover:bg-hover/60">
-                <td className="max-w-0 py-3 pr-4 align-middle">
-                  <div className="flex items-center gap-3">
-                    <ProfileAvatar name={item.name} src={item.avatarUrl || ''} size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <a
-                        href={item.profileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Open ${item.name} on LinkedIn`}
-                        className="block truncate font-semibold text-ink no-underline hover:text-accent hover:underline"
-                      >
-                        {item.name}
-                      </a>
-                      <p className="truncate text-[12px] text-faint" title={item.headline || undefined}>
-                        {item.headline || '—'}
-                      </p>
-                    </div>
-                  </div>
-                </td>
-                <td className="py-3 pr-4 align-middle">
-                  <span
-                    className={`inline-flex whitespace-nowrap rounded-control px-2 py-0.5 text-[11.5px] font-semibold ${
-                      STATE_CLASS[item.state] ?? STATE_CLASS.unchecked
-                    }`}
-                  >
-                    {STATE_LABEL[item.state] ?? STATE_LABEL.unchecked}
-                  </span>
-                </td>
-                <td className="num whitespace-nowrap py-3 pr-4 align-middle text-[12px] text-quiet">
-                  {formatDate(item.sentAt)}
-                </td>
-                <td className="num whitespace-nowrap py-3 pr-4 align-middle text-[12px] text-quiet">
-                  {acceptedText(item)}
-                </td>
-                <td className="max-w-0 py-3 align-middle">
-                  <p className="truncate text-[12.5px] font-medium text-ink">{item.company || '—'}</p>
-                  <p className="truncate text-[12px] text-faint">{item.location || '—'}</p>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <footer className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-[12.5px] text-quiet">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="num">
-            {isCurrent ? `Showing ${shown.start}–${shown.end} of ${total}` : loading ? 'Loading…' : 'Not loaded'}
-          </span>
-          <select
-            aria-label="Rows per page"
-            value={limit}
-            onChange={(e) => updateParams({ limit: Number(e.target.value), page: 1 })}
-            className="h-7 rounded-control border border-line bg-subtle px-2 text-[12px] text-ink"
-          >
-            {PAGE_SIZES.map((n) => (
-              <option key={n} value={n}>
-                {n} / page
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => updateParams({ page: page - 1 })}
-            className="h-8 cursor-pointer rounded-control border border-line bg-surface px-3 font-medium text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            Previous
-          </button>
-          <span className="num px-1">
-            Page {page}
-            {isCurrent ? ` of ${data.totalPages}` : ''}
-          </span>
-          <button
-            type="button"
-            disabled={!isCurrent || page >= data.totalPages}
-            onClick={() => updateParams({ page: page + 1 })}
-            className="h-8 cursor-pointer rounded-control border border-line bg-surface px-3 font-medium text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            Next
-          </button>
-        </div>
-      </footer>
-    </div>
+        {/* Stays while another page loads, so that the pressed Previous or Next keeps the focus. */}
+        {data.total > 0 && !(loadError && !isCurrent) && (
+          <Pager
+            page={page}
+            totalPages={data.totalPages}
+            total={data.total}
+            limit={limit}
+            pageSizes={PAGE_SIZES}
+            onPage={(next) => updateParams({ page: next })}
+            onLimit={(next) => updateParams({ limit: next, page: 1 })}
+          />
+        )}
+      </WorkPage>
+      <RunAttention actions={actions} />
+    </RunFocus>
   );
 }

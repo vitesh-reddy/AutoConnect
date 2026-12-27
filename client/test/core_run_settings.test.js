@@ -24,10 +24,15 @@ test('send settings accept their documented bounds', () => {
   assert.equal(sendSettingsError({ minDelaySec: 120, maxDelaySec: 300, dailySoftLimit: 200 }), '');
 });
 
-test('send settings name the field that is wrong', () => {
-  for (const minDelaySec of ['', 4, 121, 7.5]) assert.match(sendSettingsError({ ...valid, minDelaySec }), /^Minimum/);
-  for (const maxDelaySec of ['', 301, 14]) assert.match(sendSettingsError({ ...valid, maxDelaySec }), /^Maximum/);
-  for (const dailySoftLimit of ['', 0, 201]) assert.match(sendSettingsError({ ...valid, dailySoftLimit }), /^Daily/);
+test('settings errors name the field that is wrong, in a full sentence', () => {
+  const check = (error, start) => {
+    assert.match(error, start);
+    assert.match(error, /\.$/); // Starting a send adds a second sentence to it.
+  };
+  for (const maxFetch of ['', 0, 151]) check(maxFetchError(maxFetch), /^People to find must be .* from 1 to 150/);
+  for (const minDelaySec of ['', 4, 121, 7.5]) check(sendSettingsError({ ...valid, minDelaySec }), /^Wait between invites: the first number must be .* from 5 to 120/);
+  for (const maxDelaySec of ['', 301, 14]) check(sendSettingsError({ ...valid, maxDelaySec }), /^Wait between invites: the second number must be .* up to 300/);
+  for (const dailySoftLimit of ['', 0, 201]) check(sendSettingsError({ ...valid, dailySoftLimit }), /^Daily invite limit must be .* from 1 to 200/);
 });
 
 test('only settings that differ from the saved ones are saved, as numbers', () => {

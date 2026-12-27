@@ -33,9 +33,9 @@ export function mergeNoteDrafts(drafts, prevItems, nextItems) {
 }
 
 export function bulkResultMessage(verb, done, requested, suffix = '') {
-  const noun = requested === 1 ? 'profile' : 'profiles';
+  const noun = requested === 1 ? 'person' : 'people';
   if (done === 0) {
-    return `Nothing ${verb.toLowerCase()}: ${requested === 1 ? 'this profile' : 'these profiles'} changed after the list loaded.`;
+    return `Nothing ${verb.toLowerCase()}: ${requested === 1 ? 'this person' : 'these people'} changed after the list loaded.`;
   }
   if (done >= requested) return `${verb} ${done} ${noun}${suffix}.`;
   return `${verb} ${done} of ${requested} ${noun}${suffix}. The rest changed after this list loaded, so they were left as they are.`;

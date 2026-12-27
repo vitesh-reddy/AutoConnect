@@ -36,6 +36,7 @@ function combineClauses(entries) {
  * AND/OR switches strictly between fields).
  */
 export function buildQueryPreview(query) {
+  const { companyLocationOp = 'AND', locationRoleOp = 'AND' } = query;
   const company = (query.company || '').trim();
   const location = (query.location || '').trim();
   const role = (query.role || '').trim();
@@ -43,17 +44,17 @@ export function buildQueryPreview(query) {
   const activeFields = [];
   if (company) activeFields.push({ key: 'company', value: company, label: `at ${company}` });
   if (location) activeFields.push({ key: 'location', value: location, label: `in ${location}` });
-  if (role) activeFields.push({ key: 'role', value: role, label: `with role ${role}` });
+  if (role) activeFields.push({ key: 'role', value: role, label: `working as ${role}` });
 
   for (let i = 0; i < activeFields.length - 1; i++) {
     const cur = activeFields[i];
     const next = activeFields[i + 1];
     if (cur.key === 'company' && next.key === 'location') {
-      cur.joinAfter = query.companyLocationOp;
+      cur.joinAfter = companyLocationOp;
     } else if (cur.key === 'location' && next.key === 'role') {
-      cur.joinAfter = query.locationRoleOp;
+      cur.joinAfter = locationRoleOp;
     } else {
-      cur.joinAfter = query.companyLocationOp;
+      cur.joinAfter = companyLocationOp;
     }
   }
 
@@ -77,11 +78,12 @@ export function buildQueryPreview(query) {
   const summaryParts = activeFields.map((f, idx) =>
     idx === activeFields.length - 1 ? f.label : `${f.label} ${f.joinAfter.toLowerCase()}`
   );
-  const plainSummary = activeFields.length > 0 ? `Find people ${summaryParts.join(' ')}.` : '';
+  const people = allBetweenAnd ? activeFields.map((f) => f.label) : summaryParts;
 
   return {
     previewText,
-    plainSummary,
+    title: ['People', ...people].join(' '), // The same search as a heading.
+    plainSummary: activeFields.length > 0 ? `Find people ${summaryParts.join(' ')}.` : '',
     nativeFilters,
     hasAny: activeFields.length > 0,
   };
