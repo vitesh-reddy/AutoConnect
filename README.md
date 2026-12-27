@@ -1,62 +1,117 @@
 # AutoConnect
 
-*Grow your network, skip the grunt work.*
+A LinkedIn outreach app that runs on your own computer. It finds people, lets you decide about each one, and sends the invites one at a time in a browser window you can watch.
 
-AutoConnect helps you find the right people on LinkedIn, review them before reaching out, and send connection requests at a calm, paced rhythm — directly in your own browser.
+You search by company, location or role. Everyone the search finds waits in a list, where you choose Send, Later or Skip for each person. AutoConnect then opens each profile, sends an invite without a note and waits a random time before the next one. It remembers everyone you invited, saved or skipped, so nobody is invited twice, and it can check later who accepted.
 
-Instead of manually clicking through pages of search results or risking blind automation on the wrong people, you search by company, location, or role, decide **Send**, **Later**, or **Skip** for each person, and let AutoConnect handle the sending while remembering everyone you have already contacted, saved, or skipped.
+> [!WARNING]
+> LinkedIn's terms do not allow automation it has not approved. That covers sending invites, searching and syncing with this app, and LinkedIn can restrict an account for it. Keep the numbers low and use AutoConnect at your own risk.
 
-> [!NOTE]
-> LinkedIn's Terms of Service prohibit automated outreach tools. Use modest batch sizes, realistic delays, and this tool at your own risk.
+## Screenshots
 
----
+These are from a local copy with invented people.
 
-## What It Does
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/landing.webp" alt="The start page with the headline You choose who to invite, and a small list of invented people to try the choices on"><br>The start page, with a list to try the choices on</td>
+    <td width="50%"><img src="docs/images/screenshots/search.webp" alt="The Search page with company, location and role joined by And or Or, the settings below and the recent searches"><br>Search, with the settings and recent searches</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/screenshots/review.webp" alt="The Review page listing people, each with Send, Later and Skip, and a bar at the bottom to send 38 invites"><br>Review, where you decide about each person</td>
+    <td><img src="docs/images/screenshots/daily-limit.webp" alt="A question over the Review page: this goes over your daily limit of 20 invites, with Cancel and Send"><br>The question before a send goes over your daily limit</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/screenshots/activity.webp" alt="The Activity page during a run, with the countdown to the next invite and the result for each person"><br>Activity, while a run is going on</td>
+    <td><img src="docs/images/screenshots/connections.webp" alt="The Connections page with the last sync and, for each invited person, Accepted, Still pending or Not checked yet"><br>Connections, which shows who accepted</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/screenshots/history.webp" alt="The History page filtered by the location Hyderabad, with a line that says 30 of 120 people and a Clear filters button"><br>History, filtered by location</td>
+    <td><img src="docs/images/screenshots/history-dark.webp" alt="The History page in the dark theme"><br>The dark theme</td>
+  </tr>
+</table>
 
-The start page (`/`) says what the app does, offers the next step, and links to every page.
+On a narrow window:
 
-1. **Search (`/search`)** — Find people on LinkedIn by **Company**, **Location**, and **Role / Title**, combine fields with **And** / **Or**, and preview the exact query before running. The settings are on the same screen: **People to find** (`1–150`), **Wait between invites** (default `15–45s`), and **Daily invite limit** (default `60`), above which the app asks you first. Searching never sends anything.
-2. **Review (`/review`)** — People you already invited are hidden automatically, and existing 1st-degree or pending connections are skipped during search. Every new person starts as **Send**; switch exceptions to **Later** (saved to send another day) or **Skip** (hidden from future searches, with an optional note). Click any name or photo to open their profile in a new tab.
-3. **Activity (`/activity`)** — Track live progress, the active profile, the countdown until the next invite, and a running log of results. You can browse other pages mid-run without interrupting it. If LinkedIn asks you to sign in, verify 2FA, or solve a CAPTCHA, AutoConnect pauses automatically until you finish it in the browser and click **Resume** — or click **Stop run** at any time.
-4. **History (`/history`)** — Browse every person you have **Sent**, saved for **Later**, **Skipped**, **Failed**, or already **Accepted**. Filter by company, location, or date range, sort, group by company or date, edit skip notes inline, send **Later** or retry **Failed** invites individually or in bulk (up to 100), and view past runs.
-5. **Connections (`/connections`)** — See everyone this app invited and whether they are **Accepted**, **Still pending**, **No longer pending**, or **Not checked yet**, with a state filter and a search by name, headline or company. **Sync now** opens LinkedIn in the app's browser and reads two pages, Sent invitations and Connections; it changes nothing there. LinkedIn does not say why an invitation is no longer pending: the person may have declined, or it was withdrawn or expired.
-6. **Guide (`/guide`)** — How to use each page, what the statuses mean, how to keep your account safe, and common questions. The set-up is in this README.
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/screenshots/phone-landing.webp" alt="The start page at phone width"><br>Start page</td>
+    <td width="33%"><img src="docs/images/screenshots/phone-review.webp" alt="Review at phone width, with the send button at the bottom"><br>Review</td>
+    <td width="33%"><img src="docs/images/screenshots/phone-activity.webp" alt="A run at phone width, with the countdown and the results"><br>Activity</td>
+  </tr>
+</table>
 
----
+## What each page does
 
-## Built With Safety in Mind
+| Page | What you do there |
+|---|---|
+| Start page, `/` | See what the app does, go on with what is waiting, or open any page. |
+| Search, `/search` | Fill in a company, a location, a role, or a mix joined with And or Or. The page shows the search in words before it runs. The settings are below it: how many people to find (1 to 150), the wait between invites (15 to 45 seconds unless you change it) and the daily invite limit (60 unless you change it). Searching sends nothing. |
+| Review, `/review` | Everyone new starts on Send. Change the exceptions to Later, which keeps them for another day, or Skip, which leaves them out of later searches and can hold a reason. Click a name to open the profile in a new tab. People you already invited are left out. |
+| Activity, `/activity` | Follow the search, the invites or the sync while it runs, with the countdown to the next invite and the result for each person. You can use the other pages meanwhile. If LinkedIn wants a sign-in or a security check, the run pauses until you finish it in the LinkedIn window and press Resume. Stop run ends it at any time. |
+| Connections, `/connections` | See everyone you invited from this app as Accepted, Still pending, No longer pending or Not checked yet. Sync now reads your Sent invitations and Connections pages on LinkedIn and changes nothing there. |
+| History, `/history` | Find everyone you sent, saved, skipped or failed to invite. Filter by status, company, location or date, sort, and group by company or date. Edit a skip reason in place, and send saved people or retry failed ones one by one or up to 100 in a run. Past runs lists earlier sends. |
+| Guide, `/guide` | How to use each page, what the statuses mean, how to keep your account safe, and common questions. |
 
-- **Always visible browser** — Every run happens in a browser window you can watch (`headless: false`).
-- **Your LinkedIn login stays on your device** — AutoConnect never asks for your password or stores it anywhere. You sign in once inside the browser window on each machine, and the session stays local in `./playwright-profile`.
-- **No note templates** — Invites are sent without a personalized note, avoiding free-account monthly note limits.
-- **Better search accuracy** — Targets 2nd- and 3rd-degree connections only. In `AND` searches, mapped locations (`Hyderabad`, `Bengaluru` / `Bangalore`, `Chennai`) and `Google` use LinkedIn's built-in filters, and any other company uses LinkedIn's **Current companies** dropdown when available.
-- **Progress is saved as you go** — Each result is recorded immediately after that profile finishes, so stopping mid-run never loses work.
-- **Soft limits & automatic stops** — Going over your 24-hour soft limit asks for confirmation instead of locking you out. If LinkedIn shows a weekly invitation limit warning, the run stops immediately and keeps unsent profiles in Review.
-- **Clean browser handling** — Completed searches and send batches close the browser automatically (stopped, rate-limited, or failed runs leave it open so you can check what happened).
+The pages are in [`client/src/pages`](client/src/pages).
 
----
+## Tech stack
 
-## Prerequisites
+| Part | Built with |
+|---|---|
+| Client | React 18, Vite 5, React Router 7, plain CSS with the Archivo font |
+| Server | Node.js 20.19 or later, Express 4, Mongoose 9, server-sent events |
+| Browser automation | Playwright 1.60.0 with its own Chromium, always in a visible window |
+| Data | MongoDB Atlas |
+| Tests | Node's test runner, Testing Library on jsdom, a throwaway local MongoDB, Chromium on test pages |
 
-- **Node.js 20.19 or later**
-- **MongoDB Atlas** URI (used to store your history, skip notes, run logs, and default settings; allowlist your IP under **Network Access**)
-- **Playwright Chromium** (installed automatically during setup)
+## How it works
 
----
+Four docs go deeper than this README.
 
-## Quick Start
+### Architecture
 
-### 1. Install dependencies
+One Node.js process serves the page and a JSON API on `127.0.0.1:4000`, stores its data in MongoDB Atlas and drives a visible Chromium window with Playwright. A search, a send and a sync are each a job, and only one job runs at a time. The page follows it over server-sent events and picks it up again after a reload. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### Sending invites
+
+- **You choose first.** Nothing goes out until you press Send in Review or History.
+- **Only the right person.** The app clicks a Connect button only when it belongs to the profile it opened, and sends the invite without a note.
+- **Each result is saved before the next wait,** so a run that stops halfway loses nothing.
+- **The daily limit is a question, not a lock.** Going over it asks you first. LinkedIn's own weekly limit ends the run.
+
+See [docs/SENDING_INVITES.md](docs/SENDING_INVITES.md).
+
+### Connections sync
+
+The sync reads two LinkedIn pages and matches people by the link to their profile. It never sends, accepts or withdraws anything. When it cannot be sure about someone, it leaves them as they were. See [docs/CONNECTIONS_SYNC.md](docs/CONNECTIONS_SYNC.md).
+
+### API
+
+The endpoints sit under `/api`, grouped as `/api/automation`, `/api/profiles`, `/api/connections`, `/api/runs`, `/api/settings` and `/api/health`. See [docs/API.md](docs/API.md).
+
+## Running it
+
+### What you need
+
+- **Node.js 20.19 or later.**
+- **A MongoDB Atlas database.** Under Network Access, allow the IP address of your computer.
+- **Chromium for Playwright.** The install step downloads it.
+
+### 1. Install
+
 ```bash
 npm run install:all
 ```
-Playwright is pinned to `1.60.0` and `server/scripts/ensureBrowser.js` installs Chromium automatically if missing. If you installed offline, run this once online:
+
+This installs the packages for the root, the server and the client. [`ensureBrowser.js`](server/scripts/ensureBrowser.js) downloads Chromium when it is missing. If you were offline, run this once when you are back online:
+
 ```bash
 npm run ensure:browser
 ```
 
-### 2. Configure `.env`
-Copy [`.env.example`](.env.example) to `.env` in the repo root and add your MongoDB Atlas URI:
+### 2. Fill in `.env`
+
+Copy [`.env.example`](.env.example) to `.env` in the repo root and put in your MongoDB address:
 
 ```env
 HOST=127.0.0.1
@@ -65,98 +120,124 @@ MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/linkedin_o
 PLAYWRIGHT_USER_DATA_DIR=./playwright-profile
 ```
 
-### 3. Run the app
+| Variable | What it does |
+|---|---|
+| `MONGODB_URI` | The database that keeps your people, runs and settings. Without it the app starts, but it cannot search, send or save. |
+| `HOST` | The address the server listens on, `127.0.0.1` by default. Leave it there: the app has no sign-in, so anyone who can reach it can use your LinkedIn session. |
+| `PORT` | The port, 4000 by default. |
+| `PLAYWRIGHT_USER_DATA_DIR` | The folder that keeps the LinkedIn session, `./playwright-profile` by default. |
+| `LOG_FILE` | Optional. Where the debug log goes, `./logs/app.log` by default. |
 
-**Single-host mode (recommended for daily use):** builds the frontend and serves both the app and API at **http://127.0.0.1:4000**.
+### 3. Start
+
+For daily use, build the page and serve everything from one address, **http://127.0.0.1:4000**:
+
 ```bash
 npm start
 ```
 
-**Dev mode (hot reload):** run both together from the repo root:
+For development, run the server and Vite together, with the page on http://127.0.0.1:5173:
+
 ```bash
 npm run dev
 ```
-Or run them in separate terminals:
+
+Or use two terminals:
+
 ```bash
-# Terminal 1 — API (http://127.0.0.1:4000)
+# Terminal 1, the API on http://127.0.0.1:4000
 cd server
 npm run dev
 
-# Terminal 2 — Web UI (http://127.0.0.1:5173, proxies /api to :4000)
+# Terminal 2, the page on http://127.0.0.1:5173, which passes /api on to port 4000
 cd client
 npm run dev
 ```
 
-### 4. First-time LinkedIn sign-in
-Fill in a search and click **Find people**. A browser window opens using `./playwright-profile`:
-1. Sign in to LinkedIn (and complete any 2FA or CAPTCHA) in that window.
-2. Click **Resume** on the **Activity** page (or **Stop run** to cancel).
+### 4. Sign in to LinkedIn once
 
-Your login stays saved locally on that device for future runs.
+Fill in a search and press **Find people**. A browser window opens.
 
-Never share or commit `.env` or `./playwright-profile`: they hold your database password and your LinkedIn session. Git already ignores both. Two computers can share one history by using the same Atlas database; sign in to LinkedIn once on each.
+1. Sign in to LinkedIn in that window, with any code or CAPTCHA it asks for. AutoConnect never asks for your password.
+2. Press **Resume** on the Activity page, or **Stop run** to give up.
 
-If the bottom of the app says that the database is not connected, check `MONGODB_URI` in `.env` and that Atlas allows the IP address you have now, then restart the app. If it says that the browser is not installed, run `npm run ensure:browser` and press **Try again**.
+The session stays in `./playwright-profile` on this computer for the next time. To use a second computer, point it at the same database and sign in to LinkedIn there once.
 
-### Optional: Import legacy CLI history
-If you previously used the archived CLI script (`data/profiles_log.md`), import sent profiles once (safe to re-run):
+Never share or commit `.env` or `./playwright-profile`. They hold your database password and your LinkedIn session, and Git ignores both.
+
+### When something is wrong
+
+| What you see | What to do |
+|---|---|
+| The database is not connected | Check `MONGODB_URI` in `.env`, and that Atlas allows the IP address you have now. Then restart the app. |
+| The browser for LinkedIn is not installed | Run `npm run ensure:browser`, then press **Try again**. |
+| Chrome closed while it was opening | Try again. If it keeps happening, the saved browser profile may be damaged: rename the `playwright-profile` folder and sign in to LinkedIn again. |
+| A sync cannot read the LinkedIn pages | Set LinkedIn to English, check that both pages open normally, then sync again. |
+
+### Bring over the old command-line history
+
+AutoConnect began as a command-line script, which is kept in [`legacy/`](legacy). If you have its log at `data/profiles_log.md`, import the people it invited. Running it twice adds nobody twice.
+
 ```bash
 npm run import:legacy
 ```
 
----
+## Scripts
 
-## Scripts & Testing
+Run these from the repo root.
 
-| Command | Description |
-| :--- | :--- |
-| `npm run install:all` | Install root, server, and client dependencies and ensure Chromium is installed |
-| `npm start` | Build `client/dist` and serve UI + API on `HOST:PORT` |
-| `npm run dev` | Run server (`:4000`) and Vite client (`:5173`) concurrently |
-| `npm run build:client` | Build the production React bundle into `client/dist` |
-| `npm run ensure:browser` | Check and install the pinned Playwright Chromium binary if missing |
-| `npm run import:legacy` | Idempotently import `Live Request Sent` rows from `data/profiles_log.md` |
-| `npm test` | Run the server and client tests. They never read `.env`, reach your Atlas database, or open LinkedIn: the server tests use a throwaway local MongoDB (downloaded once, about 85 MB) and a headless browser that sees small test pages instead of LinkedIn |
-| `npm run test:server` / `npm run test:client` | Run only one side's tests |
-| `npm run legacy:test` | Run unit tests for the archived CLI script |
-| `npm run legacy:cli` | Run the archived CLI script at `legacy/script.js` |
+| Script | What it runs |
+|---|---|
+| `npm run install:all` | Installs everything, and Chromium if it is missing. |
+| `npm start` | Builds the page and serves the page and API together. |
+| `npm run dev` | The server and Vite together. Both pick up a change by themselves. |
+| `npm run build:client` | Builds the page into `client/dist`. |
+| `npm run ensure:browser` | Installs Playwright's Chromium if it is missing. |
+| `npm test` | All tests, server first. `npm run test:server` and `npm run test:client` run one side. |
+| `npm run import:legacy` | Imports the invites from the old script's log. |
+| `npm run legacy:test` | The tests of the archived script. `npm run legacy:cli` runs the script itself. |
 
----
+## Tests
 
-## Project Structure
+The server has 497 tests in 18 files, and the client has 282 in 24 files. They cover the API against a real MongoDB, the search, send and sync code in a real Chromium, and every page of the app as a user would use it.
 
-```text
-├── client/                  # React 18 + Vite frontend, plain CSS
-│   ├── public/favicon.svg
+The tests never read `.env`, reach your database or open LinkedIn. The server tests start a throwaway MongoDB, which is downloaded once and is about 85 MB, and a headless browser that sees small test pages instead of LinkedIn.
+
+## Project structure
+
+```
+AutoConnect/
+├── client/                React app
 │   ├── src/
-│   │   ├── api/             # client.js (REST helpers), jobStream.js (live run events and reconnecting)
-│   │   ├── components/      # Page layout, rows, dialogs, run dock and other shared parts
-│   │   ├── context/         # WorkbenchContext, plus the live run (jobState) and saved Review queue (stagedQueue)
-│   │   ├── pages/           # LandingPage, SearchPage, ReviewPage, ActivityPage, HistoryPage, ConnectionsPage, GuidePage, and their helpers in lib/
-│   │   ├── styles/          # app.css (colours, type, dialogs, bars), pages.css (everything else)
-│   │   └── utils/           # Avatar initials, list of pages, query preview, run settings checks
-│   └── test/                # Client unit tests
-├── server/                  # Express + Mongoose + Playwright API server
-│   ├── automation/          # browser, checkpoint, connect, delay, search, selectors, sync
-│   ├── config/              # env and MongoDB connection helpers
-│   ├── models/              # Profile, Run, Settings schemas
-│   ├── routes/              # health, settings, automation, profiles, connections, runs
-│   ├── scripts/             # ensureBrowser.js, importLegacyLog.js
-│   ├── services/            # jobManager, connectionSync, deduplicate, profileDecisions, interruptedRuns, requestGuard, shutdown
-│   ├── test/                # API, database, and browser automation tests
-│   ├── test-helpers/        # Isolated test environment, throwaway MongoDB, offline browser
-│   └── utils/               # Canonical LinkedIn URL normalization and the debug logger
-├── legacy/                  # Archived CLI script and its unit tests
-│   ├── script.js
-│   └── test/
-├── .env.example
-└── package.json
+│   │   ├── pages/         one file per page, with their helpers in lib/
+│   │   ├── components/    layout, lists, dialogs and the bars that show a run
+│   │   ├── context/       shared state: the run, the Review list, the settings
+│   │   ├── api/           REST calls and the live event stream
+│   │   ├── styles/        app.css for colours and basics, pages.css for the rest
+│   │   └── utils/         checks for the settings, the search in words
+│   ├── test/              client tests
+│   └── test-helpers/      opens the app on a pretend server
+├── server/
+│   ├── routes/            endpoints, one file per group
+│   ├── services/          jobs, saved choices, sync results, request checks, shutdown
+│   ├── automation/        the browser window, search, invites, sync and all LinkedIn selectors
+│   ├── models/            Profile, Run and Settings
+│   ├── config/            environment and the database connection
+│   ├── scripts/           Chromium install and the import of the old log
+│   ├── utils/             profile links and the debug log
+│   ├── test/              server tests
+│   └── test-helpers/      test database, offline browser and an isolated environment
+├── legacy/                the archived command-line script and its tests
+└── docs/                  architecture, API, sending, sync, and the images
 ```
 
----
+## Limits
 
-## Current Limitations
+- **For one person on one computer.** There is no sign-in, and the server listens only on this computer.
+- **LinkedIn in English.** The app looks for English labels such as Connect and Pending. The sync stops when LinkedIn is in another language.
+- **It depends on LinkedIn's pages.** When LinkedIn changes them, the app may need an update. Every selector is in [`selectors.js`](server/automation/selectors.js), so that is one file to change.
+- **Syncing is manual.** Nothing is checked until you press Sync now.
 
-- **Syncing connections is manual and not risk-free:** Nothing syncs until you click **Sync now**, and LinkedIn has to be set to English. LinkedIn's terms prohibit unapproved automation, which includes a read-only sync.
-- **Personal desktop use only:** The server binds to `127.0.0.1` by default and has no multi-user auth.
-- **LinkedIn markup changes:** DOM selectors are centralized in `server/automation/selectors.js` with fallback chains so future LinkedIn UI updates stay contained in one file.
+## Credit
+
+Built by [vitesh-reddy](https://github.com/vitesh-reddy).
