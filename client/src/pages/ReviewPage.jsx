@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
+import Empty from '../components/Empty.jsx';
+import ShownLine from '../components/ShownLine.jsx';
 import SkipList from '../components/SkipList.jsx';
 import SoftCapModal from '../components/SoftCapModal.jsx';
 import ConfirmModal from '../components/ConfirmModal.jsx';
@@ -18,6 +20,7 @@ const DECISIONS = [
   { value: 'later', label: 'Later' },
   { value: 'skip', label: 'Skip' },
 ];
+const NOBODY = { all: 'Nobody here', send: 'Nobody is set to Send', later: 'Nobody is set to Later', skip: 'Nobody is set to Skip' };
 
 export default function ReviewPage() {
   const navigate = useNavigate();
@@ -68,22 +71,21 @@ export default function ReviewPage() {
     }
   }, [focusNoteUrl]);
 
-  const rows = useMemo(() => {
+  const found = useMemo(() => {
     const combined = [
       ...freshProfiles.map((p) => ({ ...p, bucket: 'fresh' })),
       ...(showLaterBefore ? previouslyLater.map((p) => ({ ...p, bucket: 'later_before' })) : []),
       ...(showSkippedBefore ? previouslySkipped.map((p) => ({ ...p, bucket: 'skipped_before' })) : []),
     ];
     const q = searchText.trim().toLowerCase();
-    return combined.filter((p) => {
-      const d = decisions[p.profileUrl] || { status: 'send' };
-      if (filterTab !== 'all' && d.status !== filterTab) return false;
-      if (!q) return true;
-      return [p.name, p.headline, p.company, p.location, p.snippet]
-        .filter(Boolean)
-        .some((v) => v.toLowerCase().includes(q));
-    });
-  }, [freshProfiles, previouslyLater, previouslySkipped, showLaterBefore, showSkippedBefore, decisions, filterTab, searchText]);
+    if (!q) return combined;
+    return combined.filter((p) =>
+      [p.name, p.headline, p.company, p.location, p.snippet].filter(Boolean).some((v) => v.toLowerCase().includes(q))
+    );
+  }, [freshProfiles, previouslyLater, previouslySkipped, showLaterBefore, showSkippedBefore, searchText]);
+  const withDecision = (status) =>
+    status === 'all' ? found : found.filter((p) => (decisions[p.profileUrl]?.status || 'send') === status);
+  const rows = withDecision(filterTab);
 
   const counts = useMemo(() => {
     const pool = [
@@ -267,14 +269,11 @@ export default function ReviewPage() {
             {jobError}
           </p>
         )}
-        <div className="stack">
-          <p>Nobody to review yet. Find people first. They wait here until you decide who to invite.</p>
-          <div>
-            <Link className="b" to="/search">
-              Find people
-            </Link>
-          </div>
-        </div>
+        <Empty title="Nobody to review yet" text="Find people first. They wait here until you decide who to invite.">
+          <Link className="b main" to="/search">
+            Find people
+          </Link>
+        </Empty>
       </WorkPage>
     );
   }
@@ -296,6 +295,40 @@ export default function ReviewPage() {
   };
   const notSkipped = rows.filter((p) => decisionOf(p).status !== 'skip').length;
 
+  const clearSearch = () => setSearchText('');
+  const showAll = () => {
+    setFilterTab('all');
+    setSearchText('');
+  };
+  const renderEmpty = () => {
+    if (allPool.length === 0) {
+      return hasEarlierPeople ? (
+        <Empty
+          title="Nobody new this time"
+          text="Tick the boxes above to decide again on people you saved for later or skipped."
+        />
+      ) : (
+        <Empty title="Nobody new this time" text="You already invited everyone this search found.">
+          <Link className="b main" to="/search">
+            Find people
+          </Link>
+        </Empty>
+      );
+    }
+    return (
+      <Empty
+        title={searchText.trim() ? `Nobody matches “${searchText.trim()}”` : NOBODY[filterTab]}
+        text={`${countOf(allPool.length, 'person is', 'people are')} in this list.`}
+      >
+        <button type="button" className="b main" onClick={showAll}>
+          Show everyone
+        </button>
+      </Empty>
+    );
+  };
+  // The send button counts everyone set to Send, also those whom a filter hides.
+  const hiddenSends = selectedProfiles.length - rows.filter((p) => decisionOf(p).status === 'send').length;
+
   const foot = (
     <>
       {jobError && (
@@ -316,7 +349,10 @@ export default function ReviewPage() {
             !savedNotice &&
             selectedProfiles.length > 0 &&
             Number.isFinite(sendingMinutes) &&
-            `Sending takes about ${countOf(sendingMinutes, 'minute')}`}
+            `Sending takes about ${countOf(sendingMinutes, 'minute')}.`}
+          {hiddenSends > 0 && (
+            <b> {hiddenSends === 1 ? '1 of these invites goes' : `${hiddenSends} of these invites go`} to people your filter hides.</b>
+          )}
         </p>
       </div>
       <button type="button" className="b" disabled={unsaved.length === 0 || !dbConnected} onClick={handleSaveDecisions}>
@@ -349,7 +385,7 @@ export default function ReviewPage() {
           <div className="kinds" role="group" aria-label="Show people by decision">
             {[{ value: 'all', label: 'All' }, ...DECISIONS].map(({ value, label }) => (
               <button key={value} type="button" aria-pressed={filterTab === value} onClick={() => setFilterTab(value)}>
-                {label} <span>{counts[value]}</span>
+                {label} <span>{withDecision(value).length}</span>
               </button>
             ))}
           </div>
@@ -396,32 +432,23 @@ export default function ReviewPage() {
           </div>
         )}
 
+        {allPool.length > 0 && (
+          <ShownLine
+            text={
+              rows.length < allPool.length
+                ? `${rows.length} of ${countOf(allPool.length, 'person', 'people')}`
+                : countOf(rows.length, 'person', 'people')
+            }
+            filters={searchText.trim() ? [{ label: 'Search', value: `“${searchText.trim()}”`, onRemove: clearSearch }] : []}
+            onClear={clearSearch}
+          />
+        )}
         <p className="vh" role="status">
           {rows.length === 0 ? 'Nobody is shown' : `${countOf(rows.length, 'person', 'people')} shown`}
         </p>
 
         {rows.length === 0 ? (
-          <div className="stack" style={{ '--gap': '10px' }}>
-            <p>
-              {freshProfiles.length === 0 && hasEarlierPeople && allPool.length === 0
-                ? 'Nobody new this time. Show the people you saved or skipped before to decide on them again.'
-                : 'Nobody matches this filter.'}
-            </p>
-            {(filterTab !== 'all' || searchText.trim()) && (
-              <div>
-                <button
-                  type="button"
-                  className="b"
-                  onClick={() => {
-                    setFilterTab('all');
-                    setSearchText('');
-                  }}
-                >
-                  Clear filter
-                </button>
-              </div>
-            )}
-          </div>
+          renderEmpty()
         ) : (
           <SkipList>
             <ul className="queue" role="list" aria-label="People to review">
@@ -471,6 +498,7 @@ export default function ReviewPage() {
                           key={value}
                           type="button"
                           className={value}
+                          data-writes
                           aria-pressed={decision.status === value}
                           disabled={startingSend}
                           onClick={() => setRowStatus(p.profileUrl, value)}

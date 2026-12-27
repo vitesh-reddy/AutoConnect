@@ -162,7 +162,7 @@ test('a send that finishes empties Review, also of the people who were not invit
   await app.emit('job_done', { type: 'send', status: 'completed', summary: { sentCount: 1, failedCount: 1 }, message: '' });
 
   await app.goTo('/review');
-  screen.getByText(/^Nobody to review yet\./);
+  screen.getByRole('heading', { name: 'Nobody to review yet' });
   assert.ok(!screen.queryByRole('list', { name: 'People to review' }));
 });
 
@@ -178,6 +178,8 @@ test('filters and the search box narrow the list, and marking everyone changes o
   await openReview({ decisions: { [CHEN.profileUrl]: { status: 'skip', note: '', saved: false } } });
   type('Find a name or role', 'engineer');
   assert.deepEqual(shown(), [BRAM.name]);
+  assert.match(document.querySelector('.shown').textContent, /^1 of 3 people filtered by/);
+  screen.getByText('1 of these invites goes to people your filter hides.');
   await click('Set this one to Later');
   type('Find a name or role', '');
   sendButton('Send 1 invite');
@@ -185,11 +187,12 @@ test('filters and the search box narrow the list, and marking everyone changes o
   await click('Set these 2 to Send'); // Not the third, who is set to Skip.
   sendButton('Send 2 invites');
 
+  assert.ok(!screen.queryByText(/your filter hides/));
   await click(/^Skip\s*1$/, within(screen.getByRole('group', { name: 'Show people by decision' })));
   assert.deepEqual(shown(), [CHEN.name]);
 
   type('Find a name or role', 'nobody');
-  await click('Clear filter');
+  await click('Show everyone');
   assert.deepEqual(shown(), [ASHA.name, BRAM.name, CHEN.name]);
 });
 

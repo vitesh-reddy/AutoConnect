@@ -322,3 +322,22 @@ test('an acceptance shows its date without a time, or says that the date is not 
   assert.ok(within(rowOf('Bram Fixture')).getByText(WORDS.acceptedDateUnknown));
   assert.ok(!rowOf('Chen Fixture').textContent.includes(WORDS.acceptedDateUnknown));
 });
+
+test('before the first answer nothing is claimed: no counts, no missing sync, no state of the app', async () => {
+  const slow = deferred();
+  const app = await openApp('/connections', {
+    routes: { [LIST]: () => slow.promise, 'GET /api/health': () => slow.promise.then(() => ({ db: 'connected', browserReady: true, activeJob: null })) },
+  });
+  screen.getByRole('heading', { name: 'Loading the last sync…' });
+  screen.getByText('Loading people…');
+  assert.ok(!screen.queryByText('No sync yet'));
+  assert.equal(filters().getAllByRole('button').filter((filter) => /\d/.test(filter.textContent)).length, 0);
+  assert.equal(screen.getAllByText('Checking…').length, 2, 'the database and the browser');
+  assert.ok(!screen.queryByText('0 of 60'));
+
+  await slow.resolve(list([person('Asha Fixture', 'pending')]));
+  await screen.findByRole('link', { name: 'Asha Fixture' });
+  screen.getByRole('heading', { name: 'No sync yet' });
+  await waitFor(() => screen.getByText('0 of 60'));
+  assert.ok(app.requests.length > 0);
+});

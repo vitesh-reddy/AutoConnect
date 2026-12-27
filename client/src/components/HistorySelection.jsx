@@ -46,7 +46,7 @@ export default function HistorySelection({
         </button>
       )}
       {toLater.length > 0 && (
-        <button type="button" className="b keep-right" disabled={!canChange} onClick={onLater}>
+        <button type="button" className="b keep-right" data-writes disabled={!canChange} onClick={onLater}>
           Move {toLater.length} to Later
         </button>
       )}

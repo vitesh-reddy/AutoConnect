@@ -58,8 +58,8 @@ test('a page change puts the focus on the title of the page and names the page i
 test('when a pressed control disappears, the focus goes to the title', async () => {
   await openApp('/review', { session: REVIEW });
   fireEvent.change(screen.getByLabelText('Find a name or role'), { target: { value: 'nobody' } });
-  await press(button('Clear filter'));
-  assert.ok(!screen.queryByRole('button', { name: 'Clear filter' }));
+  await press(button('Show everyone'));
+  assert.ok(!screen.queryByRole('button', { name: 'Show everyone' }));
   await waitFor(() => assertFocus(title(), 'the title'));
 });
 
@@ -79,7 +79,7 @@ test('a control that was only disabled for a while gets the focus back', async (
 test('focus that the user took away with the mouse stays away', async () => {
   await openApp('/review', { session: REVIEW });
   fireEvent.change(screen.getByLabelText('Find a name or role'), { target: { value: 'nobody' } });
-  const clear = button('Clear filter');
+  const clear = button('Show everyone');
   clear.focus();
   fireEvent.pointerDown(title());
   clear.blur();

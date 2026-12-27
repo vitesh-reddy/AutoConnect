@@ -6,7 +6,7 @@ import {
   STATE_LABEL,
   acceptedText,
   comparisonText,
-  emptyListText,
+  emptyList,
   latestSyncResult,
   mergeParams,
   parseListParams,
@@ -178,10 +178,18 @@ test('Sync now is only blocked for a reason the user can act on', () => {
   );
 });
 
-test('an empty list says whether nobody was invited or nothing matched', () => {
-  assert.match(emptyListText({ state: 'all', q: '', counts: { all: 0 } }), /^Nobody invited yet/);
-  assert.match(emptyListText({ state: 'pending', q: '', counts: { all: 0 } }), /^Nobody invited yet/);
-  assert.equal(emptyListText({ state: 'all', q: 'zed', counts: { all: 0 } }), 'Nobody matches “zed”.');
-  assert.equal(emptyListText({ state: 'pending', q: 'ana', counts: { all: 4 } }), 'Nobody matching “ana” is in “Still pending”.');
-  assert.equal(emptyListText({ state: 'unchecked', q: '', counts: { all: 4 } }), 'Nobody is in “Not checked yet”.');
+test('an empty list says why it is empty', () => {
+  const title = (options) => emptyList(options).title;
+  assert.equal(title({ state: 'all', q: '', counts: { all: 0 } }), 'Nobody invited yet');
+  assert.equal(title({ state: 'pending', q: '', counts: { all: 0 } }), 'Nobody invited yet');
+  assert.equal(title({ state: 'all', q: 'zed', counts: { all: 0 } }), 'Nobody matches “zed”');
+  assert.deepEqual(emptyList({ state: 'pending', q: 'ana', counts: { all: 4 } }), {
+    title: 'Nobody matches “ana”',
+    text: '4 people with another answer do.',
+  });
+  assert.equal(title({ state: 'unchecked', q: '', counts: { all: 4 } }), 'Everyone has an answer');
+  assert.deepEqual(emptyList({ state: 'pending', q: '', counts: { all: 4, unchecked: 1 } }), {
+    title: 'No invite is still pending',
+    text: '1 person has not been checked. Sync now finds out.',
+  });
 });

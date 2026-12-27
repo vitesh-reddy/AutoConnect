@@ -1,10 +1,13 @@
 import { useRef } from 'react';
 
-/** A way past a list of people for the keyboard, because Tab stops up to four times at each of them. */
-export default function SkipList({ children }) {
+/**
+ * A way past a list of people for the keyboard, because Tab stops up to four times at each of them.
+ * `isOff` fades a list that is about to be replaced and puts it out of reach.
+ */
+export default function SkipList({ children, isOff = false }) {
   const endRef = useRef(null);
   return (
-    <div>
+    <div className={isOff ? 'old' : ''} inert={isOff ? '' : undefined}>
       <button type="button" className="b skip-list" onClick={() => endRef.current.focus()}>
         Go past this list
       </button>

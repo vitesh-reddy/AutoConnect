@@ -49,7 +49,7 @@ function nextStep({ job, reviewData }) {
 export default function LandingPage() {
   const workbench = useWorkbench();
   const { isMenuOpen, openMenu } = useOutletContext();
-  const { dailyCount, dark, toggleTheme, runConfig } = workbench;
+  const { dailyCount, isCountKnown, dark, toggleTheme, runConfig } = workbench;
   const next = nextStep(workbench);
   const other = next.path === '/search' ? { path: '/guide', label: 'Read the guide' } : { path: '/search', label: 'Find people' };
 
@@ -88,7 +88,10 @@ export default function LandingPage() {
               </Link>
             </div>
             <p className="now">
-              {next.why} {dailyCount.sentLast24h} of {dailyCount.dailySoftLimit} invites sent in the last 24 hours.
+              {next.why}{' '}
+              {isCountKnown
+                ? `${dailyCount.sentLast24h} of ${dailyCount.dailySoftLimit} invites sent in the last 24 hours.`
+                : 'Counting the invites of the last 24 hours…'}
             </p>
           </div>
           <TryReview wait={`${runConfig.minDelaySec} to ${runConfig.maxDelaySec} seconds`} />

@@ -98,8 +98,8 @@ test('the focus ring on the yellow of the landing page is dark, and the usual on
 });
 
 test('both themes define the same tokens', () => {
-  // The font and the width of the sidebar have no theme, and text on yellow is dark in both.
-  const sameInBoth = ['ui', 'side', 'on-mark'];
+  // The font and the widths have no theme, and text on yellow is dark in both.
+  const sameInBoth = ['ui', 'side', 'page', 'on-mark'];
   const expected = Object.keys(light).filter((name) => !sameInBoth.includes(name));
   assert.deepEqual(Object.keys(darkOnly).filter((name) => !sameInBoth.includes(name)).sort(), expected.sort());
 });

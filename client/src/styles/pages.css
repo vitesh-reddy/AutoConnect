@@ -222,52 +222,82 @@
 }
 
 /* Dropdowns. `appearance: base-select` lets us draw the open list too; other browsers show their own list. */
-.box.pick {
+.pick {
+  position: relative;
+  display: inline-block;
+}
+
+.pick.small .box {
+  min-height: 30px;
+}
+
+.pick.small,
+.pick.small .box {
+  font-size: 14px;
+}
+
+.pick .box {
   appearance: none;
+  width: 100%;
   padding-right: 32px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: transparent; /* The words of the field are the ::after below. */
+  cursor: pointer;
+}
+
+.pick option {
+  color: var(--ink);
+}
+
+.pick::after {
+  content: attr(data-chosen);
+  content: attr(data-chosen) / ''; /* Drawn, but not read out: the field says it already. */
+  position: absolute;
+  inset: 0;
+  align-self: center;
+  height: fit-content;
+  margin-block: auto;
+  padding: 0 32px 0 11px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 540;
-  cursor: pointer;
-  background: var(--arrow) no-repeat right 11px center / 12px 8px var(--sheet);
+  background: var(--arrow) no-repeat right 11px center / 12px 8px;
+  pointer-events: none;
 }
 
-.box.pick:hover {
+.pick .box:hover {
   border-color: var(--ink);
 }
 
+/* A dropdown or a search box that hides people at the moment. */
+.pick.on .box,
+.box.find:not(:placeholder-shown) {
+  border: 2px solid var(--ink);
+  background-color: var(--plain-soft);
+}
+
+.pick.on::after,
+.box.find:not(:placeholder-shown) {
+  font-weight: 700;
+}
+
 @supports (appearance: base-select) {
-  .box.pick,
-  .box.pick::picker(select) {
+  .pick .box,
+  .pick .box::picker(select) {
     appearance: base-select;
   }
 
-  .box.pick {
-    align-items: center;
-    padding-right: 11px;
-    background: var(--sheet);
-  }
-
-  .box.pick:hover {
+  .pick .box:hover {
     background: var(--hover);
   }
 
-  .box.pick::picker-icon {
-    content: '';
-    flex: none;
-    width: 12px;
-    height: 8px;
-    margin-left: auto;
-    background: currentColor;
-    mask: var(--arrow) center / contain no-repeat;
+  .pick .box::picker-icon {
+    display: none;
   }
 
-  .box.pick:open::picker-icon {
-    rotate: 180deg;
-  }
-
-  .box.pick::picker(select) {
+  .pick .box::picker(select) {
     min-width: anchor-size(width);
     max-width: min(360px, 92vw);
     max-height: min(380px, 60dvh);
@@ -280,7 +310,7 @@
     box-shadow: 0 10px 28px rgb(0 0 0 / 0.22);
   }
 
-  .box.pick option {
+  .pick option {
     min-height: 36px;
     padding: 6px 10px;
     gap: 10px;
@@ -289,16 +319,16 @@
     white-space: normal;
   }
 
-  .box.pick option:is(:hover, :focus-visible) {
+  .pick option:is(:hover, :focus-visible) {
     background: var(--plain-soft);
     outline: 0;
   }
 
-  .box.pick option:checked {
+  .pick option:checked {
     font-weight: 680;
   }
 
-  .box.pick option::checkmark {
+  .pick option::checkmark {
     order: 1;
     margin-left: auto;
   }
@@ -404,7 +434,8 @@
 
 /* A page: title and its buttons, what narrows the list, the list. */
 .work {
-  max-width: 1320px;
+  max-width: var(--page);
+  margin-inline: auto;
   padding: 22px 32px 28px;
   display: flex;
   flex-direction: column;
@@ -443,6 +474,149 @@
 .sift .find {
   flex: 1 1 200px;
   max-width: 320px;
+}
+
+/* How many people the list below shows, and what hides the others. As high with filters as without. */
+.shown {
+  min-height: 42px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding-inline: 0;
+}
+
+.shown.filtered {
+  padding-inline: 12px;
+  border-color: var(--edge);
+  background: var(--plain-soft);
+}
+
+.shown p {
+  margin-right: 4px;
+}
+
+.shown b {
+  font-weight: 700;
+}
+
+.shown .b {
+  min-width: 0;
+  max-width: 340px;
+}
+
+.shown .b span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shown .b i {
+  font-size: 20px;
+  font-style: normal;
+  line-height: 14px;
+  translate: 0 -1px;
+}
+
+/* Nobody in a list: said in the middle of the place where the list would be. */
+.empty {
+  min-height: 230px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 20px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  text-align: center;
+}
+
+.empty h2 {
+  font-stretch: 80%;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.empty p {
+  max-width: 52ch;
+  color: var(--graphite);
+}
+
+.empty .line {
+  --gap: 8px;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+/* A list that is loading: a bar runs along its top, and the last rows fade until the new ones are here. */
+[aria-busy='true'] {
+  position: relative;
+}
+
+[aria-busy='true']::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--ink), transparent) 0 0 / 40% 100% no-repeat var(--rule);
+  animation: along 1.1s linear infinite;
+}
+
+.old {
+  opacity: 0.45;
+}
+
+@keyframes along {
+  from {
+    background-position: -70% 0;
+  }
+
+  to {
+    background-position: 170% 0;
+  }
+}
+
+.waiting {
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  overflow: clip;
+}
+
+.waiting li {
+  min-height: 53px;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding-inline: 16px;
+}
+
+.waiting li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.waiting i {
+  height: 12px;
+  max-width: 260px;
+  border-radius: 6px;
+  background: var(--plain-soft);
+}
+
+.waiting i:first-child {
+  height: 36px;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [aria-busy='true']::before {
+    background: var(--ink);
+    animation: none;
+  }
 }
 
 .sift .push {
@@ -766,7 +940,7 @@
 /* Guide: what each section is about on the left, its text on the right. The list of sections stays in view. */
 .guide {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 190px;
+  grid-template-columns: minmax(0, 900px) 190px;
   gap: 0 48px;
 }
 
@@ -1376,14 +1550,14 @@ section + section > .group-head {
   gap: 8px;
 }
 
-.selects .box {
+.selects .pick {
   flex: 1 1 140px;
   min-width: 0;
-  max-width: 184px;
+  max-width: 200px;
 }
 
-.box.auto {
-  width: auto;
+.selects .pick.on {
+  max-width: 260px;
 }
 
 .box.bad {
@@ -1397,7 +1571,8 @@ section + section > .group-head {
 }
 
 .foot > div {
-  max-width: 1320px;
+  max-width: var(--page);
+  margin-inline: auto;
   padding: 10px 32px;
   display: flex;
   flex-wrap: wrap;
@@ -1461,7 +1636,7 @@ section + section > .group-head {
   color: var(--on-ink);
 }
 
-.views-list {
+.pick.views-list {
   display: none;
 }
 
@@ -1552,7 +1727,8 @@ section + section > .group-head {
     flex-basis: 100%;
   }
 
-  .selects .box {
+  .selects .pick,
+  .selects .pick.on {
     max-width: none;
   }
 
@@ -1638,9 +1814,8 @@ section + section > .group-head {
     font-size: 14px;
   }
 
-  .selects .box {
+  .selects .pick {
     flex: 1 1 120px;
-    width: auto;
   }
 }
 
@@ -1752,6 +1927,10 @@ section + section > .group-head {
     font-size: 16px; /* Smaller text makes iPhones zoom in. */
   }
 
+  .pick {
+    font-size: 16px;
+  }
+
   .queue > li {
     grid-template-columns: 36px minmax(0, 1fr);
     gap: 6px 10px;
@@ -1809,7 +1988,7 @@ section + section > .group-head {
   }
 
   /* The field is half a screen wide, and its choices are longer than that. */
-  .sift .pick::picker(select) {
+  .sift .pick .box::picker(select) {
     min-width: max(anchor-size(width), 240px);
   }
 
@@ -1832,11 +2011,11 @@ section + section > .group-head {
     display: none;
   }
 
-  .views-list {
-    display: inline-flex;
+  .pick.views-list {
+    display: block;
   }
 
-  .sift:has(> .selects) .box {
+  .sift:has(> .selects) > .box {
     width: auto;
     min-width: 0;
     padding-inline: 10px;
@@ -2137,6 +2316,10 @@ section + section > .group-head {
     font-size: 14px;
   }
 
+  .pick {
+    font-size: 14px;
+  }
+
   .choice.either button {
     height: 34px;
   }
@@ -2320,5 +2503,34 @@ section + section > .group-head {
 @media (max-width: 380px) {
   .desk .foot .b.keep-right {
     flex: 0 1 70%;
+  }
+}
+
+@media (max-width: 350px) {
+  .people .acts .b {
+    font-size: 13px;
+  }
+}
+
+@media (forced-colors: active) {
+  /* These themes give every text a colour, also the transparent one of the field itself. So the field shows its own
+     words here, and what is drawn over it is only the arrow, as a sign that takes the colour of the theme. */
+  .pick::after {
+    content: '▼';
+    content: '▼' / '';
+    inset: 2px 2px 2px auto;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border-radius: 5px;
+    background: Canvas;
+    font-size: 10px;
+  }
+
+  .pick .box {
+    align-items: center;
   }
 }

@@ -39,7 +39,7 @@ const WORDS = {
   skipDialogConfirm: (n) => `Skip ${n} people`,
   removeDialog: (n) => `Remove ${n} people?`,
   removeDialogConfirm: (n) => `Remove ${n} people`,
-  empty: 'Nobody in History matches these filters.',
+  empty: 'Nobody matches these filters',
 };
 
 const ALL_COUNTS = ['sent', 'later', 'skipped', 'failed', 'accepted'];
@@ -81,20 +81,20 @@ async function openHistory(path = '/history', { people = PEOPLE, routes = {}, se
     const status = params.get('status') || 'all';
     const company = params.get('company') || '';
     const q = (params.get('q') || '').toLowerCase();
-    const found = db.filter(
+    const inAnyStatus = db.filter(
       (row) =>
-        (status === 'all' || row.status === status) &&
         (!company || (company === '__none__' ? !row.company : row.company === company)) &&
         row.name.toLowerCase().includes(q)
     );
+    const found = inAnyStatus.filter((row) => status === 'all' || row.status === status);
     return {
       items: found.slice((page - 1) * limit, page * limit),
       total: found.length,
       page,
       totalPages: Math.max(1, Math.ceil(found.length / limit)),
       counts: Object.fromEntries([
-        ['all', db.length],
-        ...ALL_COUNTS.map((name) => [name, db.filter((row) => row.status === name).length]),
+        ['all', inAnyStatus.length],
+        ...ALL_COUNTS.map((name) => [name, inAnyStatus.filter((row) => row.status === name).length]),
       ]),
       facets: {
         companies: [{ value: 'Acme', count: 5 }, { value: 'Globex', count: 1 }],
@@ -139,8 +139,8 @@ const press = (element, options) =>
     fireEvent.click(element, options);
   });
 const type = (element, value) => act(async () => fireEvent.change(element, { target: { value } }));
-/** The row is looked up again each time: its buttons are replaced while it asks for a confirmation. */
-const rowOf = (name) => [...document.querySelectorAll('tr, li')].find((row) => row.textContent.includes(name));
+/** The row is looked up again each time: its buttons are replaced while it asks for a confirmation. A faded row of the last list is out of reach. */
+const rowOf = (name) => [...document.querySelectorAll('tr, li')].find((row) => row.textContent.includes(name) && !row.closest('[inert]'));
 const inRow = (name, button) => within(rowOf(name)).getByRole('button', { name: button });
 const button = (name) => screen.getByRole('button', { name });
 const checkbox = (name) => screen.getByRole('checkbox', { name });
@@ -448,8 +448,86 @@ test('a link with filters opens with those filters, and Clear filters drops them
   assert.equal(screen.getByRole('searchbox', { name: WORDS.search }).value, 'zed');
   assert.ok(screen.getByText(WORDS.empty));
   await press(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
-  assert.deepEqual(urlParams(), {});
+  assert.deepEqual(urlParams(), { status: 'later' }, 'the status is a choice of its own');
+  await waitFor(() => assert.deepEqual(names(), ['Asha Verma', 'Ben Okafor', 'Chitra Nair']));
+});
+
+const shownLine = () => document.querySelector('.shown').textContent;
+
+test('a filter says on the page that it hides people, and each one can be taken off', async () => {
+  await openHistory();
+  assert.equal(shownLine(), '6 people');
+  await type(screen.getByRole('combobox', { name: WORDS.company }), 'Globex');
+  await waitFor(() => assert.deepEqual(names(), ['Ben Okafor']));
+  assert.match(shownLine(), /^1 of 6 people filtered by/);
+  assert.match(statusFilter('All').textContent, /^All 1$/, 'the number on the chosen status is the number of people listed');
+  assert.match(statusFilter('Failed').textContent, /^Failed 0$/);
+
+  await type(screen.getByRole('searchbox', { name: WORDS.search }), 'zed');
+  await waitFor(() => screen.getByText(WORDS.empty));
+  await press(button('Remove the filter Search: “zed”'));
+  await waitFor(() => assert.deepEqual(names(), ['Ben Okafor']));
+  assert.equal(screen.getByRole('searchbox', { name: WORDS.search }).value, '');
+
+  await press(button('Remove the filter Company: Globex'));
   await waitFor(() => assert.equal(names().length, PEOPLE.length));
+  assert.equal(shownLine(), '6 people');
+  assert.deepEqual(urlParams(), {});
+});
+
+test('a list that is loading says so, keeps the last rows out of reach, and an empty status explains itself', async () => {
+  const { routes, list } = await openHistory();
+  const slow = deferred();
+  routes['GET /api/profiles'] = (params) => slow.promise.then(() => list(params));
+  await press(statusFilter('Accepted'));
+  assert.equal(shownLine(), 'Loading people…');
+  const old = screen.getByRole('link', { name: 'Asha Verma' });
+  assert.ok(old.closest('[inert]'), 'the rows of the last list can still be used');
+  assert.equal(old.closest('[aria-busy]').getAttribute('aria-busy'), 'true');
+
+  await act(async () => slow.resolve());
+  await waitFor(() => screen.getByRole('heading', { name: 'Nobody has accepted yet' }));
+  assert.ok(!screen.queryByRole('link', { name: 'Asha Verma' }));
+  await press(button('Show everyone'));
+  await waitFor(() => assert.equal(names().length, PEOPLE.length));
+});
+
+test('sending to one person does not look like sending to everyone', async () => {
+  const slow = deferred();
+  const { routes } = await openHistory('/history?status=later');
+  routes['GET /api/automation/daily-count'] = () => slow.promise.then(() => ({ sentLast24h: 0, dailySoftLimit: 60 }));
+  await press(inRow('Asha Verma', 'Send invite'));
+  within(rowOf('Asha Verma')).getByText('Starting…');
+  button(WORDS.sendAll(3));
+  await act(async () => slow.resolve());
+});
+
+test('while the number of everyone saved is unknown, the line does not make one up', async () => {
+  const { routes, list } = await openHistory('/history?q=zed', { people: [] });
+  assert.match(shownLine(), /^0 (of 0 )?people filtered by/);
+  routes['GET /api/profiles'] = (params) => {
+    if (params.get('limit') === '1') throw new Error('No answer');
+    return list(params);
+  };
+  assert.doesNotMatch(shownLine(), /null/);
+});
+
+test('the person being changed says so until the row shows the change', async () => {
+  const slow = deferred();
+  const slowList = deferred();
+  const { routes, list } = await openHistory('/history?status=later', {
+    routes: { 'POST /api/profiles/bulk-update': () => slow.promise.then(() => ({ updatedCount: 1 })) },
+  });
+  routes['GET /api/profiles'] = (params) => slowList.promise.then(() => list(params));
+  await press(inRow('Asha Verma', 'Skip'));
+  within(rowOf('Asha Verma')).getByText('Saving…');
+  assert.ok(!within(rowOf('Ben Okafor')).queryByText('Saving…'));
+  await act(async () => slow.resolve());
+  within(rowOf('Asha Verma')).getByText('Saving…');
+  assert.ok(!screen.queryByText(/^Skipped 1/), 'it says that it is done while the row says that it is not');
+  await act(async () => slowList.resolve());
+  await waitFor(() => assert.ok(!screen.queryByText('Saving…')));
+  screen.getAllByText(/^Skipped 1/);
 });
 
 test('paging and rows per page live in the URL too', async () => {

@@ -4,11 +4,14 @@ import { api } from '../api/client.js';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
 import { jobPage } from '../context/jobState.js';
 import { useRunActions } from '../context/useRunActions.js';
+import Empty from '../components/Empty.jsx';
+import LoadingRows from '../components/LoadingRows.jsx';
 import Pager from '../components/Pager.jsx';
 import { Place, Who } from '../components/Person.jsx';
 import ProfileAvatar from '../components/ProfileAvatar.jsx';
 import RunFocus from '../components/RunFocus.jsx';
 import { RunAttention, RunPanel } from '../components/RunPanel.jsx';
+import ShownLine from '../components/ShownLine.jsx';
 import SkipList from '../components/SkipList.jsx';
 import WorkPage from '../components/WorkPage.jsx';
 import { formatDate, formatDateTime, runStatus } from './lib/format.js';
@@ -19,7 +22,7 @@ import {
   STATE_LABEL,
   acceptedText,
   comparisonText,
-  emptyListText,
+  emptyList,
   latestSyncResult,
   mergeParams,
   parseListParams,
@@ -28,10 +31,18 @@ import {
   syncBlockedReason,
   syncProgressView,
 } from './lib/connections.js';
+import { countOf } from './lib/runView.js';
 
 const LIVE_REFRESH_MS = 1000;
 
 const FILTER_LABEL = { all: 'Everyone' };
+const SHOWN_TEXT = {
+  all: (people) => people,
+  accepted: (people) => `${people} accepted`,
+  pending: (people) => `${people} still pending`,
+  not_pending: (people) => `${people} no longer pending`,
+  unchecked: (people) => `${people} not checked yet`,
+};
 
 /** The colour of each state's word. The others stay plain. */
 const STATE_LOOK = { accepted: 'accepted', pending: 'sent' };
@@ -166,7 +177,19 @@ export default function ConnectionsPage() {
 
   const isCurrent = data.listKey === listKey;
   const rows = isCurrent ? data.items : [];
+  const isLoaded = data.listKey !== ''; // Until then nothing is known: no counts, and no "No sync yet".
+  // While another list loads, the last one stays in place, faded and out of reach, so that nothing jumps.
+  const drawnRows = isCurrent ? rows : loadError ? [] : data.items;
   const hasActiveFilters = state !== 'all' || q.trim() !== '';
+
+  const listRef = useRef(null);
+  // Next is below a long list. The new page starts where a list starts.
+  const isNewPageRef = useRef(false);
+  useEffect(() => {
+    if (!isCurrent || !isNewPageRef.current) return;
+    isNewPageRef.current = false;
+    if (listRef.current?.getBoundingClientRect().top < 0) listRef.current.scrollIntoView({ block: 'start' });
+  }, [isCurrent]);
 
   const progress = syncProgressView(syncProgress);
   const blockedReason = syncBlockedReason({ dbConnected, browserReady, job });
@@ -183,6 +206,10 @@ export default function ConnectionsPage() {
   const isExplained = state === 'not_pending' || peopleCounts.not_pending > 0;
   const startSync = () => actions.attempt('start', 'Could not start the sync', startSyncJob);
 
+  const clearSearch = () => {
+    setSearchInput('');
+    updateParams({ q: '', page: 1 });
+  };
   const clearFilters = () => {
     setSearchInput('');
     updateParams({ state: 'all', q: '', page: 1 });
@@ -226,7 +253,7 @@ export default function ConnectionsPage() {
           <section className="panel" aria-label="Last sync">
             <div>
               <h2 ref={blockHeadingRef} tabIndex={-1}>
-                {result ? 'Last sync' : 'No sync yet'}
+                {result ? 'Last sync' : isLoaded || loadError ? 'No sync yet' : 'Loading the last sync…'}
               </h2>
               {result?.message && (
                 <p className={runStatus(result.status).isProblem ? 'error' : ''}>{result.message}</p>
@@ -262,7 +289,7 @@ export default function ConnectionsPage() {
                   aria-pressed={state === id}
                   onClick={() => updateParams({ state: id, page: 1 })}
                 >
-                  {FILTER_LABEL[id] ?? label} <span>{data.counts?.[id] ?? 0}</span>
+                  {FILTER_LABEL[id] ?? label} <span>{data.counts?.[id] ?? (isLoaded ? 0 : '–')}</span>
                 </button>
               ))}
             </div>
@@ -283,6 +310,19 @@ export default function ConnectionsPage() {
           </p>
         )}
 
+        {!isNobodyInvited && (
+          <ShownLine
+            text={
+              isCurrent
+                ? SHOWN_TEXT[state](countOf(data.total, 'person', 'people'))
+                : loadError
+                  ? 'Not loaded'
+                  : 'Loading people…'
+            }
+            filters={q ? [{ label: 'Search', value: `“${q}”`, onRemove: clearSearch }] : []}
+            onClear={clearSearch}
+          />
+        )}
         <p className="vh" role="status">
           {isCurrent && !loading && (data.total === 0 ? 'Nobody is shown' : `${rows.length} of ${data.total} shown`)}
         </p>
@@ -295,25 +335,28 @@ export default function ConnectionsPage() {
           </p>
         )}
 
-        <div aria-busy={loading}>
-          {!isCurrent && !loadError && <p className="quiet">Loading people…</p>}
+        <div ref={listRef} aria-busy={loading && !isCurrent}>
+          {!isLoaded && !loadError && <LoadingRows />}
           {isCurrent && rows.length === 0 && (
-            <div className="stack">
-              <p>{emptyListText({ state, q, counts: data.counts })}</p>
-              <div>
-                {hasActiveFilters ? (
-                  <button type="button" className="b" onClick={clearFilters}>
-                    Clear filters
-                  </button>
-                ) : (
-                  <Link to="/search" className="b main">
-                    Find people
-                  </Link>
-                )}
-              </div>
-            </div>
+            <Empty {...emptyList({ state, q, counts: data.counts })}>
+              {q && (
+                <button type="button" className="b main" onClick={clearSearch}>
+                  Clear search
+                </button>
+              )}
+              {hasActiveFilters && state !== 'all' && (
+                <button type="button" className="b" onClick={clearFilters}>
+                  Show everyone
+                </button>
+              )}
+              {!hasActiveFilters && (
+                <Link to="/search" className="b main">
+                  Find people
+                </Link>
+              )}
+            </Empty>
           )}
-          {rows.length > 0 && (
+          {drawnRows.length > 0 && (
             <>
               <div className="people plain asked cols" aria-hidden="true">
                 <span className="c-who">Person</span>
@@ -322,9 +365,9 @@ export default function ConnectionsPage() {
                 <span>Invited</span>
               </div>
               <section>
-                <SkipList>
+                <SkipList isOff={!isCurrent}>
                   <ul role="list" className="people plain asked" aria-label="People you invited">
-                    {rows.map((item) => (
+                    {drawnRows.map((item) => (
                       <InvitedPerson key={item._id} item={item} />
                     ))}
                   </ul>
@@ -341,7 +384,10 @@ export default function ConnectionsPage() {
             total={data.total}
             limit={limit}
             pageSizes={PAGE_SIZES}
-            onPage={(next) => updateParams({ page: next })}
+            onPage={(next) => {
+              isNewPageRef.current = true;
+              updateParams({ page: next });
+            }}
             onLimit={(next) => updateParams({ limit: next, page: 1 })}
           />
         )}

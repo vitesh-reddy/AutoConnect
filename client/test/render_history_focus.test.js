@@ -89,8 +89,9 @@ test('buttons that remove themselves hand the keyboard to the heading', async ()
   await press(button('Clear selection'));
   assertFocus(title(), 'the heading after Clear selection');
 
+  await act(async () => fireEvent.change(screen.getByRole('combobox', { name: 'Date' }), { target: { value: '7d' } }));
   await press(button('Clear filters'));
-  await waitFor(() => assert.ok(rowOf('Chitra Nair')));
+  await waitFor(() => assert.ok(!screen.queryByRole('button', { name: 'Clear filters' })));
   assertFocus(title(), 'the heading after Clear filters');
 
   await press(screen.getByRole('checkbox', { name: 'Select Asha Verma' }));

@@ -64,6 +64,7 @@ export default function HistoryRow({
   item,
   date,
   isQueued,
+  busyText,
   isPickable,
   isSelected,
   onSelect,
@@ -117,8 +118,8 @@ export default function HistoryRow({
       <Who person={item} />
       <Place person={item} />
       <div className="state">
-        <span className={`chip ${isQueued ? 'sent' : item.status}`}>
-          {isQueued ? 'In this run' : (STATES[item.status] ?? item.status)}
+        <span className={`chip ${busyText ? '' : isQueued ? 'sent' : item.status}`}>
+          {busyText || (isQueued ? 'In this run' : (STATES[item.status] ?? item.status))}
         </span>
         <span className="when" title={date ? formatDateTime(date) : undefined}>
           {formatDate(date)}
@@ -135,7 +136,7 @@ export default function HistoryRow({
           }}
         >
           <span>{question}</span>
-          <button type="button" className="b small red" disabled={!canChange} onClick={onRemove}>
+          <button type="button" className="b small red" data-writes disabled={!canChange} onClick={onRemove}>
             {removeName}
           </button>
           <button type="button" className="b small" ref={cancelRef} onClick={onCancel}>
@@ -152,6 +153,7 @@ export default function HistoryRow({
               className={`b small ${sends ? 'go' : ''}`}
               style={{ gridArea: COLUMNS[name] }}
               data-sends={sends}
+              data-writes={sends ? undefined : true}
               disabled={disabled}
               onClick={onClick}
             >

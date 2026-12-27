@@ -64,8 +64,10 @@ export function WorkbenchProvider({ children }) {
   const [dbConnected, setDbConnected] = useState(true);
   const [browserReady, setBrowserReady] = useState(true);
   const [checkingHealth, setCheckingHealth] = useState(false);
+  const [isHealthKnown, setIsHealthKnown] = useState(false); // Before the first answer the two above are only guesses.
   const [settings, setSettings] = useState(null);
   const [dailyCount, setDailyCount] = useState({ sentLast24h: 0, dailySoftLimit: 60 });
+  const [isCountKnown, setIsCountKnown] = useState(false);
   const [historyTotal, setHistoryTotal] = useState(null);
   const [recentRuns, setRecentRuns] = useState([]);
 
@@ -145,6 +147,7 @@ export function WorkbenchProvider({ children }) {
     try {
       const count = await api.getDailyCount();
       setDailyCount(count);
+      setIsCountKnown(true);
       return count;
     } catch {
       return null; // Surfaced by health guard.
@@ -303,7 +306,10 @@ export function WorkbenchProvider({ children }) {
       setSettings(s);
       setRunEdits((typed) => mergeRunEdits(stored, typed, s));
     }
-    if (d) setDailyCount(d);
+    if (d) {
+      setDailyCount(d);
+      setIsCountKnown(true);
+    }
     if (r) setRecentRuns(r.items || []);
     if (h) setHistoryTotal(h.counts?.all ?? h.total ?? 0);
   }, []);
@@ -313,6 +319,7 @@ export function WorkbenchProvider({ children }) {
       const connected = health.db === 'connected';
       setDbConnected(connected);
       setBrowserReady(health.browserReady !== false);
+      setIsHealthKnown(true);
       if (health.activeJob?.jobId && !jobRecordRef.current) {
         setActiveBatchProfiles([]); // Another tab started this run: the people kept here are from an earlier one.
         attachToJob(createJobRecord({ ...health.activeJob, label: 'Reconnected active run' }));
@@ -352,7 +359,9 @@ export function WorkbenchProvider({ children }) {
           await loadSettingsAndCounts(() => cancelled);
         }
       } catch {
-        if (!cancelled) setDbConnected(false);
+        if (cancelled) return;
+        setDbConnected(false);
+        setIsHealthKnown(true);
       }
     }
     boot();
@@ -492,9 +501,11 @@ export function WorkbenchProvider({ children }) {
     dbConnected,
     browserReady,
     checkingHealth,
+    isHealthKnown,
     refreshHealth,
     settings,
     dailyCount,
+    isCountKnown,
     historyTotal,
     recentRuns,
     dark,

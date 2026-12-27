@@ -26,6 +26,7 @@
   --red-soft: #fbe3e1;
   --plain-soft: #e8ecec;
   --side: 216px;
+  --page: 1760px; /* A page is never wider, and stands in the middle of a wider window. */
   --field: var(--mark); /* Behind the headline of the landing page */
   --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%231a1a1a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
@@ -337,6 +338,11 @@ input[type='checkbox']::after {
     forced-color-adjust: none;
     background: Highlight !important;
     color: HighlightText !important;
+  }
+
+  .pick.on .box,
+  .box.find:not(:placeholder-shown) {
+    border-color: Highlight;
   }
 
   .used > i {

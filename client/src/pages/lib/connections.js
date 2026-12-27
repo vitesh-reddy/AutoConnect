@@ -127,13 +127,36 @@ export function syncBlockedReason({ dbConnected, browserReady, job }) {
   return job ? `Wait for the active run on ${jobPage(job.type).name} to finish first.` : '';
 }
 
-/** `counts` follow the search but not the state filter. */
-export function emptyListText({ state, q, counts }) {
-  const search = q.trim();
-  if (!counts?.all) {
-    return search
-      ? `Nobody matches “${search}”.`
-      : 'Nobody invited yet. People appear here once you have sent them an invite.';
+const EMPTY_STATE = {
+  accepted: { title: 'Nobody has accepted yet' },
+  pending: { title: 'No invite is still pending' },
+  not_pending: {
+    title: 'No invite has disappeared',
+    text: 'People are listed here when their invite is gone from LinkedIn and you are not connected.',
+  },
+  unchecked: { title: 'Everyone has an answer', text: 'The last sync found where every invite stands.' },
+};
+
+/** Why the list is empty: { title, text }. `counts` follow the search box. */
+export function emptyList({ state, q, counts }) {
+  const { all = 0, unchecked = 0 } = counts ?? {};
+  if (q.trim()) {
+    return {
+      title: `Nobody matches “${q.trim()}”`,
+      text:
+        all > 0
+          ? `${plural(all, 'person', 'people')} with another answer ${all === 1 ? 'does' : 'do'}.`
+          : 'The search looks at names, headlines and companies.',
+    };
   }
-  return `Nobody ${search ? `matching “${search}” ` : ''}is in “${STATE_LABEL[state]}”.`;
+  if (all === 0) return { title: 'Nobody invited yet', text: 'People appear here once you have sent them an invite.' };
+  const { title, text } = EMPTY_STATE[state];
+  if (text) return { title, text };
+  return {
+    title,
+    text:
+      unchecked > 0
+        ? `${plural(unchecked, 'person has', 'people have')} not been checked. Sync now finds out.`
+        : 'Sync again later to see new answers.',
+  };
 }

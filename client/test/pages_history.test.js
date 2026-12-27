@@ -72,7 +72,8 @@ test('a trailing space is not a new search', () => {
 test('an active filter missing from the facets is still offered', () => {
   const options = [{ value: 'Acme', count: 2 }];
   assert.deepEqual(withCurrentOption(options, 'Globex').map((o) => o.value), ['Globex', 'Acme']);
-  assert.equal(withCurrentOption(options, 'Acme'), options);
+  assert.deepEqual(withCurrentOption(options, 'Acme'), options);
+  assert.deepEqual(withCurrentOption(options, 'acme'), [{ value: 'acme', count: 2 }], 'the filter ignores case, so this is no other company');
   assert.equal(withCurrentOption(options, ''), options);
   assert.equal(withCurrentOption(options, '__none__'), options);
 });

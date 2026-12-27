@@ -135,6 +135,32 @@ test('a quick second click at the same spot does not send, a later one does', as
   await waitFor(() => assert.deepEqual(sent, [['Ben Okafor']]));
 });
 
+test('a quick second click changes nobody else: not in History, not a choice in Review, and opens no profile', async () => {
+  const changes = [];
+  const routes = {
+    'POST /api/profiles/bulk-update': (_, body) => {
+      changes.push(body);
+      return { updatedCount: body.ids.length };
+    },
+  };
+  const app = await openWith('/history', LATER, { routes, session: REVIEW });
+  const heading = () => screen.getByRole('heading', { level: 1 });
+  await clickAt(heading(), 300, 200);
+  await clickAt(row('Asha Verma').getByRole('button', { name: 'Skip' }), 300, 200);
+  assert.deepEqual(changes, []);
+  const profile = screen.getByRole('link', { name: 'Asha Verma' });
+  assert.equal(fireEvent.click(profile, { detail: 2, clientX: 300, clientY: 200 }), false, 'the profile opens');
+
+  await app.goTo('/review');
+  const choice = () => screen.getByRole('group', { name: 'Decision for Asha Verma' });
+  await clickAt(heading(), 300, 200);
+  await clickAt(within(choice()).getByRole('button', { name: 'Later' }), 300, 200);
+  assert.equal(within(choice()).getByRole('button', { pressed: true }).textContent, 'Send');
+  await wait(720);
+  await clickAt(within(choice()).getByRole('button', { name: 'Later' }), 300, 200);
+  assert.equal(within(choice()).getByRole('button', { pressed: true }).textContent, 'Later');
+});
+
 test('a quick click somewhere else sends', async () => {
   const { sent } = await openWith('/history', LATER);
   await clickAt(removeOf('Asha Verma'), 300, 200);

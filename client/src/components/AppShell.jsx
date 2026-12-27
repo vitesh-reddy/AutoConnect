@@ -30,14 +30,14 @@ function PageLinks({ onNavigate }) {
 }
 
 function SystemStatus() {
-  const { dbConnected, browserReady, dailyCount, dark, toggleTheme } = useWorkbench();
+  const { dbConnected, browserReady, isHealthKnown, dailyCount, isCountKnown, dark, toggleTheme } = useWorkbench();
   const { sentLast24h: used, dailySoftLimit: limit } = dailyCount;
   return (
     <div className="facts">
       <p>
         <span>Invites in 24 hours</span>
         <b>
-          {used} of {limit}
+          {isCountKnown ? `${used} of ${limit}` : '…'}
         </b>
       </p>
       <div className="used" aria-hidden="true">
@@ -45,11 +45,15 @@ function SystemStatus() {
       </div>
       <p>
         <span>Database</span>
-        <b className={dbConnected ? '' : 'bad'}>{dbConnected ? 'Connected' : 'Not connected'}</b>
+        <b className={dbConnected ? '' : 'bad'}>
+          {!isHealthKnown ? 'Checking…' : dbConnected ? 'Connected' : 'Not connected'}
+        </b>
       </p>
       <p>
         <span>Browser</span>
-        <b className={browserReady === false ? 'bad' : ''}>{browserReady === false ? 'Not installed' : 'Ready'}</b>
+        <b className={browserReady ? '' : 'bad'}>
+          {!isHealthKnown ? 'Checking…' : browserReady ? 'Ready' : 'Not installed'}
+        </b>
       </p>
       <button type="button" className="b small" onClick={toggleTheme}>
         {dark ? 'Use light theme' : 'Use dark theme'}
@@ -73,7 +77,7 @@ function ProblemBar({ children }) {
 }
 
 export default function AppShell() {
-  const { dbConnected, browserReady, dailyCount } = useWorkbench();
+  const { dbConnected, browserReady, dailyCount, isCountKnown } = useWorkbench();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [barSlot, setBarSlot] = useState(null); // Where the open page puts its own bar, above the run.
   const { dialogRef: menuRef } = useSmallScreenDialog(isMenuOpen, () => setIsMenuOpen(false));
@@ -137,7 +141,7 @@ export default function AppShell() {
               AutoConnect
             </Link>
             <span className="usage">
-              {dailyCount.sentLast24h} of {dailyCount.dailySoftLimit} invites
+              {isCountKnown && `${dailyCount.sentLast24h} of ${dailyCount.dailySoftLimit} invites`}
             </span>
           </header>
         )}

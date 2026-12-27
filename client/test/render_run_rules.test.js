@@ -41,7 +41,7 @@ test('a new search empties Review as soon as it has started, before it finds any
 
   assert.equal(sessionStorage.getItem(QUEUE_KEY), null, 'a reload would bring the previous people back');
   await app.goTo('/review');
-  screen.getByText(/^Nobody to review yet\./);
+  screen.getByRole('heading', { name: 'Nobody to review yet' });
   assert.ok(!screen.queryByRole('list', { name: 'People to review' }));
 });
 

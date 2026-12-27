@@ -21,40 +21,47 @@ function companyChoices({ companies, blankCompanyCount }, chosen) {
   ];
 }
 
-const locationChoices = ({ locations }, chosen) => [
+const locationChoices = ({ locations, blankLocationCount }, chosen) => [
   { value: ANY, label: 'All locations' },
   ...facetChoices(locations, chosen),
-  { value: NONE, label: 'No location' },
+  { value: NONE, label: `No location${blankLocationCount >= 0 ? ` (${blankLocationCount})` : ''}` },
 ];
 
 /** Who the list shows, in what order and in what groups. `onChange` gets the changed part of the URL. */
-export default function HistoryFilters({ statuses, counts, facets, ranges, sorts, views, chosen, onChange, search, end }) {
+export default function HistoryFilters({ statuses, counts, facets, ranges, sorts, views, chosen, onChange, search }) {
   const change = (key) => (value) => onChange({ [key]: value, page: 1 });
   return (
     <div className="sift">
       <div className="kinds six" role="group" aria-label="Status">
         {statuses.map(({ id, label }) => (
           <button key={id} type="button" aria-pressed={id === chosen.status} onClick={() => change('status')(id)}>
-            {label} <span>{counts?.[id]}</span>
+            {label} <span>{counts?.[id] ?? '–'}</span>
           </button>
         ))}
       </div>
       {search}
-      {end}
       <div className="selects">
         <Select
           label="Company"
           value={chosen.company}
+          isFilter={Boolean(chosen.company)}
           options={companyChoices(facets, chosen.company)}
           onChange={change('company')}
         />
         <Select
           label="Location"
           value={chosen.location}
+          isFilter={Boolean(chosen.location)}
           options={locationChoices(facets, chosen.location)}
           onChange={change('location')}
         />
-        <Select label="Date" value={chosen.range} options={choices(ranges)} onChange={change('range')} />
+        <Select
+          label="Date"
+          value={chosen.range}
+          isFilter={chosen.range !== 'all'}
+          options={choices(ranges)}
+          onChange={change('range')}
+        />
         <Select label="Order" value={chosen.sort} options={choices(sorts)} onChange={change('sort')} />
       </div>
       {/* One click where there is room for buttons, a list where there is not. Only one of them is ever shown. */}

@@ -3,12 +3,15 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
 import ConfirmModal from '../components/ConfirmModal.jsx';
+import Empty from '../components/Empty.jsx';
 import HistoryCheckbox from '../components/HistoryCheckbox.jsx';
 import HistoryFilters from '../components/HistoryFilters.jsx';
 import HistoryRow from '../components/HistoryRow.jsx';
 import HistorySelection from '../components/HistorySelection.jsx';
+import LoadingRows from '../components/LoadingRows.jsx';
 import Pager from '../components/Pager.jsx';
 import PastRunsDrawer from '../components/PastRunsDrawer.jsx';
+import ShownLine from '../components/ShownLine.jsx';
 import SkipList from '../components/SkipList.jsx';
 import SoftCapModal from '../components/SoftCapModal.jsx';
 import WorkPage from '../components/WorkPage.jsx';
@@ -43,6 +46,15 @@ const HEADINGS = {
   later: (n) => `${countOf(n, 'person', 'people')} saved for later`,
   skipped: (n) => `${countOf(n, 'person', 'people')} skipped`,
   failed: (n) => `${countOf(n, 'person', 'people')} whose invite failed`,
+};
+
+/** What an empty status says. */
+const NOBODY = {
+  sent: { title: 'No invites waiting', text: 'People you invite are listed here until they accept.' },
+  accepted: { title: 'Nobody has accepted yet', text: 'Sync now on Connections finds out who has.' },
+  later: { title: 'Nobody saved for later', text: 'Choose Later for a person in Review to keep them here.' },
+  skipped: { title: 'Nobody skipped', text: 'Choose Skip for a person in Review to leave them out of later searches.' },
+  failed: { title: 'No failed invites', text: 'An invite that could not be sent is listed here, with the reason.' },
 };
 
 /** The two lists that can be sent as a whole. `runLabel` names the run in Activity and Past runs. */
@@ -102,6 +114,7 @@ export default function HistoryPage() {
     refreshDailyCount,
     startSendJob,
     refreshHistoryCount,
+    historyTotal,
   } = useWorkbench();
 
   const statusParam = STATUS_TABS.some((t) => t.id === searchParams.get('status'))
@@ -148,6 +161,7 @@ export default function HistoryPage() {
   });
   const [loading, setLoading] = useState(false);
   const [bulkLoading, setBulkLoading] = useState(false);
+  const [busy, setBusy] = useState(null); // { ids, text, isAll }: the people whom the action under way is about
   const [bulkNotice, setBulkNotice] = useState(null); // { text, complete }
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -279,6 +293,14 @@ export default function HistoryPage() {
   const rows = useMemo(() => (isCurrent ? data.items : []), [isCurrent, data.items]);
   const total = isCurrent ? data.total : 0;
 
+  // Next is below a long list. The new page starts where a list starts.
+  const isNewPageRef = useRef(false);
+  useEffect(() => {
+    if (!isCurrent || !isNewPageRef.current) return;
+    isNewPageRef.current = false;
+    if (listRef.current?.getBoundingClientRect().top < 0) listRef.current.scrollIntoView({ block: 'start' });
+  }, [isCurrent]);
+
   // The run has already picked these people: skipping or removing them here would not stop their invites.
   const queuedUrls = useMemo(
     () => new Set(job?.type === 'send' ? activeBatchProfiles.map((p) => p.profileUrl) : []),
@@ -289,25 +311,31 @@ export default function HistoryPage() {
     [queuedUrls]
   );
 
-  const hasActiveFilters = Boolean(
-    statusParam !== 'all' ||
-      companyParam ||
-      locationParam ||
-      rangeParam !== 'all' ||
-      queryParam
-  );
-
-  const clearAllFilters = () => {
-    setSearchInput('');
-    updateParams({
-      status: 'all',
-      company: '',
-      location: '',
-      range: 'all',
-      q: '',
-      page: 1,
-    });
+  // The status is not one of them: its button is filled in, and "All" is one click away.
+  const filterOff = (patch) => () => {
+    rememberFocus();
+    if ('q' in patch) setSearchInput('');
+    updateParams({ ...patch, page: 1 });
   };
+  const filters = [
+    queryParam && { label: 'Search', value: `“${queryParam}”`, onRemove: filterOff({ q: '' }) },
+    companyParam && {
+      label: 'Company',
+      value: companyParam === '__none__' ? 'none' : companyParam,
+      onRemove: filterOff({ company: '' }),
+    },
+    locationParam && {
+      label: 'Location',
+      value: locationParam === '__none__' ? 'none' : locationParam,
+      onRemove: filterOff({ location: '' }),
+    },
+    rangeParam !== 'all' && {
+      label: 'Date',
+      value: DATE_RANGES.find(({ id }) => id === rangeParam).label,
+      onRemove: filterOff({ range: 'all' }),
+    },
+  ].filter(Boolean);
+  const clearFilters = filterOff({ company: '', location: '', range: 'all', q: '' });
 
   const openPastRuns = async () => {
     setDrawerOpen(true);
@@ -358,10 +386,11 @@ export default function HistoryPage() {
   };
 
   /** One action at a time: a double click must not send, skip or remove twice. Resolves true on success. */
-  const runExclusive = async (action) => {
+  const runExclusive = async (action, items = [], text = 'Saving…', isAll = false) => {
     if (busyRef.current) return false;
     busyRef.current = true;
     rememberFocus();
+    setBusy({ ids: new Set(items.map((item) => item._id)), text, isAll });
     setBulkLoading(true);
     setError('');
     setBulkNotice(null);
@@ -374,38 +403,40 @@ export default function HistoryPage() {
     } finally {
       busyRef.current = false;
       setBulkLoading(false);
+      setBusy(null);
     }
   };
 
-  const finishAction = (verb, done, items, suffix) => {
+  /** Waits for the new list, so that a changed person says "Saving…" until the row shows the change. */
+  const finishAction = async (verb, done, items, suffix) => {
+    refreshHistoryCount();
+    await refreshList();
     // It stays until the next action. If it went by itself, the filters below it would move under the pointer.
     setBulkNotice({ text: bulkResultMessage(verb, done, items.length, suffix), complete: done >= items.length });
     setSelectedIds((prev) => new Set([...prev].filter((id) => !items.some((item) => item._id === id))));
-    refreshList();
-    refreshHistoryCount();
   };
 
   // Single rows use the bulk routes too: those refuse a row that was sent or accepted after this list loaded.
   const moveToLater = (items) =>
     runExclusive(async () => {
       const res = await api.bulkUpdateProfiles({ ids: items.map((r) => r._id), status: 'later' });
-      finishAction('Moved', res.updatedCount, items, ' to Later');
-    });
+      await finishAction('Moved', res.updatedCount, items, ' to Later');
+    }, items);
 
   const moveToSkipped = (items, skipNote = '') =>
     runExclusive(async () => {
       const payload = { ids: items.map((r) => r._id), status: 'skipped' };
       if (skipNote) payload.skipNote = skipNote;
       const res = await api.bulkUpdateProfiles(payload);
-      finishAction('Skipped', res.updatedCount, items);
-    });
+      await finishAction('Skipped', res.updatedCount, items);
+    }, items);
 
   const removeRows = (items) =>
     runExclusive(async () => {
       const res = await api.bulkDeleteProfiles(items.map((r) => r._id));
       setConfirmRemoveId(null);
-      finishAction('Removed', res.deletedCount, items);
-    });
+      await finishAction('Removed', res.deletedCount, items);
+    }, items);
 
   const executeSend = ({ items, label, listParams }) =>
     runExclusive(async () => {
@@ -427,7 +458,7 @@ export default function HistoryPage() {
         fromReview: false,
       });
       navigate('/activity');
-    });
+    }, items, 'Starting…');
 
   const sendProfilesNow = async (items, label, listParams = { ...query, page: pageParam, limit: limitParam }) => {
     if (items.length === 0) return;
@@ -439,7 +470,7 @@ export default function HistoryPage() {
       const usage = { sentLast24h, dailySoftLimit: runConfig.dailySoftLimit };
       // startSendJob reports invalid settings; a limit that is not a number can't be compared here.
       overCap = !sendSettingsError(runConfig) && exceedsSoftCap(usage, items.length);
-    });
+    }, items, 'Starting…');
     if (!checked) return;
     if (overCap) setPendingSend(send);
     else await executeSend(send);
@@ -455,14 +486,17 @@ export default function HistoryPage() {
         throw new Error('Nothing was sent: this list has changed since it loaded. Check the updated count, then send again.');
       }
       items = res.items;
-    });
+    }, rows, 'Starting…', true);
     await sendProfilesNow(items, label, listParams);
   };
 
+  // While another list loads, the last one stays in place, faded and out of reach. Nothing jumps, and no action can
+  // meet a person who is not in the list that was asked for, because everything else works with `rows`.
+  const drawnRows = isCurrent ? rows : loadError ? [] : data.items;
   const groupedSections = useMemo(() => {
-    if (viewParam === 'list') return [{ key: 'all', label: '', items: rows }];
+    if (viewParam === 'list') return [{ key: 'all', label: '', items: drawnRows }];
     const map = new Map();
-    for (const item of rows) {
+    for (const item of drawnRows) {
       const label =
         viewParam === 'company'
           ? item.company || 'No company listed'
@@ -471,17 +505,18 @@ export default function HistoryPage() {
       map.get(label).push(item);
     }
     return [...map.entries()].map(([label, items]) => ({ key: label, label, items }));
-  }, [rows, viewParam]);
+  }, [drawnRows, viewParam]);
 
   const orderedActionableIds = useMemo(() => {
     const ids = [];
+    if (!isCurrent) return ids;
     for (const section of groupedSections) {
       for (const item of section.items) {
         if (canEdit(item)) ids.push(item._id);
       }
     }
     return ids;
-  }, [groupedSections, canEdit]);
+  }, [groupedSections, isCurrent, canEdit]);
 
   const selectedRows = useMemo(
     () => rows.filter((item) => canEdit(item) && selectedIds.has(item._id)),
@@ -612,7 +647,8 @@ export default function HistoryPage() {
     clearSelection();
   };
 
-  const isPickable = rows.some(isActionable);
+  const isPickable = drawnRows.some(isActionable);
+  const drawnStatus = isCurrent ? statusParam : (data.query?.status ?? 'all'); // Each status has its own columns.
 
   const rowActions = (item) => {
     const later = { name: 'Later', disabled: !canChange, onClick: () => moveToLater([item]) };
@@ -636,6 +672,7 @@ export default function HistoryPage() {
       item={item}
       date={getItemDate(item)}
       isQueued={isActionable(item) && queuedUrls.has(item.profileUrl)}
+      busyText={busy?.ids.has(item._id) ? busy.text : ''}
       isPickable={isPickable}
       isSelected={selectedIds.has(item._id)}
       onSelect={(shiftKey) => toggleRowSelection(item._id, shiftKey)}
@@ -678,7 +715,7 @@ export default function HistoryPage() {
             </span>
           </div>
         )}
-        <ul className={`people ${statusParam} ${isPickable ? '' : 'plain'}`} role="list" aria-label={label || 'People in History'}>
+        <ul className={`people ${drawnStatus} ${isPickable ? '' : 'plain'}`} role="list" aria-label={label || 'People in History'}>
           {items.map(renderRow)}
         </ul>
       </section>
@@ -686,18 +723,49 @@ export default function HistoryPage() {
   };
 
   const isEmpty = isCurrent && rows.length === 0;
-  const clearFiltersButton = (
-    <button
-      type="button"
-      className="b"
-      onClick={() => {
-        rememberFocus();
-        clearAllFilters();
-      }}
-    >
-      Clear filters
-    </button>
-  );
+  const renderEmpty = () => {
+    if (filters.length > 0) {
+      const elsewhere = statusParam !== 'all' && data.counts?.all > 0;
+      return (
+        <Empty
+          title="Nobody matches these filters"
+          text={`Filtered by ${filters.map(({ label, value }) => `${label.toLowerCase()} ${value}`).join(', ')}.`}
+        >
+          <button type="button" className="b main" onClick={clearFilters}>
+            Clear filters
+          </button>
+          {elsewhere && (
+            <button type="button" className="b" onClick={filterOff({ status: 'all' })}>
+              Show every status
+            </button>
+          )}
+        </Empty>
+      );
+    }
+    if (statusParam !== 'all' && historyTotal !== 0) {
+      return (
+        <Empty title={NOBODY[statusParam].title} text={NOBODY[statusParam].text}>
+          <button type="button" className="b" onClick={filterOff({ status: 'all' })}>
+            Show everyone
+          </button>
+        </Empty>
+      );
+    }
+    return (
+      <Empty title="Nobody here yet" text="Everyone you invite, save for later or skip is listed here.">
+        <Link className="b main" to="/search">
+          Find people
+        </Link>
+      </Empty>
+    );
+  };
+  const shownText = isCurrent
+    ? filters.length > 0 && statusParam === 'all' && historyTotal !== null && historyTotal >= total
+      ? `${total} of ${countOf(historyTotal, 'person', 'people')}`
+      : HEADINGS[statusParam](total)
+    : loadError
+      ? 'Not loaded'
+      : 'Loading people…';
 
   const sendAll = total > 0 && SEND_ALL[statusParam];
   const sendAllLabel = sendAll && sendAllText(sendAll.verb, total);
@@ -760,7 +828,7 @@ export default function HistoryPage() {
             History
           </h1>
           <p className="sub">
-            {isCurrent && `${HEADINGS[statusParam](total)}.`}
+            Everyone you invited, saved for later or skipped.
             {sendAll && total > rows.length && ` “${sendAllLabel}” covers every page.`}
             {sendAll && total > MAX_PER_RUN && ` One run sends up to ${MAX_PER_RUN}.`}
             {sendNote && rows.some((item) => pickSendable([item]).length > 0) && ` ${sendNote}`}
@@ -773,7 +841,7 @@ export default function HistoryPage() {
               disabled={!canSend}
               onClick={() => handleSendAllForStatus(statusParam, sendAll.runLabel)}
             >
-              {sendAllLabel}
+              {busy?.isAll ? busy.text : sendAllLabel}
             </button>
           )}
           <button type="button" className="b" onClick={openPastRuns}>
@@ -807,9 +875,9 @@ export default function HistoryPage() {
               onChange={(e) => setSearchInput(e.target.value)}
             />
           }
-          end={hasActiveFilters && !isEmpty && clearFiltersButton}
         />
 
+        <ShownLine text={shownText} filters={filters} onClear={clearFilters} />
         <p className="vh" role="status">
           {isCurrent && !loading && (total === 0 ? 'Nobody is shown' : `${rows.length} of ${total} shown`)}
         </p>
@@ -832,29 +900,12 @@ export default function HistoryPage() {
           </p>
         )}
 
-        <div className="stay-put" ref={listRef} aria-busy={loading || bulkLoading}>
-          {!isCurrent && !loadError && <p className="quiet">Loading people…</p>}
-          {isEmpty && (
-            <div className="stack">
-              <p>
-                {hasActiveFilters
-                  ? 'Nobody in History matches these filters.'
-                  : 'Everyone you invite, save for later or skip is listed here.'}
-              </p>
-              <div>
-                {hasActiveFilters ? (
-                  clearFiltersButton
-                ) : (
-                  <Link className="b main" to="/search">
-                    Find people
-                  </Link>
-                )}
-              </div>
-            </div>
-          )}
-          {rows.length > 0 && (
-            <SkipList>
-              <div className={`people cols ${statusParam} ${isPickable ? '' : 'plain'}`}>
+        <div className="stay-put" ref={listRef} aria-busy={bulkLoading || (loading && !isCurrent)}>
+          {!data.listKey && !loadError && <LoadingRows />}
+          {isEmpty && renderEmpty()}
+          {drawnRows.length > 0 && (
+            <SkipList isOff={!isCurrent}>
+              <div className={`people cols ${drawnStatus} ${isPickable ? '' : 'plain'}`}>
                 {isPickable && (
                   <label className="tickbox">
                     <HistoryCheckbox ids={orderedActionableIds} selectedIds={selectedIds} onToggle={toggleIds} />
@@ -882,6 +933,7 @@ export default function HistoryPage() {
             pageSizes={LIMIT_OPTIONS}
             onPage={(page) => {
               rememberFocus();
+              isNewPageRef.current = true;
               updateParams({ page });
             }}
             onLimit={(limit) => updateParams({ limit, page: 1 })}
