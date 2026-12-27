@@ -76,23 +76,43 @@ async function openPage() {
   fs.mkdirSync(env.userDataDir, { recursive: true });
   log.info('Launching persistent Chromium context', { userDataDir: env.userDataDir, executablePath: status.executablePath });
 
-  const context = await chromium.launchPersistentContext(env.userDataDir, {
-    headless: false,
-    viewport: null,
-    args: ['--start-maximized'],
-    // Playwright's own Ctrl+C handler exits the process before the ordered shutdown
-    // (services/shutdown.js) has finished. That shutdown closes this browser.
-    handleSIGINT: false,
-    handleSIGTERM: false,
-    handleSIGHUP: false,
-  });
-  activeContext = context;
-  context.on('close', () => {
-    log.debug('Chromium context closed event');
-    forgetContext(context);
-  });
+  let context;
+  try {
+    context = await chromium.launchPersistentContext(env.userDataDir, {
+      headless: false,
+      viewport: null,
+      args: ['--start-maximized'],
+      // Playwright's own Ctrl+C handler exits the process before the ordered shutdown
+      // (services/shutdown.js) has finished. That shutdown closes this browser.
+      handleSIGINT: false,
+      handleSIGTERM: false,
+      handleSIGHUP: false,
+    });
+    activeContext = context;
+    context.on('close', () => {
+      log.debug('Chromium context closed event');
+      forgetContext(context);
+    });
+    return await firstOpenPage();
+  } catch (err) {
+    log.error('Could not open Chromium', { userDataDir: env.userDataDir, error: err });
+    if (context) {
+      forgetContext(context);
+      // A half-open browser would keep the profile folder locked and fail the next launch too.
+      await context.close().catch(() => {});
+    }
+    throw launchFailedError();
+  }
+}
 
-  return firstOpenPage();
+/** Playwright's own launch error is pages of command-line flags, so the user gets this instead. */
+function launchFailedError() {
+  const err = new Error(
+    'Chrome closed while it was opening. Please try again. If it keeps happening, the saved browser profile may be damaged: rename the "playwright-profile" folder and log in to LinkedIn again.'
+  );
+  err.status = 500;
+  err.code = 'BROWSER_LAUNCH_FAILED';
+  return err;
 }
 
 async function firstOpenPage() {

@@ -2,10 +2,12 @@
 import '../test-helpers/testEnv.js';
 import test, { afterEach, beforeEach, describe, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { setImmediate as tick } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { closeBrowser, getBrowserPage } from '../automation/browser.js';
+import { env } from '../config/env.js';
 
 const CLOSED = 'Target page, context or browser has been closed';
 
@@ -66,6 +68,7 @@ beforeEach(() => {
     if (plan.fail) throw new Error(plan.fail);
     const context = new FakeContext(`context ${launched.length + 1}`, plan);
     launched.push(context);
+    if (plan.diesOnStart) context.die({ event: false });
     return context;
   });
 });
@@ -156,12 +159,30 @@ describe('closing and reopening', () => {
     assert.equal((await opening).page.context, 'context 2');
   });
 
-  test('a failed launch is reported and does not block the next one', async () => {
-    plans[0] = { fail: 'could not start' };
-    await assert.rejects(getBrowserPage(), /could not start/);
+  test('REQ-NF06: a failed launch is reported in plain words and does not block the next one', async () => {
+    plans[0] = { fail: 'launchPersistentContext: could not start' };
+    await assert.rejects(getBrowserPage(), isLaunchFailure);
     assert.equal((await getBrowserPage()).page.context, 'context 1');
   });
+
+  test('REQ-NF06: a browser that closes while opening is a launch failure, and its details go to the log', async () => {
+    plans[0] = { diesOnStart: true };
+    await assert.rejects(getBrowserPage(), isLaunchFailure);
+    assert.match(fs.readFileSync(env.logFile, 'utf8'), /Could not open Chromium.*has been closed/s);
+    assert.ok(fs.existsSync(env.userDataDir), 'the profile folder is never removed or renamed');
+    assert.equal((await getBrowserPage()).page.context, 'context 2');
+  });
 });
+
+function isLaunchFailure(err) {
+  assert.equal(err.code, 'BROWSER_LAUNCH_FAILED');
+  assert.equal(err.status, 500);
+  assert.match(err.message, /try again/i);
+  assert.match(err.message, /rename the "playwright-profile" folder/);
+  assert.match(err.message, /log in to LinkedIn again/);
+  assert.doesNotMatch(err.message, /could not start|launchPersistentContext|has been closed/);
+  return true;
+}
 
 function deferred() {
   let resolve;

@@ -16,6 +16,15 @@ export function isAuthGateUrl(rawUrl) {
   }
 }
 
+/** First part of the path only: while signing in the user can open anyone's profile, and that must not reach the log. */
+function pageKind(rawUrl) {
+  try {
+    return `/${new URL(rawUrl).pathname.split('/')[1]}`;
+  } catch {
+    return 'unknown';
+  }
+}
+
 /**
  * Inspects the active page for login walls, 2FA checkpoints, or visible CAPTCHA frames.
  * @param {import('playwright').Page} page
@@ -58,13 +67,13 @@ export async function ensureAuthenticated(page, { signal, requestManualAttention
     const issue = await detectCheckpoint(page, waitScale);
     if (!issue) return paused;
 
-    log.warn('Checkpoint detected', { reason: issue.reason, url: page.url() });
+    log.warn('Checkpoint detected', { reason: issue.reason, page: pageKind(page.url()) });
     paused = true;
     await requestManualAttention(issue);
     if (signal?.aborted) throw createAbortError();
 
     // Give LinkedIn a moment to finish redirecting after manual completion.
     await page.waitForTimeout(800 * waitScale);
-    log.debug('Re-checking page after manual resume', { url: page.url() });
+    log.debug('Re-checking page after manual resume', { page: pageKind(page.url()) });
   }
 }

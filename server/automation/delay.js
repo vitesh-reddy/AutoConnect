@@ -4,6 +4,25 @@ export function createAbortError(message = 'Job aborted by user.') {
   return err;
 }
 
+/**
+ * Runs `work`, but stops waiting for it when `signal` fires: Playwright cannot take back a call into a
+ * page that is frozen.
+ */
+export async function untilAborted(signal, work) {
+  if (signal?.aborted) throw createAbortError();
+  if (!signal) return work();
+  let onAbort;
+  const aborted = new Promise((_, reject) => {
+    onAbort = () => reject(createAbortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([work(), aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
 export function randomIntInclusive(min, max) {
   const lo = Math.ceil(Math.min(min, max));
   const hi = Math.floor(Math.max(min, max));
