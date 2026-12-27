@@ -591,9 +591,9 @@ const labels = (name) => commands(name).map((el) => el.textContent);
 const columns = (name) => commands(name).map((el) => el.style.gridArea);
 /** The columns that the style sheet gives the buttons of a row. The tests do not load it, so it is read here. */
 function columnsInStyles(selector) {
-  const css = fs.readFileSync(new URL('../src/styles/pages.css', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../src/styles/people-columns.css', import.meta.url), 'utf8');
   const start = css.indexOf(`\n${selector} {`);
-  assert.ok(start >= 0, `pages.css has no rule for ${selector}`);
+  assert.ok(start >= 0, `people-columns.css has no rule for ${selector}`);
   return css
     .slice(start, css.indexOf('}', start))
     .match(/grid-template: '([^']+)'/)[1]

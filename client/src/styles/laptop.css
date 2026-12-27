@@ -1,0 +1,215 @@
+/* A 14-inch laptop at 1920 x 1080 with 150% scaling leaves about 1280 x 585 for the page, and the usual sizes look a
+   fifth larger there. So everything is a step smaller. */
+@media (min-width: 881px) and (max-width: 1400px), (min-width: 881px) and (max-height: 680px) {
+  .app.desk {
+    --side: 196px;
+    font-size: 14px;
+  }
+
+  .side {
+    gap: 14px;
+    padding: 16px 0 14px 10px;
+  }
+
+  .side .brand {
+    font-size: 22px;
+  }
+
+  .side nav {
+    gap: 12px;
+  }
+
+  .side .group a {
+    min-height: 34px;
+  }
+
+  .desk .b,
+  .box,
+  .kinds button,
+  .choice.either button {
+    min-height: 34px;
+    font-size: 14px;
+  }
+
+  .pick {
+    font-size: 14px;
+  }
+
+  .choice.either button {
+    height: 34px;
+  }
+
+  .desk .b.small,
+  .box.small {
+    min-height: 28px;
+    font-size: 13px;
+  }
+
+  .hint,
+  .place,
+  .who .under,
+  .side .facts {
+    font-size: 13px;
+  }
+
+  .chip,
+  .choice button {
+    font-size: 13px;
+  }
+
+  .work {
+    padding: 16px 24px 22px;
+    gap: 11px;
+  }
+
+  .work .head h1 {
+    font-size: 27px;
+  }
+
+  .work h2 {
+    font-size: 16px;
+  }
+
+  .panel {
+    gap: 11px;
+    padding: 13px 14px;
+  }
+
+  .now {
+    font-size: 18px;
+  }
+
+  .who .named {
+    font-size: 16px;
+  }
+
+  .work .face,
+  .try .face {
+    width: 32px;
+    height: 32px;
+    font-size: 12px;
+  }
+
+  .queue > li {
+    min-height: 48px;
+  }
+
+  .choice {
+    grid-template-columns: repeat(3, 56px);
+  }
+
+  .choice button {
+    height: 30px;
+  }
+
+  .people > li {
+    min-height: 47px;
+  }
+
+  .desk .foot .b {
+    min-height: 38px;
+  }
+
+  .guide section {
+    padding-block: 20px;
+  }
+
+  .guide section > div {
+    font-size: 15px;
+  }
+
+  .hero header {
+    min-height: 58px;
+  }
+
+  .pitch {
+    padding-top: 22px;
+  }
+
+  .pitch h1 {
+    font-size: clamp(38px, min(5vw, 10.4dvh), 64px);
+  }
+
+  .pitch .lead {
+    margin-block: 14px 18px;
+    font-size: 16px;
+  }
+
+  .desk .b.big {
+    min-height: 42px;
+    font-size: 16px;
+  }
+
+  .pitch .now {
+    margin-block: 12px 32px;
+    font-size: 15px;
+  }
+
+  .try {
+    padding: 16px;
+  }
+
+  .part {
+    padding-top: 48px;
+  }
+
+  .part > h2 {
+    font-size: 32px;
+  }
+
+  .steps li {
+    min-height: 68px;
+  }
+
+  .steps :is(b, h3) {
+    font-size: 25px;
+  }
+
+  .steps p {
+    font-size: 15px;
+  }
+}
+
+/* The same screen with room for all columns: narrower buttons leave the text more of the row. */
+@media (min-width: 1141px) and (max-width: 1400px), (min-width: 1141px) and (max-height: 680px) {
+  .queue > li {
+    grid-template-columns: 32px minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 170px) auto;
+  }
+
+  .try .queue > li {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+  }
+
+  .people > li,
+  .people.cols {
+    gap: 0 10px;
+    padding-inline: 14px;
+  }
+
+  .people:not(.plain) .acts {
+    grid-template-columns: 88px 52px 46px 66px;
+  }
+
+  .people:not(.plain) > li,
+  .people:not(.plain).cols {
+    grid-template-columns: 18px 32px minmax(0, 1.15fr) minmax(0, 1fr) 82px minmax(0, 1fr) 264px;
+  }
+
+  .people.later:not(.plain) > li,
+  .people.later:not(.plain).cols {
+    grid-template-columns: 18px 32px minmax(0, 1.15fr) minmax(0, 1fr) 82px minmax(0, 1fr) 208px;
+  }
+
+  .people.later:not(.plain) li .acts {
+    grid-template-columns: 88px 46px 66px;
+  }
+
+  .people.skipped:not(.plain) > li,
+  .people.skipped:not(.plain).cols {
+    grid-template-columns: 18px 32px minmax(0, 1fr) minmax(0, 1fr) 82px minmax(0, 1.3fr) 138px;
+  }
+
+  .people.skipped:not(.plain) li .acts {
+    grid-template-columns: 52px 82px;
+  }
+}

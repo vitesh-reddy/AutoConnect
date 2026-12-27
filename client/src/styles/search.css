@@ -1,0 +1,48 @@
+.terms {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
+}
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 28px;
+}
+
+.numbers .line {
+  --gap: 8px;
+}
+
+.box.num {
+  width: 74px;
+}
+
+.lines {
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  overflow: clip;
+}
+
+.lines > li {
+  display: flex;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 48px;
+  padding: 6px 16px;
+}
+
+.lines > li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.lines > li > p:first-child {
+  flex: 1;
+  min-width: 0;
+  font-weight: 560;
+}
+
+.say.split {
+  background: var(--plain-soft);
+}

@@ -1,0 +1,74 @@
+.foot {
+  background: var(--sheet);
+  border-top: 2px solid var(--ink);
+}
+
+.foot > div {
+  max-width: var(--page);
+  margin-inline: auto;
+  padding: 10px 32px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.foot .sum {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.foot .sum b {
+  font-weight: 700;
+}
+
+.desk .foot .b {
+  min-height: 42px;
+}
+
+.desk .foot .b.go {
+  padding: 0 20px;
+  font-size: 16px;
+}
+
+.foot .say {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.desk .foot .say .b {
+  flex: none;
+  min-height: 30px;
+}
+
+.desk .foot .main-send {
+  min-width: 176px; /* Save stays where it is while the number changes */
+  margin-left: auto; /* The checkboxes that open this bar are at the left. Pressing one again must not send. */
+}
+
+/* What gets the focus stops above the bar at the bottom, and below the one at the top of a small screen. */
+:is(main, .foot, .side) :is(a, button, input, select, h1, h2) {
+  scroll-margin-block: calc(var(--top, 0px) + 12px) calc(var(--bottom, 0px) + 8px);
+}
+
+.choice.views {
+  grid-template-columns: repeat(3, auto);
+  margin-left: auto;
+}
+
+.choice.views button {
+  min-height: 36px;
+  padding: 0 12px;
+}
+
+.choice.views [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.pick.views-list {
+  display: none;
+}

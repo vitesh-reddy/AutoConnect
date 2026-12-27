@@ -1,0 +1,462 @@
+@media (max-width: 880px) {
+  .app.desk {
+    --bar: 54px;
+    --top: var(--bar);
+    display: flex;
+  }
+
+  .app.desk > .side:not(.menu) {
+    display: none;
+  }
+
+  .main {
+    min-height: 100dvh;
+  }
+
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 54px;
+    padding: 0 16px 0 10px;
+    background: var(--desk);
+  }
+
+  .top .brand {
+    font-stretch: 80%;
+    font-weight: 700;
+    font-size: 21px;
+    text-decoration: none;
+  }
+
+  .top .usage {
+    margin-left: auto;
+    font-size: 14px;
+    color: var(--graphite);
+  }
+
+  .desk .b {
+    min-height: 44px;
+  }
+
+  .app.desk > .side.menu {
+    position: fixed;
+    z-index: 60;
+    display: flex;
+    width: min(300px, 84vw);
+    inset: 0 auto 0 0;
+    background: var(--desk);
+    height: auto;
+    padding: 14px 0 18px 12px;
+    border-right: 2px solid var(--ink);
+    --gap: 20px;
+  }
+
+  .side.menu .group a {
+    min-height: 46px;
+    font-size: 17px;
+    padding-block: 0;
+    color: var(--ink);
+  }
+
+  .side.menu .b {
+    align-self: flex-start;
+  }
+
+  .work {
+    padding: 14px 16px 20px;
+    gap: 10px;
+  }
+
+  .work .head h1 {
+    font-size: 27px;
+  }
+
+  .work .head .sub {
+    order: 9;
+    flex-basis: 100%;
+    padding: 0;
+  }
+
+  .work .head h1 {
+    flex: 1;
+  }
+
+  .kinds {
+    flex-wrap: nowrap;
+    flex-basis: 100%;
+  }
+
+  .kinds button {
+    flex: 1 1 auto;
+    min-height: 42px;
+    padding: 0 6px;
+  }
+
+  .sift .find {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .box {
+    min-height: 44px;
+    font-size: 16px; /* Smaller text makes iPhones zoom in. */
+  }
+
+  .pick {
+    font-size: 16px;
+  }
+
+  .queue > li {
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 6px 10px;
+    padding: 10px 16px;
+  }
+
+  /* The table reaches both edges of a small screen: the rows keep their room, and lose only the frame. */
+  .queue,
+  .people,
+  .people.cols,
+  .group-head {
+    margin-inline: -16px;
+    border-inline: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  .queue > li > :is(.mind, .choice) {
+    grid-area: auto / 1 / auto / -1;
+  }
+
+  .queue .mind:empty {
+    display: none;
+  }
+
+  .choice {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .choice button {
+    height: 42px;
+    font-size: 15px;
+  }
+
+  .line.push {
+    flex: 1 1 100%;
+  }
+
+  .line.push > .b {
+    flex: 1;
+    padding: 0 6px;
+  }
+
+  .kinds.six {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-column: 1 / -1;
+  }
+
+  .kinds.five {
+    flex-wrap: wrap;
+  }
+
+  .kinds:is(.five, .six) button {
+    min-height: 38px;
+  }
+
+  /* The field is half a screen wide, and its choices are longer than that. */
+  .sift .pick .box::picker(select) {
+    min-width: max(anchor-size(width), 240px);
+  }
+
+  /* The search box and the five lists fill three rows of two. */
+  .sift:has(> .selects) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .selects {
+    display: contents;
+  }
+
+  .sift:has(> .selects) > .b {
+    order: 1;
+  }
+
+  .choice.views {
+    display: none;
+  }
+
+  .pick.views-list {
+    display: block;
+  }
+
+  .sift:has(> .selects) > .box {
+    width: auto;
+    min-width: 0;
+    padding-inline: 10px;
+  }
+
+  .people:not(.plain, .cols) > li {
+    grid-template-columns: 18px 36px minmax(0, 1fr) auto !important;
+    gap: 2px 10px;
+    padding-block: 9px;
+  }
+
+  .people.plain:is(.plain, .asked, .sending) > li {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    padding-block: 9px;
+  }
+
+  .people > li > :is(.tickbox, .face) {
+    grid-row: 1;
+  }
+
+  .people > li > .who {
+    grid-row: 1;
+  }
+
+  .people > li > .state {
+    grid-area: 1 / -2 / auto / -1;
+    text-align: right;
+  }
+
+  .people > li > .place,
+  .people > li > .why,
+  .people.plain > li > .why {
+    grid-area: auto / 3 / auto / -1;
+  }
+
+  .people.plain > li > :is(.place, .why) {
+    grid-column: 2 / -1;
+  }
+
+  .people > li > .why > .red {
+    display: block;
+  }
+
+  .people > li > :is(.acts, .asking) {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    margin-top: 5px;
+  }
+
+  .people li .acts,
+  .people.later li .acts,
+  .people.skipped li .acts {
+    grid-template-columns: none;
+    grid-auto-columns: 1fr;
+  }
+
+  .people .asking {
+    --cancel: calc((100% - 12px) / 4);
+  }
+
+  .people.later .asking {
+    --cancel: calc((100% - 8px) / 3);
+  }
+
+  .people.skipped .asking {
+    --cancel: calc((100% - 4px) / 2);
+  }
+
+  .desk :is(.acts, .asking) .b.small {
+    min-height: 40px;
+  }
+
+  .box.small {
+    min-height: 40px;
+    font-size: 16px;
+  }
+
+  /* Resume and Stop need the room. The page of the run is in the menu. */
+  .dock.need .acts > a {
+    display: none;
+  }
+
+  .foot > div {
+    padding: 8px 16px 10px;
+  }
+
+  .foot .sum {
+    flex-basis: 100%;
+  }
+
+  .desk .foot .b {
+    flex: 1 1 0;
+    min-height: 46px;
+    padding: 0 8px;
+  }
+
+  .desk .foot .b.main-send {
+    flex: 0 1 60%;
+  }
+
+  .desk .foot .b.keep-right {
+    flex: 0 1 auto;
+    margin-left: auto;
+  }
+
+  .terms,
+  .numbers {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .numbers {
+    gap: 18px;
+  }
+
+  .choice.either {
+    grid-template-columns: repeat(2, 72px);
+  }
+
+  .choice.either.three {
+    grid-template-columns: repeat(3, 56px);
+  }
+
+  .choice.either button {
+    height: 44px;
+  }
+
+  .panel {
+    margin-inline: -16px;
+    border-width: 1px 0 0;
+    border-radius: 0;
+    padding-bottom: 4px;
+  }
+
+  .run-now {
+    padding-bottom: 14px;
+    border-bottom-width: 1px;
+  }
+
+  .lines {
+    margin-inline: -16px;
+    border-inline: 0;
+    border-radius: 0;
+  }
+
+  .lines > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: 8px;
+  }
+
+  .lines > li:not(.run) > :last-child {
+    grid-area: 1 / 2 / 3 / auto;
+  }
+
+  .lines > .run {
+    display: block;
+  }
+
+  .run > .results {
+    margin: 4px 0 2px;
+  }
+
+  .hero > *,
+  .part {
+    padding-inline: 16px;
+  }
+
+  .guide {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .guide > nav {
+    order: 0;
+    position: static;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .guide > nav a {
+    padding: 9px 12px;
+    border: 1px solid var(--edge);
+  }
+
+  .guide section {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 20px;
+  }
+
+  .guide dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero header {
+    min-height: 58px;
+    gap: 12px;
+  }
+
+  .hero .only-small {
+    display: inline-flex;
+  }
+
+  .hero :is(nav, .only-wide) {
+    display: none;
+  }
+
+  .pitch {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding-top: 22px;
+  }
+
+  .pitch .lead {
+    margin-block: 14px 18px;
+    font-size: 17px;
+  }
+
+  .pitch .now {
+    margin-bottom: 28px;
+  }
+
+  .try {
+    padding: 14px;
+  }
+
+  .try .queue {
+    margin-inline: -14px;
+  }
+
+  .try .queue > li {
+    padding: 9px 14px;
+  }
+
+  .try .queue .choice {
+    grid-area: auto / 1 / auto / -1;
+  }
+
+  .part {
+    padding-top: 48px;
+  }
+
+  .hero + .part {
+    padding-top: 96px;
+  }
+
+  .steps li {
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+    padding-block: 14px;
+  }
+
+  .steps p {
+    grid-area: 2 / 2 / auto / -1;
+  }
+
+  .sides dl {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .part.last {
+    padding-block: 48px;
+  }
+}

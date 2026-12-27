@@ -1,0 +1,35 @@
+/* So narrow that the button would start a row: it takes the right of one. */
+@media (max-width: 380px) {
+  .desk .foot .b.keep-right {
+    flex: 0 1 70%;
+  }
+}
+
+@media (max-width: 350px) {
+  .people .acts .b {
+    font-size: 13px;
+  }
+}
+
+@media (forced-colors: active) {
+  /* These themes colour every text, also the transparent one of the field. So the field shows its own words here, and
+     only the arrow is drawn over it. */
+  .pick::after {
+    content: '▼';
+    content: '▼' / '';
+    inset: 2px 2px 2px auto;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border-radius: 5px;
+    background: Canvas;
+    font-size: 10px;
+  }
+
+  .pick .box {
+    align-items: center;
+  }
+}

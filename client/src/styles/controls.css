@@ -1,0 +1,228 @@
+/* Buttons and boxes. Everything that can be pressed has a border. */
+.desk .b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 580;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.desk .b:hover {
+  background: var(--hover);
+  border-color: var(--ink);
+}
+
+.desk .b.red {
+  color: var(--red);
+}
+
+.desk .b.go {
+  background: var(--mark);
+  color: var(--on-mark);
+  border-color: var(--on-mark);
+  font-weight: 680;
+}
+
+.desk .b.go:hover {
+  background: color-mix(in srgb, var(--mark) 80%, #fff);
+}
+
+.desk .b.small {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.desk .b.small.go:not(:disabled) {
+  background: var(--mark-soft);
+  color: var(--ink);
+  border-color: var(--edge);
+  font-weight: 620;
+}
+
+.desk .b.small.go:hover:not(:disabled) {
+  background: var(--mark);
+  color: var(--on-mark);
+  border-color: var(--on-mark);
+}
+
+.desk .b:disabled {
+  background: var(--plain-soft);
+  color: var(--graphite);
+  border-color: transparent;
+  cursor: not-allowed;
+}
+
+.box {
+  min-height: 38px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--sheet);
+}
+
+.box.small {
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+
+/* `appearance: base-select` lets us draw the open list too. Other browsers show their own. */
+.pick {
+  position: relative;
+  display: inline-block;
+}
+
+.pick.small .box {
+  min-height: 30px;
+}
+
+.pick.small,
+.pick.small .box {
+  font-size: 14px;
+}
+
+.pick .box {
+  appearance: none;
+  width: 100%;
+  padding-right: 32px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: transparent; /* The words of the field are the ::after below. */
+  cursor: pointer;
+}
+
+.pick option {
+  color: var(--ink);
+}
+
+.pick::after {
+  content: attr(data-chosen);
+  content: attr(data-chosen) / ''; /* Drawn, but not read out: the field says it already. */
+  position: absolute;
+  inset: 0;
+  align-self: center;
+  height: fit-content;
+  margin-block: auto;
+  padding: 0 32px 0 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 540;
+  background: var(--arrow) no-repeat right 11px center / 12px 8px;
+  pointer-events: none;
+}
+
+.pick .box:hover {
+  border-color: var(--ink);
+}
+
+/* A dropdown or a search box that hides people at the moment. */
+.pick.on .box,
+.box.find:not(:placeholder-shown) {
+  border: 2px solid var(--ink);
+  background-color: var(--plain-soft);
+}
+
+.pick.on::after,
+.box.find:not(:placeholder-shown) {
+  font-weight: 700;
+}
+
+@supports (appearance: base-select) {
+  .pick .box,
+  .pick .box::picker(select) {
+    appearance: base-select;
+  }
+
+  .pick .box:hover {
+    background: var(--hover);
+  }
+
+  .pick .box::picker-icon {
+    display: none;
+  }
+
+  .pick .box::picker(select) {
+    min-width: anchor-size(width);
+    max-width: min(360px, 92vw);
+    max-height: min(380px, 60dvh);
+    margin-block: 4px;
+    padding: 5px;
+    border: 1px solid var(--ink);
+    border-radius: 8px;
+    background: var(--sheet);
+    color: var(--ink);
+    box-shadow: 0 10px 28px rgb(0 0 0 / 0.22);
+  }
+
+  .pick option {
+    min-height: 36px;
+    padding: 6px 10px;
+    gap: 10px;
+    border-radius: 5px;
+    font-weight: 450;
+    white-space: normal;
+  }
+
+  .pick option:is(:hover, :focus-visible) {
+    background: var(--plain-soft);
+    outline: 0;
+  }
+
+  .pick option:checked {
+    font-weight: 680;
+  }
+
+  .pick option::checkmark {
+    order: 1;
+    margin-left: auto;
+  }
+}
+
+.boxed {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.boxed > :is(span, label) {
+  font-size: 13px;
+  color: var(--graphite);
+}
+
+/* The main action of a page. Only sending is yellow. */
+.desk .b.main {
+  padding: 0 20px;
+  background: var(--ink);
+  color: var(--on-ink);
+  border-color: var(--ink);
+  font-weight: 660;
+}
+
+.desk .b.main:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 82%, var(--sheet));
+}
+
+.desk .b.main:disabled {
+  background: var(--plain-soft);
+  color: var(--graphite);
+  border-color: transparent;
+}
+
+.hint {
+  font-size: 14px;
+  color: var(--graphite);
+}

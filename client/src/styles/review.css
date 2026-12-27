@@ -1,0 +1,112 @@
+.queue > li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 190px) auto;
+  align-items: center;
+  gap: 0 14px;
+  min-height: 57px;
+  padding-inline: 16px;
+}
+
+.queue > li:hover {
+  background: var(--hover);
+}
+
+.mind {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+
+.mind .box {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.mind .mutual {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--graphite);
+}
+
+.choice {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 62px);
+}
+
+.choice button {
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  background: var(--sheet);
+  font-size: 14px;
+  font-weight: 560;
+  cursor: pointer;
+}
+
+.choice button + button {
+  border-left: 0;
+}
+
+.choice button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.choice button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.choice button:hover {
+  background: var(--plain-soft);
+}
+
+.choice button:focus-visible {
+  position: relative;
+}
+
+.choice [aria-pressed='true'] {
+  font-weight: 700;
+}
+
+.choice .send[aria-pressed='true'] {
+  background: var(--mark);
+  color: var(--on-mark);
+}
+
+.choice .later[aria-pressed='true'] {
+  background: var(--pen);
+  color: var(--on-ink);
+}
+
+.choice .skip[aria-pressed='true'] {
+  background: var(--graphite);
+  color: var(--on-ink);
+}
+
+/* Two or three choices where one is always on. */
+.choice.either {
+  grid-template-columns: repeat(2, 48px);
+}
+
+.choice.either.three {
+  grid-template-columns: repeat(3, 48px);
+}
+
+.choice.either button {
+  height: 38px;
+}
+
+.choice.either [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+  border-color: var(--ink);
+}
+
+.choice.either button:disabled {
+  background: var(--plain-soft);
+  color: var(--graphite);
+  border-color: var(--rule);
+  cursor: not-allowed;
+}

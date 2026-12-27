@@ -5,13 +5,33 @@ import fs from 'node:fs';
 const SRC = new URL('../src/', import.meta.url);
 const read = (path) => fs.readFileSync(new URL(path, SRC), 'utf8');
 const withoutComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
-const appCss = withoutComments(read('styles/app.css'));
-const pagesCss = withoutComments(read('styles/pages.css'));
+/** In the order in which the app loads them. */
+const SHEETS = [
+  'base.css',
+  'shell.css',
+  'controls.css',
+  'panel.css',
+  'page.css',
+  'people.css',
+  'review.css',
+  'search.css',
+  'guide.css',
+  'landing.css',
+  'runs.css',
+  'people-columns.css',
+  'foot.css',
+  'medium-screens.css',
+  'small-screens.css',
+  'laptop.css',
+  'edge-cases.css',
+];
+const baseCss = withoutComments(read('styles/base.css'));
+const css = SHEETS.map((file) => withoutComments(read(`styles/${file}`))).join('\n');
 
 function tokens(selector) {
-  const start = appCss.indexOf(`${selector} {`);
-  assert.ok(start >= 0, `app.css has no ${selector} block`);
-  const block = appCss.slice(start, appCss.indexOf('}', start));
+  const start = baseCss.indexOf(`${selector} {`);
+  assert.ok(start >= 0, `base.css has no ${selector} block`);
+  const block = baseCss.slice(start, baseCss.indexOf('}', start));
   const found = Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
   const withoutVar = (value) => value.replace(/^var\(--([\w-]+)\)$/, (_, name) => found[name]);
   return Object.fromEntries(Object.entries(found).map(([name, value]) => [name, withoutVar(value)]));
@@ -95,7 +115,7 @@ for (const [theme, colours] of Object.entries(THEMES)) {
 
 test('the focus ring on the yellow of the landing page is dark, and the usual one in the example on it', () => {
   assert.match(
-    pagesCss,
+    css,
     /\.hero > :not\(\.pitch\) :focus-visible,\s*\.pitch > div :focus-visible \{\s*outline-color: var\(--on-mark\);/
   );
 });
@@ -146,7 +166,6 @@ test('class names are found in plain, computed and template values', () => {
   assert.deepEqual(classNames(source).sort(), ['five', 'four', 'one', 'seven', 'six', 'three', 'two']);
 });
 
-const css = ['app.css', 'pages.css'].map((file) => withoutComments(read(`styles/${file}`))).join('\n');
 const sources = fs
   .readdirSync(SRC, { recursive: true })
   .map((file) => String(file).replaceAll('\\', '/'))
@@ -165,8 +184,8 @@ function unusedClasses(sheet, code) {
 
 test('the app loads the two style sheets that are checked here, and no other', () => {
   const loaded = [...read('main.jsx').matchAll(/import '\.\/styles\/([^']+)'/g)].map((m) => m[1]);
-  assert.deepEqual(loaded, ['app.css', 'pages.css']);
-  assert.deepEqual(fs.readdirSync(new URL('styles/', SRC)).sort(), ['app.css', 'pages.css']);
+  assert.deepEqual(loaded, SHEETS);
+  assert.deepEqual(fs.readdirSync(new URL('styles/', SRC)).sort(), SHEETS.toSorted());
 });
 
 test('every class name written in the JSX exists in the style sheets', () => {
@@ -192,15 +211,15 @@ test('every class in the style sheets is used by the app', () => {
 // These two were found with a double press in a real browser, which jsdom cannot lay out. The rules that prevent them are kept here.
 test('on a small screen, pressing the same spot twice in History changes nothing', () => {
   // Under a checkbox at the left, the bar that it opens has no button that sends or saves.
-  assert.match(pagesCss, /\.desk \.foot \.main-send \{[^}]*margin-left: auto;/);
-  assert.match(pagesCss, /\.desk \.foot \.b\.main-send \{\s*flex: 0 1 60%;/);
-  assert.match(pagesCss, /\.desk \.foot \.b\.keep-right \{[^}]*margin-left: auto;/);
+  assert.match(css, /\.desk \.foot \.main-send \{[^}]*margin-left: auto;/);
+  assert.match(css, /\.desk \.foot \.b\.main-send \{\s*flex: 0 1 60%;/);
+  assert.match(css, /\.desk \.foot \.b\.keep-right \{[^}]*margin-left: auto;/);
   // Cancel is as wide as the Remove button that it replaces: one of four, three or two in the row.
-  assert.match(pagesCss, /\.desk \.asking \.b:last-child \{\s*flex: none;\s*width: var\(--cancel/);
+  assert.match(css, /\.desk \.asking \.b:last-child \{\s*flex: none;\s*width: var\(--cancel/);
   for (const [gaps, buttons] of [
     [12, 4],
     [8, 3],
     [4, 2],
   ])
-    assert.ok(pagesCss.includes(`--cancel: calc((100% - ${gaps}px) / ${buttons});`));
+    assert.ok(css.includes(`--cancel: calc((100% - ${gaps}px) / ${buttons});`));
 });

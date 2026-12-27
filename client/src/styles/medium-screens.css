@@ -1,0 +1,178 @@
+@media (max-width: 1140px) {
+  .work {
+    padding-inline: 22px;
+  }
+
+  .numbers {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .hero > *,
+  .part {
+    padding-inline: 22px;
+  }
+
+  .pitch {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 430px);
+    gap: 32px;
+  }
+
+  .pitch h1 {
+    font-size: clamp(40px, 5.2vw, 58px);
+  }
+
+  .try .queue > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .try .face {
+    display: none;
+  }
+
+  .guide {
+    gap: 0 28px;
+    grid-template-columns: minmax(0, 1fr) 160px;
+  }
+
+  .guide section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .part.sides {
+    grid-template-columns: 1fr;
+  }
+
+  .foot > div {
+    padding-inline: 22px;
+  }
+
+  .queue > li {
+    grid-template-columns: 36px minmax(0, 1fr) minmax(0, 180px) auto;
+  }
+
+  .queue > li > :is(.face, .mind, .choice) {
+    grid-row: 1 / 3;
+  }
+
+  .queue > li {
+    padding-block: 7px;
+  }
+
+  .queue .place {
+    grid-area: 2 / 2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .queue .place > * {
+    display: inline;
+  }
+
+  .queue .place > * + *::before {
+    content: ', ';
+  }
+}
+
+@media (max-width: 1140px) {
+  /* The four lists take a row of their own, and the grouping moves up beside the search box. */
+  .kinds.six {
+    flex-basis: 100%;
+  }
+
+  .selects {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .selects .pick,
+  .selects .pick.on {
+    max-width: none;
+  }
+
+  .sift:has(> .selects) .find {
+    max-width: none;
+  }
+
+  .people:not(.plain, .cols) > li {
+    grid-template-columns: 18px 36px minmax(0, 1fr) 88px 292px !important;
+    padding-block: 7px;
+  }
+
+  .people.plain > li {
+    grid-template-columns: 36px minmax(0, 1fr) 88px 292px;
+    padding-block: 7px;
+  }
+
+  .people.plain.asked > li {
+    grid-template-columns: 36px minmax(0, 1fr) 150px 140px;
+  }
+
+  .people.plain.cols {
+    display: none !important;
+  }
+
+  .people.plain.cols + section > .people {
+    border-radius: 8px;
+  }
+
+  .people > li > :is(.tickbox, .face) {
+    grid-row: 1 / 3;
+  }
+
+  .people > li > .place {
+    grid-area: 2 / 3 / auto / 4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .people.plain > li > .place {
+    grid-column: 2;
+  }
+
+  .people .place > * {
+    display: inline;
+  }
+
+  .people .place > * + *::before {
+    content: ', ';
+  }
+
+  .people > li > .why {
+    grid-area: 2 / 4 / auto / -1;
+  }
+
+  /* The search a person came from may be cut short. Why an invite failed may not. */
+  .people > li > .why > p:not(.error, .red) {
+    -webkit-line-clamp: 1;
+  }
+
+  .people.plain > li > .why {
+    grid-area: 1 / 4 / 3 / auto;
+  }
+
+  .people > li > :is(.acts, .asking) {
+    justify-self: end;
+  }
+
+  .people.cols > span {
+    display: none;
+  }
+
+  .people.cols {
+    display: flex;
+  }
+
+  .people.cols .all {
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+    font-size: 14px;
+  }
+
+  .selects .pick {
+    flex: 1 1 120px;
+  }
+}

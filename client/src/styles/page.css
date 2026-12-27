@@ -1,0 +1,236 @@
+.work {
+  max-width: var(--page);
+  margin-inline: auto;
+  padding: 22px 32px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.work .head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.work .head h1 {
+  font-stretch: 80%;
+  font-weight: 700;
+  font-size: 32px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.work .head .sub {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 4px 0 0 8px;
+  color: var(--graphite);
+}
+
+.sift {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+
+.sift .find {
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+
+/* As high with filters as without, so that the list below does not move. */
+.shown {
+  min-height: 42px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding-inline: 0;
+}
+
+.shown.filtered {
+  padding-inline: 12px;
+  border-color: var(--edge);
+  background: var(--plain-soft);
+}
+
+.shown p {
+  margin-right: 4px;
+}
+
+.shown b {
+  font-weight: 700;
+}
+
+.shown .b {
+  min-width: 0;
+  max-width: 340px;
+}
+
+.shown .b span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shown .b i {
+  font-size: 20px;
+  font-style: normal;
+  line-height: 14px;
+  translate: 0 -1px;
+}
+
+/* In the middle of the place where the list would be. */
+.empty {
+  min-height: 230px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 20px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  text-align: center;
+}
+
+.empty h2 {
+  font-stretch: 80%;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.empty p {
+  max-width: 52ch;
+  color: var(--graphite);
+}
+
+.empty .line {
+  --gap: 8px;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+/* A list that is loading: a bar runs along its top, and the last rows fade until the new ones are here. */
+[aria-busy='true'] {
+  position: relative;
+}
+
+[aria-busy='true']::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--ink), transparent) 0 0 / 40% 100% no-repeat var(--rule);
+  animation: along 1.1s linear infinite;
+}
+
+.old {
+  opacity: 0.45;
+}
+
+@keyframes along {
+  from {
+    background-position: -70% 0;
+  }
+
+  to {
+    background-position: 170% 0;
+  }
+}
+
+.waiting {
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  overflow: clip;
+}
+
+.waiting li {
+  min-height: 53px;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding-inline: 16px;
+}
+
+.waiting li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.waiting i {
+  height: 12px;
+  max-width: 260px;
+  border-radius: 6px;
+  background: var(--plain-soft);
+}
+
+.waiting i:first-child {
+  height: 36px;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [aria-busy='true']::before {
+    background: var(--ink);
+    animation: none;
+  }
+}
+
+.sift .push {
+  margin-left: auto;
+}
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kinds button {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--plain-soft);
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.kinds button:hover {
+  background: color-mix(in srgb, var(--ink) 16%, var(--sheet));
+}
+
+.kinds button span {
+  margin-left: 4px;
+  font-weight: 680;
+}
+
+.kinds [aria-pressed='true'],
+.kinds [aria-pressed='true']:hover {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.kinds :disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.say {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--tick-soft);
+}
+
+.say.bad {
+  background: var(--red-soft);
+}

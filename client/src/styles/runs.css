@@ -1,0 +1,61 @@
+.run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+
+.run > :first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.run .query {
+  font-weight: 560;
+}
+
+.drawer .run {
+  padding: 12px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* The run in progress, on pages that do not show it in full. */
+.so-far {
+  flex: 0 1 300px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.desk .dock .b {
+  border-color: currentColor;
+  background: transparent;
+  color: inherit;
+}
+
+.desk .dock .b:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.desk .dock.need .b.main {
+  background: #fff;
+  color: #1a1a1a;
+  border-color: #fff;
+}
+
+.desk .dock.need .b.main:hover {
+  background: #f3dede;
+}
+
+.so-far .used {
+  flex: 1;
+  border-color: currentColor;
+  background: transparent;
+}

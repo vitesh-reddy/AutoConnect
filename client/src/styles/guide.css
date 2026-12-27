@@ -1,0 +1,87 @@
+.guide {
+  display: grid;
+  grid-template-columns: minmax(0, 900px) 190px;
+  gap: 0 48px;
+}
+
+.guide > nav {
+  order: 1;
+  position: sticky;
+  top: 22px;
+  align-self: start;
+  display: grid;
+  gap: 2px;
+}
+
+.guide > nav a {
+  padding: 6px 10px;
+  border-radius: 6px;
+  text-decoration: none;
+}
+
+.guide > nav a:hover {
+  background: var(--hover);
+}
+
+.guide section {
+  display: grid;
+  grid-template-columns: minmax(150px, 210px) minmax(0, 66ch);
+  gap: 8px 32px;
+  padding-block: 26px;
+  border-top: 1px solid var(--rule);
+  scroll-margin-top: calc(var(--top, 0px) + 8px);
+}
+
+.guide h2 {
+  font-stretch: 80%;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.guide section > div {
+  display: grid;
+  gap: 14px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.guide dl {
+  display: grid;
+}
+
+.guide dl > div {
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  gap: 2px 16px;
+  padding-block: 9px;
+  border-top: 1px solid var(--rule);
+}
+
+.guide dl > div:first-child:last-child,
+.guide .asked-often > div:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.guide dt {
+  font-weight: 640;
+}
+
+.guide dd {
+  margin: 0;
+}
+
+.guide .asked-often > div {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.guide ul {
+  margin: 0;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.guide li + li {
+  margin-top: 6px;
+}

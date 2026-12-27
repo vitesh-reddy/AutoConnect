@@ -1,0 +1,242 @@
+.app.desk.front {
+  display: block;
+}
+
+.hero {
+  background: var(--field);
+  color: var(--on-mark);
+}
+
+.hero > :not(.pitch) .b,
+.pitch > div .b {
+  background: transparent;
+  color: var(--on-mark);
+  border-color: var(--on-mark);
+}
+
+.pitch > div .b.main {
+  background: var(--on-mark);
+  color: #fff;
+}
+
+.hero > :not(.pitch) .b:hover,
+.pitch > div .b:not(.main):hover {
+  background: rgb(0 0 0 / 0.1);
+}
+
+.pitch > div .b.main:hover {
+  background: #3d3d3d;
+}
+
+.hero > *,
+.part {
+  max-width: 1320px;
+  margin-inline: auto;
+  padding-inline: 40px;
+}
+
+.hero header {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-height: 72px;
+}
+
+.hero .only-small {
+  display: none;
+}
+
+.hero > :not(.pitch) :focus-visible,
+.pitch > div :focus-visible {
+  outline-color: var(--on-mark);
+}
+
+.hero .brand {
+  font-stretch: 80%;
+  font-weight: 740;
+  font-size: 25px;
+  letter-spacing: -0.01em;
+}
+
+.hero nav {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.hero nav a {
+  padding: 7px 11px;
+  border-radius: 6px;
+  font-weight: 580;
+  text-decoration: none;
+}
+
+.hero nav a:hover {
+  background: rgb(0 0 0 / 0.1);
+}
+
+.pitch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 540px);
+  align-items: center;
+  gap: 56px;
+  padding-block: 44px 0;
+}
+
+.pitch h1 {
+  font-stretch: 74%;
+  font-weight: 780;
+  font-size: clamp(44px, 5.6vw, 80px);
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.pitch .lead {
+  max-width: 46ch;
+  margin-block: 22px 26px;
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.desk .b.big {
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 17px;
+}
+
+.pitch .now {
+  margin-block: 16px 48px;
+  font-size: 17px;
+  text-wrap: balance;
+}
+
+/* The example reaches over the lower edge of the coloured part. */
+.try {
+  align-self: end;
+  margin-bottom: -56px;
+  display: grid;
+  gap: 4px;
+  padding: 20px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.try h2 {
+  font-stretch: 80%;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.try .queue {
+  margin-block: 10px 12px;
+}
+
+.try .queue > li {
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  padding-block: 0;
+}
+
+.try .queue > li > :is(.face, .choice) {
+  grid-row: auto;
+}
+
+.try .face {
+  width: 36px;
+  height: 36px;
+  font-size: 13px;
+}
+
+.try .who > * {
+  display: block;
+}
+
+.try .split p {
+  flex: 1;
+  min-height: 3em;
+  display: flex;
+  align-items: center;
+}
+
+.part {
+  padding-block: 64px 0;
+}
+
+.hero + .part {
+  padding-top: 120px;
+}
+
+.part > h2 {
+  font-stretch: 78%;
+  font-weight: 740;
+  font-size: clamp(30px, 3.4vw, 44px);
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+}
+
+.steps {
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 44px 190px minmax(0, 1fr) 158px;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 84px;
+  border-top: 1px solid var(--rule);
+}
+
+.steps b,
+.steps h3 {
+  font-stretch: 78%;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.steps b {
+  color: var(--graphite);
+  font-weight: 500;
+}
+
+.steps p {
+  max-width: 62ch;
+  font-size: 16px;
+}
+
+.part.sides {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 24px;
+}
+
+.sides dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px 40px;
+}
+
+.sides dt {
+  font-size: 17px;
+  font-weight: 680;
+}
+
+.sides dd {
+  margin: 4px 0 0;
+  max-width: 48ch;
+}
+
+.part.last {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-block: 72px 80px;
+}

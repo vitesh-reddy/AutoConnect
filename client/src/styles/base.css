@@ -1,6 +1,4 @@
-/* The base of every page: colours, type, spacing, dialogs and the bars at the bottom. pages.css holds the rest.
-   Colour means something: yellow = send, blue = later, green = accepted, red = failed or needs you, grey = skipped.
-   See specs/04_UI_DESIGN.md. */
+/* Every colour has a meaning: yellow = send, blue = later, green = accepted, red = failed or needs you, grey = skipped. */
 :root {
   color-scheme: light;
   --desk: #dde2e3;
@@ -10,12 +8,12 @@
   --ink: #1a1a1a;
   --graphite: #545a5d;
   --on-ink: #ffffff;
-  --mark: #ffdc2e; /* chosen to send, nothing else */
+  --mark: #ffdc2e; /* Chosen to send, nothing else */
   --on-mark: #1a1a1a;
-  --pen: #3a3fb0; /* later, and the focus ring */
-  --red: #b82525; /* failed, or needs you */
+  --pen: #3a3fb0; /* Later, and the focus ring */
+  --red: #b82525; /* Failed, or needs you */
   --on-red: #ffffff;
-  --tick: #13693f; /* connected */
+  --tick: #13693f; /* Connected */
   --red-on-ink: #ffa097;
   --ui: 'Archivo Variable', system-ui, sans-serif;
   --edge: #7c8588; /* Border of anything you can press or type in */
@@ -109,7 +107,7 @@ a {
   opacity: 1;
 }
 
-/* The box is 17px, and a press anywhere in the 27px around it counts. */
+/* The box is 17px, but a press in the 27px around it counts too. */
 input[type='checkbox'] {
   accent-color: var(--ink);
   position: relative;
@@ -169,7 +167,6 @@ input[type='checkbox']::after {
   gap: 12px 20px;
 }
 
-/* Shell */
 .app {
   min-height: 100dvh;
   display: flex;
@@ -187,7 +184,7 @@ input[type='checkbox']::after {
   z-index: 30;
 }
 
-/* Only the keyboard finds it, and it covers what is there instead of moving the list. */
+/* Shown only to the keyboard. It covers what is there, so that the list does not move. */
 .skip-list {
   position: absolute;
   z-index: 1;
@@ -227,7 +224,7 @@ input[type='checkbox']::after {
   object-fit: cover;
 }
 
-/* Bottom of the window: the page's own actions, then the run, then anything broken */
+/* At the bottom of the window: the page's own actions, then the run, then anything broken. */
 .dock {
   display: flex;
   align-items: center;
@@ -258,7 +255,6 @@ input[type='checkbox']::after {
   border-top: 1px solid #ffffff;
 }
 
-/* Dialogs */
 .veil {
   position: fixed;
   inset: 0;
