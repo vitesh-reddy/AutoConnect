@@ -7,7 +7,7 @@ import { isAuthGateUrl, detectCheckpoint, ensureAuthenticated } from '../automat
 import { interruptibleDelay, randomIntInclusive } from '../automation/delay.js';
 import { extractCompanyFromCard } from '../automation/search/searchCards.js';
 import { buildSearchQuery } from '../automation/search/searchQuery.js';
-import { classifyInviteModal } from '../automation/connect/connect.js';
+import { classifyInviteModal } from '../automation/connect/inviteDialog.js';
 import { JobManager } from '../services/jobManager.js';
 import { deduplicateProfiles } from '../services/deduplicate.js';
 import { Profile } from '../models/Profile.js';

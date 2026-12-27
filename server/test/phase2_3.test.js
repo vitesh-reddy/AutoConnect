@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractCompanyFromCard } from '../automation/search/searchCards.js';
 import { buildSearchQuery } from '../automation/search/searchQuery.js';
-import { classifyInviteModal } from '../automation/connect/connect.js';
+import { classifyInviteModal } from '../automation/connect/inviteDialog.js';
 import { interruptibleDelay } from '../automation/delay.js';
 import { JobManager } from '../services/jobManager.js';
 
