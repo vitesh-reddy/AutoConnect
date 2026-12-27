@@ -1,0 +1,346 @@
+/* The base of every page: colours, type, spacing, dialogs and the bars at the bottom. pages.css holds the rest.
+   Colour means something: yellow = send, blue = later, green = accepted, red = failed or needs you, grey = skipped.
+   See specs/04_UI_DESIGN.md. */
+:root {
+  color-scheme: light;
+  --desk: #dde2e3;
+  --sheet: #ffffff;
+  --hover: #f1f4f4;
+  --rule: #c9d0d2;
+  --ink: #1a1a1a;
+  --graphite: #545a5d;
+  --on-ink: #ffffff;
+  --mark: #ffdc2e; /* chosen to send, nothing else */
+  --on-mark: #1a1a1a;
+  --pen: #3a3fb0; /* later, and the focus ring */
+  --red: #b82525; /* failed, or needs you */
+  --on-red: #ffffff;
+  --tick: #13693f; /* connected */
+  --red-on-ink: #ffa097;
+  --ui: 'Archivo Variable', system-ui, sans-serif;
+  --edge: #7c8588; /* Border of anything you can press or type in */
+  --mark-soft: #fff1a6;
+  --mark-ink: #574600;
+  --pen-soft: #e6e8fb;
+  --tick-soft: #dcefe4;
+  --red-soft: #fbe3e1;
+  --plain-soft: #e8ecec;
+  --side: 216px;
+  --field: var(--mark); /* Behind the headline of the landing page */
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%231a1a1a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --desk: #25292b;
+  --sheet: #33383b;
+  --hover: #3b4144;
+  --rule: #555c60;
+  --ink: #f0f1ef;
+  --graphite: #bfc5c7;
+  --on-ink: #1a1a1a;
+  --mark: #f7d02c;
+  --pen: #b6b9ff;
+  --red: #ffa097;
+  --on-red: #1a1a1a;
+  --tick: #84dbad;
+  --red-on-ink: #b82525;
+  --edge: #8d979b;
+  --mark-soft: #57501f;
+  --mark-ink: #ffe98a;
+  --pen-soft: #3f4460;
+  --tick-soft: #2f5443;
+  --red-soft: #663b39;
+  --plain-soft: #474e51;
+  --field: #cba91c;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%23f0f1ef' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--desk);
+  color: var(--ink);
+  font: 400 15px/1.47 var(--ui);
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--pen);
+  outline-offset: 2px;
+}
+
+::placeholder {
+  color: var(--graphite);
+  opacity: 1;
+}
+
+/* The box is 17px, and a press anywhere in the 27px around it counts. */
+input[type='checkbox'] {
+  accent-color: var(--ink);
+  position: relative;
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+
+/* A name or a headline without spaces breaks instead of pushing the page wider than the window. */
+:is(h1, h2, p, .run) {
+  overflow-wrap: anywhere;
+}
+
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.quiet {
+  color: var(--graphite);
+}
+
+.small {
+  font-size: 14px;
+}
+
+/* Spacing comes from the parent's gap, never from a child's margin, so blocks cannot collapse into each other. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--gap, 12px);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap, 12px);
+}
+
+.split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+/* Shell */
+.app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* An action can move a person to the top of this list. The browser would scroll along with that person. */
+.stay-put {
+  overflow-anchor: none;
+}
+
+.bottom {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+}
+
+/* Only the keyboard finds it, and it covers what is there instead of moving the list. */
+.skip-list {
+  position: absolute;
+  z-index: 1;
+  padding: 6px 12px;
+  background: var(--sheet);
+}
+
+.skip-list:not(:focus) {
+  clip-path: inset(50%);
+}
+
+.check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.check input {
+  margin-top: 2px;
+}
+
+.error {
+  color: var(--red);
+  font-weight: 550;
+}
+
+.face {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 620;
+  font-size: 14px;
+  background: var(--desk);
+  color: var(--graphite);
+  object-fit: cover;
+}
+
+/* Bottom of the window: the page's own actions, then the run, then anything broken */
+.dock {
+  display: flex;
+  align-items: center;
+  gap: 14px 24px;
+  padding: 14px 32px;
+  background: var(--ink);
+  color: var(--on-ink);
+  --red: var(--red-on-ink);
+}
+
+.dock .acts {
+  margin-left: auto;
+  display: flex;
+  gap: 10px;
+}
+
+.dock :focus-visible {
+  outline-color: currentColor;
+}
+
+.dock.need {
+  background: #b82525;
+  color: #ffffff;
+  --red: #ffffff;
+}
+
+.dock + .dock.need {
+  border-top: 1px solid #ffffff;
+}
+
+/* Dialogs */
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: color-mix(in srgb, var(--desk) 74%, transparent);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+
+.dialog {
+  width: min(460px, 100%);
+  max-height: calc(100dvh - 36px);
+  overflow: auto;
+  padding: 28px;
+  background: var(--sheet);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  --gap: 14px;
+}
+
+.veil h2 {
+  font-stretch: 80%;
+  font-weight: 640;
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.dialog .total {
+  font-weight: 700;
+}
+
+.dialog .acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(520px, 100%);
+  overflow: auto;
+  padding: 30px 32px;
+  background: var(--sheet);
+  border-left: 2px solid var(--ink);
+  --gap: 14px;
+}
+
+@media (max-width: 1080px) {
+  .dock {
+    padding-inline: 20px;
+  }
+}
+
+@media (max-width: 880px) {
+  .dock {
+    flex-wrap: wrap;
+    padding: 12px 18px;
+  }
+
+  .dock > p {
+    flex: 1 1 55%;
+  }
+}
+
+/* Windows contrast themes drop every background, so what is chosen and how far a run is get system colours. */
+@media (forced-colors: active) {
+  .dock,
+  .dialog {
+    border-top: 2px solid CanvasText;
+  }
+
+  :is([aria-pressed='true'], [aria-current]) {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+
+  .used > i {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+}
