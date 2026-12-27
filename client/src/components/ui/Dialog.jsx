@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { useDialog } from '../pages/lib/useDialog.js';
+import { useDialog } from '../../hooks/useDialog.js';
 
 /** A modal box, or a drawer on the right edge. Render it only while it is open. */
 export default function Dialog({ title, onClose, drawer = false, children }) {

@@ -1,6 +1,6 @@
-import { Who } from './Person.jsx';
-import ProfileAvatar from './ProfileAvatar.jsx';
-import SkipList from './SkipList.jsx';
+import { Who } from '../people/Person.jsx';
+import ProfileAvatar from '../people/ProfileAvatar.jsx';
+import SkipList from '../ui/SkipList.jsx';
 
 const OUTCOME = {
   sent: { text: 'Sent', look: 'sent' },

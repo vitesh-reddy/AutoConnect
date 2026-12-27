@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EMPTY_JOB_VIEW } from '../src/context/jobState.js';
-import { batchRows, runShare, runText, stopLabel } from '../src/pages/lib/runView.js';
+import { EMPTY_JOB_VIEW } from '../src/lib/jobState.js';
+import { batchRows, runShare, runText, stopLabel } from '../src/lib/runView.js';
 
 const person = (n) => ({ profileUrl: `https://www.linkedin.com/in/fixture-${n}`, name: `Fixture ${n}` });
 const outcome = (n, state) => ({ ...person(n), state });

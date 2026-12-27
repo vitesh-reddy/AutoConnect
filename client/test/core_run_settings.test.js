@@ -9,7 +9,7 @@ import {
   sendSettingsError,
   toRunConfig,
   updateRunEdits,
-} from '../src/utils/runSettings.js';
+} from '../src/lib/runSettings.js';
 
 const valid = { minDelaySec: 15, maxDelaySec: 45, dailySoftLimit: 60 };
 

@@ -1,5 +1,5 @@
-import { withCurrentOption } from '../pages/lib/historyQuery.js';
-import Select from './Select.jsx';
+import { withCurrentOption } from '../../lib/historyQuery.js';
+import Select from '../ui/Select.jsx';
 
 const ANY = '';
 const NONE = '__none__';

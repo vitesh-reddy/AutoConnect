@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { countOf } from '../pages/lib/runView.js';
-import ProfileAvatar from './ProfileAvatar.jsx';
+import { countOf } from '../../lib/runView.js';
+import ProfileAvatar from '../people/ProfileAvatar.jsx';
 
 // Invented people.
 const PEOPLE = [

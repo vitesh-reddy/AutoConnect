@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import WorkPage from '../components/WorkPage.jsx';
+import WorkPage from '../components/layout/WorkPage.jsx';
 
 /** Words for one status, with the same label the lists use. */
 function Meaning({ look = '', name, children }) {

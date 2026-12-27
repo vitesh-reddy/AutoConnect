@@ -1,18 +1,18 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import WorkPage from '../components/layout/WorkPage.jsx';
+import RunFocus from '../components/run/RunFocus.jsx';
+import { RunAttention, RunPanel } from '../components/run/RunPanel.jsx';
+import RunPeople, { noteOutcomeTime } from '../components/run/RunPeople.jsx';
+import RunResult, { resultMessage, resultTitle } from '../components/run/RunResult.jsx';
+import RunSummary from '../components/run/RunSummary.jsx';
+import ConfirmModal from '../components/ui/ConfirmModal.jsx';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import { hasStagedRows } from '../context/stagedQueue.js';
-import { useRunActions } from '../context/useRunActions.js';
-import ConfirmModal from '../components/ConfirmModal.jsx';
-import RunFocus from '../components/RunFocus.jsx';
-import { RunAttention, RunPanel } from '../components/RunPanel.jsx';
-import RunPeople, { noteOutcomeTime } from '../components/RunPeople.jsx';
-import RunResult, { resultMessage, resultTitle } from '../components/RunResult.jsx';
-import RunSummary from '../components/RunSummary.jsx';
-import WorkPage from '../components/WorkPage.jsx';
-import { buildQueryPreview } from '../utils/queryPreview.js';
-import { attentionText, syncAnnouncement, syncProgressView } from './lib/connections.js';
-import { batchRows, batchSize, countOf, runTitle } from './lib/runView.js';
+import { useRunActions } from '../hooks/useRunActions.js';
+import { attentionText, syncAnnouncement, syncProgressView } from '../lib/connections.js';
+import { buildQueryPreview } from '../lib/queryPreview.js';
+import { batchRows, batchSize, countOf, runTitle } from '../lib/runView.js';
+import { hasStagedRows } from '../lib/stagedQueue.js';
 
 const STOP_NOTE = {
   fetch: 'Nothing is sent during a search.',

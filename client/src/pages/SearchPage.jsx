@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import WorkPage from '../components/layout/WorkPage.jsx';
+import ConfirmModal from '../components/ui/ConfirmModal.jsx';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import { jobPage } from '../context/jobState.js';
-import WorkPage from '../components/WorkPage.jsx';
-import ConfirmModal from '../components/ConfirmModal.jsx';
-import { hasStagedRows } from '../context/stagedQueue.js';
-import { formatDate } from './lib/format.js';
-import { hasLostFocus } from './lib/pageFocus.js';
-import { countOf } from './lib/runView.js';
-import { buildQueryPreview } from '../utils/queryPreview.js';
-import { maxFetchError, sendSettingsError } from '../utils/runSettings.js';
+import { hasLostFocus } from '../hooks/usePageFocus.js';
+import { formatDate } from '../lib/format.js';
+import { jobPage } from '../lib/jobState.js';
+import { buildQueryPreview } from '../lib/queryPreview.js';
+import { maxFetchError, sendSettingsError } from '../lib/runSettings.js';
+import { countOf } from '../lib/runView.js';
+import { hasStagedRows } from '../lib/stagedQueue.js';
 
 const FORM_ID = 'search-form';
 const PEOPLE_CHOICES = [25, 50, 100];

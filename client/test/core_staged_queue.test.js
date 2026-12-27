@@ -6,8 +6,8 @@ import {
   hasUnsavedChoices,
   parseStagedQueue,
   toSearchDraft,
-} from '../src/context/stagedQueue.js';
-import { buildQueryPreview } from '../src/utils/queryPreview.js';
+} from '../src/lib/stagedQueue.js';
+import { buildQueryPreview } from '../src/lib/queryPreview.js';
 
 const row = (n) => ({ profileUrl: `https://www.linkedin.com/in/fixture-${n}`, name: `Fixture ${n}` });
 const queue = {

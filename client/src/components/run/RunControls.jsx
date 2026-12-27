@@ -1,5 +1,5 @@
-import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import { stopLabel } from '../pages/lib/runView.js';
+import { useWorkbench } from '../../context/WorkbenchContext.jsx';
+import { stopLabel } from '../../lib/runView.js';
 
 /** Stops the active run. The second click of a double click elsewhere never lands on it (`data-stops`). */
 export function StopButton({ actions }) {

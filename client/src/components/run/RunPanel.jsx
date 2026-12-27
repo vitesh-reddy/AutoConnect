@@ -1,10 +1,10 @@
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useOutletContext } from 'react-router-dom';
-import { isRunShownOn } from '../context/jobState.js';
-import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import { runShare, runText } from '../pages/lib/runView.js';
-import { useHeightVariable } from '../pages/lib/useHeightVariable.js';
+import { useWorkbench } from '../../context/WorkbenchContext.jsx';
+import { useHeightVariable } from '../../hooks/useHeightVariable.js';
+import { isRunShownOn } from '../../lib/jobState.js';
+import { runShare, runText } from '../../lib/runView.js';
 import RunControls, { StopButton } from './RunControls.jsx';
 
 /** How much is done. The words next to it say the same, so it is only for the eye. */

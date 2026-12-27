@@ -1,8 +1,8 @@
 import { Link, useLocation } from 'react-router-dom';
-import { isRunShownOn, jobPage } from '../context/jobState.js';
-import { useRunActions } from '../context/useRunActions.js';
-import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import { runShare, runText } from '../pages/lib/runView.js';
+import { useWorkbench } from '../../context/WorkbenchContext.jsx';
+import { useRunActions } from '../../hooks/useRunActions.js';
+import { isRunShownOn, jobPage } from '../../lib/jobState.js';
+import { runShare, runText } from '../../lib/runView.js';
 import RunControls from './RunControls.jsx';
 
 /** The active run, at the bottom of every page that does not already show it in full. */

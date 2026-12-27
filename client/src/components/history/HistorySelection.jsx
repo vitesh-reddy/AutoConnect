@@ -1,4 +1,4 @@
-import { countOf } from '../pages/lib/runView.js';
+import { countOf } from '../../lib/runView.js';
 
 /** What can be done with the selected people. Each button counts only the people it applies to. */
 export default function HistorySelection({

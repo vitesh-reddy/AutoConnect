@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useWorkbench } from './WorkbenchContext.jsx';
+import { useWorkbench } from '../context/WorkbenchContext.jsx';
 
 /**
  * Resume and stop for whichever run is active, plus `attempt` for a page's own actions, with one place for the

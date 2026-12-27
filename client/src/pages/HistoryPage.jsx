@@ -1,24 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client.js';
+import HistoryCheckbox from '../components/history/HistoryCheckbox.jsx';
+import HistoryFilters from '../components/history/HistoryFilters.jsx';
+import HistoryRow from '../components/history/HistoryRow.jsx';
+import HistorySelection from '../components/history/HistorySelection.jsx';
+import WorkPage from '../components/layout/WorkPage.jsx';
+import PastRunsDrawer from '../components/run/PastRunsDrawer.jsx';
+import SoftCapModal from '../components/run/SoftCapModal.jsx';
+import ConfirmModal from '../components/ui/ConfirmModal.jsx';
+import Empty from '../components/ui/Empty.jsx';
+import LoadingRows from '../components/ui/LoadingRows.jsx';
+import Pager from '../components/ui/Pager.jsx';
+import ShownLine from '../components/ui/ShownLine.jsx';
+import SkipList from '../components/ui/SkipList.jsx';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import ConfirmModal from '../components/ConfirmModal.jsx';
-import Empty from '../components/Empty.jsx';
-import HistoryCheckbox from '../components/HistoryCheckbox.jsx';
-import HistoryFilters from '../components/HistoryFilters.jsx';
-import HistoryRow from '../components/HistoryRow.jsx';
-import HistorySelection from '../components/HistorySelection.jsx';
-import LoadingRows from '../components/LoadingRows.jsx';
-import Pager from '../components/Pager.jsx';
-import PastRunsDrawer from '../components/PastRunsDrawer.jsx';
-import ShownLine from '../components/ShownLine.jsx';
-import SkipList from '../components/SkipList.jsx';
-import SoftCapModal from '../components/SoftCapModal.jsx';
-import WorkPage from '../components/WorkPage.jsx';
-import { exceedsSoftCap, sendSettingsError } from '../utils/runSettings.js';
-import { formatDateGroupLabel } from './lib/format.js';
-import { nextSearchQuery } from './lib/historyQuery.js';
-import { hasLostFocus } from './lib/pageFocus.js';
+import { hasLostFocus } from '../hooks/usePageFocus.js';
+import { formatDateGroupLabel } from '../lib/format.js';
+import { nextSearchQuery } from '../lib/historyQuery.js';
 import {
   bulkResultMessage,
   confirmStillSendable,
@@ -27,8 +26,9 @@ import {
   pickSendable,
   reconcileSelection,
   sharedSearchContext,
-} from './lib/historyRows.js';
-import { countOf } from './lib/runView.js';
+} from '../lib/historyRows.js';
+import { exceedsSoftCap, sendSettingsError } from '../lib/runSettings.js';
+import { countOf } from '../lib/runView.js';
 
 const STATUS_TABS = [
   { id: 'all', label: 'All' },

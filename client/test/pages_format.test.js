@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDateGroupLabel, formatDateTime, formatSearchTag, runStatus } from '../src/pages/lib/format.js';
+import { formatDateGroupLabel, formatDateTime, formatSearchTag, runStatus } from '../src/lib/format.js';
 
 test('missing or broken dates never print Invalid Date', () => {
   for (const value of [null, undefined, '', 'not a date']) {

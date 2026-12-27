@@ -1,13 +1,13 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import AppShell from './components/layout/AppShell.jsx';
 import { WorkbenchProvider } from './context/WorkbenchContext.jsx';
-import AppShell from './components/AppShell.jsx';
-import LandingPage from './pages/LandingPage.jsx';
-import SearchPage from './pages/SearchPage.jsx';
-import ReviewPage from './pages/ReviewPage.jsx';
 import ActivityPage from './pages/ActivityPage.jsx';
-import HistoryPage from './pages/HistoryPage.jsx';
 import ConnectionsPage from './pages/ConnectionsPage.jsx';
 import GuidePage from './pages/GuidePage.jsx';
+import HistoryPage from './pages/HistoryPage.jsx';
+import LandingPage from './pages/LandingPage.jsx';
+import ReviewPage from './pages/ReviewPage.jsx';
+import SearchPage from './pages/SearchPage.jsx';
 
 export default function App() {
   return (

@@ -1,5 +1,5 @@
-import { formatDateTime, runStatus, stopReason } from '../pages/lib/format.js';
-import { countOf } from '../pages/lib/runView.js';
+import { formatDateTime, runStatus, stopReason } from '../../lib/format.js';
+import { countOf } from '../../lib/runView.js';
 
 const FINISHED = { fetch: 'Search finished', send: 'Run finished', sync: 'Connections checked' };
 const STOPPED = { fetch: 'Search', send: 'Run', sync: 'Sync' };

@@ -7,8 +7,8 @@ import {
   pickSendable,
   reconcileSelection,
   sharedSearchContext,
-} from '../src/pages/lib/historyRows.js';
-import { nextSearchQuery, withCurrentOption } from '../src/pages/lib/historyQuery.js';
+} from '../src/lib/historyRows.js';
+import { nextSearchQuery, withCurrentOption } from '../src/lib/historyQuery.js';
 
 const row = (_id, status, extra = {}) => ({ _id, status, ...extra });
 

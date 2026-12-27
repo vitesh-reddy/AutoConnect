@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
-import { jobPage } from '../context/jobState.js';
-import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import { useFocusKeeper, useTitleFocus } from '../pages/lib/pageFocus.js';
-import { useHeightVariable } from '../pages/lib/useHeightVariable.js';
-import { useSecondClickGuard } from '../pages/lib/secondClick.js';
-import { useSmallScreenDialog } from '../pages/lib/useDialog.js';
-import { PAGE_GROUPS, PAGES } from '../utils/pages.js';
-import RunDock from './RunDock.jsx';
+import { useWorkbench } from '../../context/WorkbenchContext.jsx';
+import { useSmallScreenDialog } from '../../hooks/useDialog.js';
+import { useHeightVariable } from '../../hooks/useHeightVariable.js';
+import { useFocusKeeper, useTitleFocus } from '../../hooks/usePageFocus.js';
+import { useSecondClickGuard } from '../../hooks/useSecondClickGuard.js';
+import { jobPage } from '../../lib/jobState.js';
+import { PAGE_GROUPS, PAGES } from '../../lib/pages.js';
+import RunDock from '../run/RunDock.jsx';
 
 function PageLinks({ onNavigate }) {
   const { reviewData, historyTotal, job, needsAttention } = useWorkbench();

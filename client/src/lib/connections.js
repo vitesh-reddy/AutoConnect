@@ -1,5 +1,5 @@
-import { jobPage } from '../../context/jobState.js';
 import { formatDate } from './format.js';
+import { jobPage } from './jobState.js';
 
 export const STATE_LABEL = {
   accepted: 'Accepted',

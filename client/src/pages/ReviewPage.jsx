@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client.js';
+import WorkPage from '../components/layout/WorkPage.jsx';
+import { Place, Who } from '../components/people/Person.jsx';
+import ProfileAvatar from '../components/people/ProfileAvatar.jsx';
+import SoftCapModal from '../components/run/SoftCapModal.jsx';
+import ConfirmModal from '../components/ui/ConfirmModal.jsx';
+import Empty from '../components/ui/Empty.jsx';
+import ShownLine from '../components/ui/ShownLine.jsx';
+import SkipList from '../components/ui/SkipList.jsx';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import Empty from '../components/Empty.jsx';
-import ShownLine from '../components/ShownLine.jsx';
-import SkipList from '../components/SkipList.jsx';
-import SoftCapModal from '../components/SoftCapModal.jsx';
-import ConfirmModal from '../components/ConfirmModal.jsx';
-import { Place, Who } from '../components/Person.jsx';
-import ProfileAvatar from '../components/ProfileAvatar.jsx';
-import WorkPage from '../components/WorkPage.jsx';
-import { hasLostFocus } from './lib/pageFocus.js';
-import { countOf } from './lib/runView.js';
-import { buildQueryPreview } from '../utils/queryPreview.js';
-import { exceedsSoftCap, sendSettingsError } from '../utils/runSettings.js';
+import { hasLostFocus } from '../hooks/usePageFocus.js';
+import { buildQueryPreview } from '../lib/queryPreview.js';
+import { exceedsSoftCap, sendSettingsError } from '../lib/runSettings.js';
+import { countOf } from '../lib/runView.js';
 
 const DECISIONS = [
   { value: 'send', label: 'Send' },

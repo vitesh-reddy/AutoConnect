@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildQueryPreview } from '../src/utils/queryPreview.js';
+import { buildQueryPreview } from '../src/lib/queryPreview.js';
 
 const base = { company: '', companyLocationOp: 'AND', location: '', locationRoleOp: 'AND', role: '' };
 const preview = (fields) => buildQueryPreview({ ...base, ...fields });

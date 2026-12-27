@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getInitials } from '../utils/avatar.js';
+import { getInitials } from '../../lib/avatar.js';
 
 /** The photo from LinkedIn, or initials when there is none or it does not load. The name always stands beside it. */
 export default function ProfileAvatar({ name = '', src = '' }) {

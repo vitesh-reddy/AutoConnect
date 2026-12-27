@@ -2,14 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api } from '../api/client.js';
 import { subscribeToJob } from '../api/jobStream.js';
 import {
-  changedSendSettings,
-  dropSavedEdits,
-  mergeRunEdits,
-  sendSettingsError,
-  toRunConfig,
-  updateRunEdits,
-} from '../utils/runSettings.js';
-import {
   EMPTY_JOB_VIEW,
   createJobRecord,
   handledUrls,
@@ -18,7 +10,15 @@ import {
   parseJobRecord,
   reduceJobEvent,
   withTabNotes,
-} from './jobState.js';
+} from '../lib/jobState.js';
+import {
+  changedSendSettings,
+  dropSavedEdits,
+  mergeRunEdits,
+  sendSettingsError,
+  toRunConfig,
+  updateRunEdits,
+} from '../lib/runSettings.js';
 import {
   DEFAULT_DRAFT_SEARCH,
   dropFromReview,
@@ -28,7 +28,7 @@ import {
   readJson,
   toActiveQuery,
   toSearchDraft,
-} from './stagedQueue.js';
+} from '../lib/stagedQueue.js';
 
 export { DEFAULT_DRAFT_SEARCH };
 

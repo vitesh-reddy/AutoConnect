@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDate } from '../src/pages/lib/format.js';
+import { formatDate } from '../src/lib/format.js';
 import {
   CONNECTION_FILTERS,
   STATE_LABEL,
@@ -14,7 +14,7 @@ import {
   syncAnnouncement,
   syncBlockedReason,
   syncProgressView,
-} from '../src/pages/lib/connections.js';
+} from '../src/lib/connections.js';
 
 const params = (text) => parseListParams(new URLSearchParams(text));
 const summary = (extra = {}) => ({

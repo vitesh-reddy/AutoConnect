@@ -1,6 +1,6 @@
-import Dialog from './Dialog.jsx';
-import Empty from './Empty.jsx';
-import LoadingRows from './LoadingRows.jsx';
+import Dialog from '../ui/Dialog.jsx';
+import Empty from '../ui/Empty.jsx';
+import LoadingRows from '../ui/LoadingRows.jsx';
 import RunSummary from './RunSummary.jsx';
 
 export default function PastRunsDrawer({ isOpen, runs, loading, error, onClose }) {

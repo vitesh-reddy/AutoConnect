@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import { hasLostFocus } from '../pages/lib/pageFocus.js';
+import { useWorkbench } from '../../context/WorkbenchContext.jsx';
+import { hasLostFocus } from '../../hooks/usePageFocus.js';
 
 /**
  * A pressed button often disappears with its block when a run starts, pauses, ends or its result is dismissed. This

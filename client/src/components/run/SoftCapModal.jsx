@@ -1,5 +1,5 @@
-import { countOf } from '../pages/lib/runView.js';
-import Dialog from './Dialog.jsx';
+import { countOf } from '../../lib/runView.js';
+import Dialog from '../ui/Dialog.jsx';
 
 export default function SoftCapModal({ isOpen, sentLast24h, dailySoftLimit, selectedCount, onCancel, onProceed }) {
   if (!isOpen) return null;

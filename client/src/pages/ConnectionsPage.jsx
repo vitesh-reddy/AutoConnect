@@ -1,21 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client.js';
+import WorkPage from '../components/layout/WorkPage.jsx';
+import { Place, Who } from '../components/people/Person.jsx';
+import ProfileAvatar from '../components/people/ProfileAvatar.jsx';
+import RunFocus from '../components/run/RunFocus.jsx';
+import { RunAttention, RunPanel } from '../components/run/RunPanel.jsx';
+import Empty from '../components/ui/Empty.jsx';
+import LoadingRows from '../components/ui/LoadingRows.jsx';
+import Pager from '../components/ui/Pager.jsx';
+import ShownLine from '../components/ui/ShownLine.jsx';
+import SkipList from '../components/ui/SkipList.jsx';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import { jobPage } from '../context/jobState.js';
-import { useRunActions } from '../context/useRunActions.js';
-import Empty from '../components/Empty.jsx';
-import LoadingRows from '../components/LoadingRows.jsx';
-import Pager from '../components/Pager.jsx';
-import { Place, Who } from '../components/Person.jsx';
-import ProfileAvatar from '../components/ProfileAvatar.jsx';
-import RunFocus from '../components/RunFocus.jsx';
-import { RunAttention, RunPanel } from '../components/RunPanel.jsx';
-import ShownLine from '../components/ShownLine.jsx';
-import SkipList from '../components/SkipList.jsx';
-import WorkPage from '../components/WorkPage.jsx';
-import { formatDate, formatDateTime, runStatus } from './lib/format.js';
-import { nextSearchQuery } from './lib/historyQuery.js';
+import { useRunActions } from '../hooks/useRunActions.js';
 import {
   CONNECTION_FILTERS,
   PAGE_SIZES,
@@ -30,8 +27,11 @@ import {
   syncAnnouncement,
   syncBlockedReason,
   syncProgressView,
-} from './lib/connections.js';
-import { countOf } from './lib/runView.js';
+} from '../lib/connections.js';
+import { formatDate, formatDateTime, runStatus } from '../lib/format.js';
+import { nextSearchQuery } from '../lib/historyQuery.js';
+import { jobPage } from '../lib/jobState.js';
+import { countOf } from '../lib/runView.js';
 
 const LIVE_REFRESH_MS = 1000;
 

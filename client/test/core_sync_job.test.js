@@ -7,7 +7,7 @@ import {
   lostJobResult,
   parseJobRecord,
   reduceJobEvent,
-} from '../src/context/jobState.js';
+} from '../src/lib/jobState.js';
 import { subscribeToJob } from '../src/api/jobStream.js';
 import { api } from '../src/api/client.js';
 

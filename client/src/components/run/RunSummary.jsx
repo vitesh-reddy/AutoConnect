@@ -1,5 +1,5 @@
-import { formatDateTime, formatSearchTag, runStatus, stopReason } from '../pages/lib/format.js';
-import { buildQueryPreview } from '../utils/queryPreview.js';
+import { formatDateTime, formatSearchTag, runStatus, stopReason } from '../../lib/format.js';
+import { buildQueryPreview } from '../../lib/queryPreview.js';
 
 /** One finished batch, as a row in a list of runs. */
 export default function RunSummary({ run }) {

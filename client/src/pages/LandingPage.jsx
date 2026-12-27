@@ -1,10 +1,10 @@
 import { Link, NavLink, useOutletContext } from 'react-router-dom';
-import TryReview from '../components/TryReview.jsx';
-import { jobPage } from '../context/jobState.js';
-import { hasStagedRows } from '../context/stagedQueue.js';
+import TryReview from '../components/landing/TryReview.jsx';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import { PAGES } from '../utils/pages.js';
-import { countOf } from './lib/runView.js';
+import { jobPage } from '../lib/jobState.js';
+import { PAGES } from '../lib/pages.js';
+import { countOf } from '../lib/runView.js';
+import { hasStagedRows } from '../lib/stagedQueue.js';
 
 const STEPS = [
   {

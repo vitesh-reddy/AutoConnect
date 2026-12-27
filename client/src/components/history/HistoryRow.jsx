@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { formatDate, formatDateTime, formatSearchTag } from '../pages/lib/format.js';
-import { isActionable } from '../pages/lib/historyRows.js';
-import { hasLostFocus } from '../pages/lib/pageFocus.js';
-import { Place, Who } from './Person.jsx';
-import ProfileAvatar from './ProfileAvatar.jsx';
+import { hasLostFocus } from '../../hooks/usePageFocus.js';
+import { formatDate, formatDateTime, formatSearchTag } from '../../lib/format.js';
+import { isActionable } from '../../lib/historyRows.js';
+import { Place, Who } from '../people/Person.jsx';
+import ProfileAvatar from '../people/ProfileAvatar.jsx';
 
 const STATES = { sent: 'Sent', accepted: 'Accepted', later: 'Later', skipped: 'Skipped', failed: 'Failed' };
 /** Each button keeps its own column, so a sending button never stands where another one was just clicked. */

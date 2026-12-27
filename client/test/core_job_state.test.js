@@ -9,7 +9,7 @@ import {
   parseJobRecord,
   reduceJobEvent,
   withTabNotes,
-} from '../src/context/jobState.js';
+} from '../src/lib/jobState.js';
 
 const url = (n) => `https://www.linkedin.com/in/fixture-${n}`;
 const outcome = (n, state) => [
