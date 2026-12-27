@@ -167,6 +167,6 @@ test('without a database every route that needs it answers 503 and says where to
   for (const path of ['connections', 'runs', 'settings', 'profiles', 'automation/daily-count']) {
     const { status, json } = await get(`/api/${path}`);
     assert.deepEqual([status, json.code], [503, 'DB_DISCONNECTED'], path);
-    assert.equal(json.error, 'The database is not connected. The Guide says how to fix it.', path);
+    assert.equal(json.error, 'The database is not connected. Check your internet connection, then try again.', path);
   }
 });

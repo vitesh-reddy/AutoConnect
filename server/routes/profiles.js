@@ -11,6 +11,9 @@ const log = createLogger('route:profiles');
 const ACTIONABLE_STATUSES = ['later', 'failed', 'skipped'];
 const MAX_PAGE = 1_000_000; // Keeps skip() within what MongoDB accepts.
 
+const NO_COMPANY = { $or: [{ company: '' }, { company: null }, { company: { $exists: false } }] };
+const NO_LOCATION = { $or: [{ location: '' }, { location: null }, { location: { $exists: false } }] };
+
 /** The date History shows for a row; keep it the same as getItemDate() in client/src/pages/HistoryPage.jsx. */
 const SHOWN_DATE = {
   $switch: {
@@ -108,19 +111,19 @@ export function createProfilesRouter() {
       const page = Math.min(MAX_PAGE, Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1));
       const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '25'), 10) || 25));
 
-      const andClauses = [];
-      if (status !== 'all') andClauses.push({ status });
+      const clauses = {}; // One per filter, so that each count can leave out its own.
+      if (status !== 'all') clauses.status = { status };
 
       if (company === '__none__') {
-        andClauses.push({ $or: [{ company: '' }, { company: null }, { company: { $exists: false } }] });
+        clauses.company = NO_COMPANY;
       } else if (company) {
-        andClauses.push({ company: new RegExp(`^${escapeRegex(company)}$`, 'i') });
+        clauses.company = { company: new RegExp(`^${escapeRegex(company)}$`, 'i') };
       }
 
       if (location === '__none__') {
-        andClauses.push({ $or: [{ location: '' }, { location: null }, { location: { $exists: false } }] });
+        clauses.location = NO_LOCATION;
       } else if (location) {
-        andClauses.push({ location: new RegExp(`^${escapeRegex(location)}$`, 'i') });
+        clauses.location = { location: new RegExp(`^${escapeRegex(location)}$`, 'i') };
       }
 
       if (range === 'today' || range === '7d' || range === '30d') {
@@ -132,12 +135,12 @@ export function createProfilesRouter() {
           const days = range === '7d' ? 7 : 30;
           since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
         }
-        andClauses.push({ $expr: { $gte: [SHOWN_DATE, since] } });
+        clauses.range = { $expr: { $gte: [SHOWN_DATE, since] } };
       }
 
       if (q) {
         const re = new RegExp(escapeRegex(q), 'i');
-        andClauses.push({
+        clauses.q = {
           $or: [
             { name: re },
             { headline: re },
@@ -145,10 +148,14 @@ export function createProfilesRouter() {
             { location: re },
             { skipNote: re },
           ],
-        });
+        };
       }
 
-      const filter = andClauses.length > 0 ? { $and: andClauses } : {};
+      const matching = ({ except } = {}) => {
+        const active = Object.keys(clauses).filter((name) => name !== except);
+        return active.length > 0 ? { $and: active.map((name) => clauses[name]) } : {};
+      };
+      const filter = matching();
 
       // Bulk actions give many rows the same date; without _id, pages could repeat or drop them.
       const sortMap = {
@@ -159,9 +166,9 @@ export function createProfilesRouter() {
       };
       const sortSpec = Object.hasOwn(sortMap, sortParam) ? sortMap[sortParam] : sortMap.newest;
 
-      // Keep status counts scoped to company/location/range/search or global?
-      // Global status counts on top tabs feel stable and clear while `total` reflects active filters.
-      const [items, total, groupedCounts, companyFacet, locationFacet, blankCompanyCount] = await Promise.all([
+      // Every count follows the other filters, and ignores upper and lower case as they do. A number beside a choice is how many people that choice would list, so
+      // "All 221" can never stand above 15 people because a location is still chosen.
+      const [items, total, groupedCounts, companyFacet, locationFacet, blankCompanyCount, blankLocationCount] = await Promise.all([
         Profile.aggregate([
           { $match: filter },
           { $addFields: { shownDate: SHOWN_DATE } },
@@ -171,20 +178,21 @@ export function createProfilesRouter() {
           { $unset: 'shownDate' },
         ]),
         Profile.countDocuments(filter),
-        Profile.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+        Profile.aggregate([{ $match: matching({ except: 'status' }) }, { $group: { _id: '$status', count: { $sum: 1 } } }]),
         Profile.aggregate([
-          { $match: { company: { $nin: ['', null] } } },
-          { $group: { _id: '$company', count: { $sum: 1 } } },
+          { $match: { $and: [matching({ except: 'company' }), { company: { $nin: ['', null] } }] } },
+          { $group: { _id: { $toLower: '$company' }, value: { $max: '$company' }, count: { $sum: 1 } } },
           { $sort: { count: -1, _id: 1 } },
           { $limit: 50 },
         ]),
         Profile.aggregate([
-          { $match: { location: { $nin: ['', null] } } },
-          { $group: { _id: '$location', count: { $sum: 1 } } },
+          { $match: { $and: [matching({ except: 'location' }), { location: { $nin: ['', null] } }] } },
+          { $group: { _id: { $toLower: '$location' }, value: { $max: '$location' }, count: { $sum: 1 } } },
           { $sort: { count: -1, _id: 1 } },
           { $limit: 50 },
         ]),
-        Profile.countDocuments({ $or: [{ company: '' }, { company: null }, { company: { $exists: false } }] }),
+        Profile.countDocuments({ $and: [matching({ except: 'company' }), NO_COMPANY] }),
+        Profile.countDocuments({ $and: [matching({ except: 'location' }), NO_LOCATION] }),
       ]);
 
       const counts = { all: 0, sent: 0, later: 0, skipped: 0, failed: 0, accepted: 0 };
@@ -202,9 +210,10 @@ export function createProfilesRouter() {
         totalPages: Math.max(1, Math.ceil(total / limit)),
         counts,
         facets: {
-          companies: companyFacet.map((c) => ({ value: c._id, count: c.count })),
-          locations: locationFacet.map((l) => ({ value: l._id, count: l.count })),
+          companies: companyFacet.map(({ value, count }) => ({ value, count })),
+          locations: locationFacet.map(({ value, count }) => ({ value, count })),
           blankCompanyCount,
+          blankLocationCount,
         },
       });
     } catch (err) {

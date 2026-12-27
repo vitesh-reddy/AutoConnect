@@ -4,7 +4,7 @@ import { getDbState } from '../config/db.js';
 export function requireDb(_req, res, next) {
   if (getDbState() !== 'connected') {
     return res.status(503).json({
-      error: 'The database is not connected. The Guide says how to fix it.',
+      error: 'The database is not connected. Check your internet connection, then try again.',
       code: 'DB_DISCONNECTED',
     });
   }

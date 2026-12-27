@@ -290,6 +290,36 @@ test('status counts cover every status and add up to the total', async () => {
   assert.equal(json.total, 2);
 });
 
+test('every count in History is how many people that choice would list next to the other filters', async () => {
+  const at = (company, location) => ({ company, location });
+  await seed('a', 'sent', { sentAt: new Date(), ...at('Acme', 'Pune') });
+  await seed('b', 'later', at('Acme', 'Pune'));
+  await seed('c', 'later', at('Globex', 'Pune'));
+  await seed('d', 'later', at('Globex', 'Delhi'));
+  await seed('e', 'skipped', { ...at('', 'Pune'), skipNote: 'Acme before' });
+  await seed('f', 'failed', at('Acme', ''));
+  await seed('g', 'later', at('globex', 'DELHI'));
+  const list = async (query) => (await api('GET', `/api/profiles?${new URLSearchParams(query)}`)).json;
+
+  const inPune = await list({ location: 'Pune' });
+  assert.equal(inPune.total, 4);
+  assert.deepEqual(inPune.counts, { all: 4, sent: 1, later: 2, skipped: 1, failed: 0, accepted: 0 });
+  assert.deepEqual(inPune.facets.companies, [{ value: 'Acme', count: 2 }, { value: 'Globex', count: 1 }]);
+  assert.equal(inPune.facets.blankCompanyCount, 1);
+  assert.deepEqual(inPune.facets.locations, [{ value: 'Pune', count: 4 }, { value: 'Delhi', count: 2 }], 'the other places can still be chosen');
+  assert.equal(inPune.facets.blankLocationCount, 1);
+
+  for (const others of [{}, { location: 'Pune' }, { company: 'Acme' }, { q: 'acme' }, { range: 'today' }, { company: 'Globex', location: 'Pune', range: '7d' }, { location: '__none__' }]) {
+    for (const status of ['all', 'sent', 'accepted', 'later', 'skipped', 'failed']) {
+      const { counts, total, facets } = await list({ ...others, status });
+      assert.equal(counts[status], total, `${status} with ${JSON.stringify(others)}`);
+      for (const { value, count } of facets.locations) {
+        assert.equal((await list({ ...others, status, location: value })).total, count, `${value} with ${JSON.stringify(others)}, ${status}`);
+      }
+    }
+  }
+});
+
 test('save-decisions needs a decision, and moving a skipped profile to later clears its note', async () => {
   assert.equal((await api('POST', '/api/profiles/save-decisions', {})).status, 400);
 
