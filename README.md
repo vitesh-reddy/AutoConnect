@@ -17,7 +17,8 @@ Instead of manually clicking through pages of search results or risking blind au
 2. **Review (`/review`)** — People you already invited are hidden automatically, and existing 1st-degree or pending connections are skipped during search. Every new person starts as **Send**; switch exceptions to **Later** (saved to send another day) or **Skip** (hidden from future searches, with an optional note). Click any name or photo to open their profile in a new tab.
 3. **Activity (`/activity`)** — Track live progress, the active profile, the countdown until the next invite, and a running log of results. You can browse other pages mid-run without interrupting it. If LinkedIn asks you to sign in, verify 2FA, or solve a CAPTCHA, AutoConnect pauses automatically until you finish it in the browser and click **Resume** — or click **Stop run** at any time.
 4. **History (`/history`)** — Browse every person you have **Sent**, saved for **Later**, **Skipped**, **Failed**, or already **Accepted**. Filter by company, location, or date range, sort, group by company or date, edit skip notes inline, send **Later** or retry **Failed** invites individually or in bulk (up to 100), and view past runs.
-5. **Guide (`/guide`)** — Built-in walkthrough covering first-time setup, statuses, pacing tips, and troubleshooting.
+5. **Connections (`/connections`)** — See everyone this app invited and whether they are **Accepted**, **Still pending**, **No longer pending**, or **Not checked yet**, with a state filter and a search by name, headline or company. **Sync now** opens LinkedIn in the app's browser and reads two pages, Sent invitations and Connections; it changes nothing there. LinkedIn does not say why an invitation is no longer pending: the person may have declined, or it was withdrawn or expired.
+6. **Guide (`/guide`)** — Built-in walkthrough covering first-time setup, statuses, pacing tips, and troubleshooting.
 
 ---
 
@@ -125,17 +126,17 @@ npm run import:legacy
 │   │   ├── api/             # client.js (REST helpers), jobStream.js (live run events and reconnecting)
 │   │   ├── components/      # AppShell, ConfirmModal, PastRunsDrawer, ProfileAvatar, SoftCapModal
 │   │   ├── context/         # WorkbenchContext, plus the live run (jobState) and saved Review queue (stagedQueue)
-│   │   ├── pages/           # SearchPage, ReviewPage, ActivityPage, HistoryPage, GuidePage, and their helpers in lib/
+│   │   ├── pages/           # SearchPage, ReviewPage, ActivityPage, HistoryPage, ConnectionsPage, GuidePage, and their helpers in lib/
 │   │   ├── styles/          # tokens.css (light/dark themes, reduced-motion rules)
 │   │   └── utils/           # Avatar initials/tone, query preview, run settings checks
 │   └── test/                # Client unit tests
 ├── server/                  # Express + Mongoose + Playwright API server
-│   ├── automation/          # browser, checkpoint, connect, delay, search, selectors
+│   ├── automation/          # browser, checkpoint, connect, delay, search, selectors, sync
 │   ├── config/              # env and MongoDB connection helpers
 │   ├── models/              # Profile, Run, Settings schemas
-│   ├── routes/              # health, settings, automation, profiles, runs
+│   ├── routes/              # health, settings, automation, profiles, connections, runs
 │   ├── scripts/             # ensureBrowser.js, importLegacyLog.js
-│   ├── services/            # jobManager, deduplicate, profileDecisions, interruptedRuns, requestGuard, shutdown
+│   ├── services/            # jobManager, connectionSync, deduplicate, profileDecisions, interruptedRuns, requestGuard, shutdown
 │   ├── test/                # API, database, and browser automation tests
 │   ├── test-helpers/        # Isolated test environment, throwaway MongoDB, offline browser
 │   └── utils/               # Canonical LinkedIn URL normalization and the debug logger
@@ -150,6 +151,6 @@ npm run import:legacy
 
 ## Current Limitations
 
-- **Acceptance sync isn't automated yet:** The `Accepted` status currently records 1st-degree connections encountered during a Send run; scanning LinkedIn to detect newly accepted invites is not implemented.
+- **Syncing connections is manual and not risk-free:** Nothing syncs until you click **Sync now**, and LinkedIn has to be set to English. LinkedIn's terms prohibit unapproved automation, which includes a read-only sync.
 - **Personal desktop use only:** The server binds to `127.0.0.1` by default and has no multi-user auth.
 - **LinkedIn markup changes:** DOM selectors are centralized in `server/automation/selectors.js` with fallback chains so future LinkedIn UI updates stay contained in one file.

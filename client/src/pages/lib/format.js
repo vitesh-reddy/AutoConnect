@@ -16,6 +16,11 @@ export function formatDateTime(value) {
   });
 }
 
+export function formatDate(value) {
+  const date = toDate(value);
+  return date ? date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+}
+
 export function formatDateGroupLabel(value, now = new Date()) {
   const date = toDate(value);
   if (!date) return 'Unknown date';
@@ -24,7 +29,7 @@ export function formatDateGroupLabel(value, now = new Date()) {
   const dayDiff = Math.round((startOfToday - startOfItem) / 86400000);
   if (dayDiff === 0) return 'Today';
   if (dayDiff === 1) return 'Yesterday';
-  return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  return formatDate(date);
 }
 
 export function formatSearchTag(ctx, separator = ' · ') {

@@ -3,6 +3,8 @@ const SSE_EVENTS = [
   'fetch_complete',
   'send_progress',
   'delay_tick',
+  'sync_progress',
+  'sync_result',
   'needs_attention',
   'resumed',
   'job_done',

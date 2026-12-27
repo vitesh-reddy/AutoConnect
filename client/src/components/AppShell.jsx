@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
+import { jobPage, liveJobLabel } from '../context/jobState.js';
 import { useDialog } from '../pages/lib/useDialog.js';
 
 export default function AppShell() {
@@ -15,6 +16,7 @@ export default function AppShell() {
     job,
     fetchProgress,
     sendProgress,
+    syncProgress,
     needsAttention,
     dark,
     toggleTheme,
@@ -35,8 +37,8 @@ export default function AppShell() {
       ? Math.min(100, Math.round((dailyCount.sentLast24h / dailyCount.dailySoftLimit) * 100))
       : 0;
 
-  const isOnActivity = location.pathname === '/activity';
-  const showFloatingJobBar = Boolean(job) && !isOnActivity;
+  const runPage = jobPage(job?.type);
+  const showFloatingJobBar = Boolean(job) && !['/activity', runPage.path].includes(location.pathname);
 
   const navLinkClass = ({ isActive }) =>
     `flex items-center justify-between rounded-control px-3 py-2 text-[13.5px] font-medium transition-colors ${
@@ -45,15 +47,7 @@ export default function AppShell() {
         : 'text-quiet hover:bg-hover hover:text-ink'
     }`;
 
-  const liveLabel = needsAttention
-    ? 'Action needed in Chrome — paused'
-    : job?.type === 'fetch'
-      ? `Fetching profiles (${fetchProgress?.collected ?? 0}/${fetchProgress?.target ?? '?'})`
-      : job?.type === 'send'
-        ? sendProgress?.name
-          ? `Visiting ${sendProgress.name} (${sendProgress.index}/${sendProgress.total})`
-          : 'Starting invite batch'
-        : '';
+  const liveLabel = liveJobLabel(job, { fetchProgress, sendProgress, syncProgress, needsAttention });
 
   const SidebarContent = (
     <div className="flex h-full flex-col justify-between px-3 py-5">
@@ -96,7 +90,7 @@ export default function AppShell() {
                     needsAttention ? 'bg-warn' : 'live-dot bg-live'
                   }`}
                   role="img"
-                  aria-label="Job active"
+                  aria-label="Run active"
                 />
               )}
             </NavLink>
@@ -108,6 +102,16 @@ export default function AppShell() {
               <span>History</span>
               {historyTotal !== null && (
                 <span className="num text-[11px] text-faint">{historyTotal}</span>
+              )}
+            </NavLink>
+            <NavLink to="/connections" className={navLinkClass} onClick={() => setMobileNavOpen(false)}>
+              <span>Connections</span>
+              {job?.type === 'sync' && (
+                <span
+                  className={`h-2 w-2 rounded-full ${needsAttention ? 'bg-warn' : 'live-dot bg-live'}`}
+                  role="img"
+                  aria-label="Sync running"
+                />
               )}
             </NavLink>
             <NavLink to="/guide" className={navLinkClass} onClick={() => setMobileNavOpen(false)}>
@@ -250,7 +254,7 @@ export default function AppShell() {
         {/* Slim active-run strip when browsing other routes */}
         {showFloatingJobBar && (
           <Link
-            to="/activity"
+            to={runPage.path}
             className={`flex items-center justify-between border-b border-line px-6 py-2 text-[13px] no-underline transition-colors ${
               needsAttention
                 ? 'bg-[var(--warn-soft)] text-warn hover:brightness-95'
@@ -264,7 +268,7 @@ export default function AppShell() {
               {liveLabel}
             </span>
             <span className="text-[12px] font-semibold underline underline-offset-2">
-              Open Activity
+              Open {runPage.name}
             </span>
           </Link>
         )}

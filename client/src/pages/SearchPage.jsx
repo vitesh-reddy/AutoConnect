@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
+import { jobPage } from '../context/jobState.js';
 import ConfirmModal from '../components/ConfirmModal.jsx';
 import { hasStagedRows } from '../context/stagedQueue.js';
 import { buildQueryPreview } from '../utils/queryPreview.js';
@@ -55,6 +56,7 @@ export default function SearchPage() {
     resetRunConfigToDefaults,
     updateSettings,
     isJobActive,
+    job,
     startFetchJob,
     jobError,
     setJobError,
@@ -185,7 +187,7 @@ export default function SearchPage() {
     : !browserReady
       ? 'Browser is not installed — see Guide to set it up.'
       : isJobActive
-        ? 'Wait for the active run on Activity to finish first.'
+        ? `Wait for the active run on ${jobPage(job?.type).name} to finish first.`
         : !hasFilter
           ? 'Add at least one search filter to fetch profiles.'
           : '';
@@ -480,8 +482,8 @@ export default function SearchPage() {
               <p className="text-[12px] text-faint">
                 {blockedReason}{' '}
                 {isJobActive && (
-                  <Link to="/activity" className="font-medium text-accent hover:underline">
-                    View Activity
+                  <Link to={jobPage(job?.type).path} className="font-medium text-accent hover:underline">
+                    View {jobPage(job?.type).name}
                   </Link>
                 )}
               </p>

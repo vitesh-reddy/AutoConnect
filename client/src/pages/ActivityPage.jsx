@@ -4,6 +4,7 @@ import { useWorkbench } from '../context/WorkbenchContext.jsx';
 import ProfileAvatar from '../components/ProfileAvatar.jsx';
 import ConfirmModal from '../components/ConfirmModal.jsx';
 import { sendProgressView } from './lib/activityProgress.js';
+import { syncProgressView } from './lib/connections.js';
 import { RUN_STATUS_CLASS, formatDateTime, formatRunStatus, formatSearchTag } from './lib/format.js';
 
 const OUTCOME_LABELS = {
@@ -19,6 +20,7 @@ export default function ActivityPage() {
     job,
     fetchProgress,
     sendProgress,
+    syncProgress,
     sendLog,
     delayTick,
     needsAttention,
@@ -86,7 +88,8 @@ export default function ActivityPage() {
       ? Math.min(100, Math.round(((fetchProgress.collected ?? 0) / fetchProgress.target) * 100))
       : 0;
   const sendView = sendProgressView(sendProgress);
-  const pct = job?.type === 'fetch' ? fetchPct : sendView.pct;
+  const syncView = syncProgressView(syncProgress);
+  const pct = { fetch: fetchPct, send: sendView.pct, sync: syncView.pct }[job?.type] ?? 0;
 
   const sendTotals = `${lastJobDone?.summary?.sentCount ?? 0} sent, ${lastJobDone?.summary?.failedCount ?? 0} failed.`;
 
@@ -103,7 +106,7 @@ export default function ActivityPage() {
       <header className="mb-8 border-b border-line pb-5">
         <h1 className="text-[26px] font-bold tracking-tight text-ink">Activity</h1>
         <p className="mt-1 text-[13.5px] text-quiet">
-          Live progress for your search and invitation runs. You can browse other pages without interrupting a run.
+          Live progress for your searches, invitation runs and connection syncs. You can browse other pages without interrupting a run.
         </p>
       </header>
 
@@ -135,14 +138,18 @@ export default function ActivityPage() {
                   ? 'Paused — action needed in Chrome'
                   : job.type === 'fetch'
                     ? 'Searching LinkedIn profiles'
-                    : 'Sending blank connection requests'}
+                    : job.type === 'sync'
+                      ? 'Checking which invitations were accepted'
+                      : 'Sending blank connection requests'}
               </p>
               <h2 className="mt-1 text-[20px] font-bold tracking-tight text-ink">
                 {job.type === 'fetch'
                   ? `${fetchProgress?.collected ?? 0} of ${fetchProgress?.target ?? '?'} collected`
-                  : sendView.total
-                    ? `${sendView.done} of ${sendView.total} processed`
-                    : 'Starting browser…'}
+                  : job.type === 'sync'
+                    ? syncView.title
+                    : sendView.total
+                      ? `${sendView.done} of ${sendView.total} processed`
+                      : 'Starting browser…'}
               </h2>
             </div>
 
@@ -187,6 +194,15 @@ export default function ActivityPage() {
           {job.type === 'fetch' && (
             <p className="num mt-3 text-[13px] text-quiet">
               Page {fetchProgress?.page ?? 0} · {fetchPct}% complete
+            </p>
+          )}
+
+          {job.type === 'sync' && (
+            <p className="num mt-3 text-[13px] text-quiet">
+              {syncProgress && `${syncView.rows} · ${syncView.people} · `}
+              <Link to="/connections" className="font-medium text-accent hover:underline">
+                Open Connections
+              </Link>
             </p>
           )}
 
@@ -261,13 +277,15 @@ export default function ActivityPage() {
                   : 'text-warn'
             }`}
           >
-            Last {lastJobDone.type} run · {formatRunStatus(lastJobDone.status)}
+            Last {lastJobDone.type === 'sync' ? 'connections sync' : `${lastJobDone.type} run`} · {formatRunStatus(lastJobDone.status)}
           </p>
           <p className="mt-1.5 break-words text-[18px] font-bold tracking-tight text-ink">
             {lastJobDone.message ||
               (lastJobDone.type === 'fetch'
                 ? `Collected ${lastJobDone.summary?.freshCount ?? 0} new profiles ready to review.`
-                : sendTotals)}
+                : lastJobDone.type === 'send'
+                  ? sendTotals
+                  : 'The sync has ended.')}
           </p>
           {lastJobDone.type === 'send' && lastJobDone.status !== 'completed' && lastJobDone.message && (
             <p className="num mt-1 text-[13px] text-quiet">{sendTotals}</p>
@@ -302,6 +320,14 @@ export default function ActivityPage() {
               >
                 Review remaining ({remainingCount || 'saved'})
               </button>
+            )}
+            {lastJobDone.type === 'sync' && (
+              <Link
+                to="/connections"
+                className="inline-flex h-9 items-center rounded-control bg-accent px-4 text-[13px] font-semibold text-on-accent no-underline hover:bg-accent-hover"
+              >
+                Open Connections
+              </Link>
             )}
             {lastJobDone.type === 'send' && (
               <Link

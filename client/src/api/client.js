@@ -27,12 +27,18 @@ export const api = {
     request('/api/automation/fetch', { method: 'POST', body: JSON.stringify(payload) }),
   startSend: (payload) =>
     request('/api/automation/send', { method: 'POST', body: JSON.stringify(payload) }),
+  startSync: () => request('/api/automation/sync', { method: 'POST' }),
   resumeJob: (jobId) =>
     request(`/api/automation/resume/${encodeURIComponent(jobId)}`, { method: 'POST' }),
   abortJob: (jobId) =>
     request(`/api/automation/abort/${encodeURIComponent(jobId)}`, { method: 'POST' }),
   saveDecisions: (payload) =>
     request('/api/profiles/save-decisions', { method: 'POST', body: JSON.stringify(payload) }),
+  listConnections: ({ state = 'all', q = '', page = 1, limit = 25 } = {}) => {
+    const params = new URLSearchParams({ state, page: String(page), limit: String(limit) });
+    if (q.trim()) params.set('q', q.trim());
+    return request(`/api/connections?${params.toString()}`);
+  },
   listProfiles: ({
     status = 'all',
     q = '',

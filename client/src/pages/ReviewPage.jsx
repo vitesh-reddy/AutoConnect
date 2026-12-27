@@ -246,7 +246,7 @@ export default function ReviewPage() {
       <div className="mx-auto max-w-2xl px-6 py-20 text-center">
         <h1 className="text-[22px] font-bold tracking-tight text-ink">No profiles staged for review</h1>
         <p className="mt-2 text-[14px] text-quiet">
-          Run a people search first to collect candidates into this queue before deciding who to invite.
+          Run a people search first to collect people into this queue before deciding who to invite.
         </p>
         {jobError && (
           <p role="alert" className="mt-4 rounded-control border border-line bg-subtle px-4 py-2 text-[12.5px] text-warn">

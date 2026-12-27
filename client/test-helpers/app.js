@@ -1,0 +1,85 @@
+import { register } from 'node:module';
+import assert from 'node:assert/strict';
+import { after, afterEach } from 'node:test';
+import { window } from './dom.js'; // Must stay above React and Testing Library, which look for a page when they load.
+import { act, cleanup, render } from '@testing-library/react';
+import { createElement } from 'react';
+
+register('./jsxLoader.js', import.meta.url);
+const { default: App } = await import('../src/App.jsx');
+
+const DEFAULT_ROUTES = {
+  'GET /api/health': { db: 'connected', browserReady: true, activeJob: null },
+  'GET /api/settings': { defaultMaxFetch: 50, minDelaySec: 20, maxDelaySec: 40, dailySoftLimit: 60 },
+  'GET /api/automation/daily-count': { sentLast24h: 0, dailySoftLimit: 60 },
+  'GET /api/runs': { items: [] },
+  'GET /api/profiles': { items: [], total: 0, counts: { all: 0 } },
+};
+
+let server = null;
+
+class FakeEventSource {
+  readyState = 1;
+  listeners = {};
+  constructor(url) {
+    server.streams.push(Object.assign(this, { url }));
+    // An unknown run gets an HTTP error, after which a browser does not reconnect by itself.
+    if (server.unknownRuns.some((jobId) => url.endsWith(`/${jobId}`))) {
+      this.readyState = 2;
+      setTimeout(() => this.onerror?.());
+    }
+  }
+  addEventListener(name, listener) {
+    this.listeners[name] = listener;
+  }
+  close() {
+    this.readyState = 2;
+  }
+}
+
+/**
+ * Opens the real app on `path` against a fake server.
+ * `routes` maps "METHOD /path" to an answer, or to a function of the query that returns one (or a promise of one).
+ */
+export async function openApp(path, { routes = {}, session = {}, unknownRuns = [] } = {}) {
+  server = { requests: [], streams: [], unknownRuns, routes: { ...DEFAULT_ROUTES, ...routes } };
+  globalThis.EventSource = FakeEventSource;
+  globalThis.fetch = async (url, { method = 'GET' } = {}) => {
+    const { pathname, searchParams } = new URL(url, window.location.origin);
+    server.requests.push(`${method} ${url}`);
+    const route = server.routes[`${method} ${pathname}`];
+    if (route === undefined) return Response.json({ error: `No fake answer for ${method} ${pathname}` }, { status: 404 });
+    return Response.json(await (typeof route === 'function' ? route(searchParams) : route));
+  };
+  for (const [key, value] of Object.entries(session)) sessionStorage.setItem(key, JSON.stringify(value));
+  window.history.replaceState(null, '', path);
+  await act(async () => {
+    render(createElement(App));
+  });
+
+  return {
+    requests: server.requests,
+    routes: server.routes,
+    /** Sends one event of the run the page is following. */
+    emit: (name, payload) =>
+      act(async () => server.streams.at(-1).listeners[name]({ data: JSON.stringify(payload) })),
+    goTo: (nextPath) =>
+      act(async () => {
+        window.history.pushState(null, '', nextPath);
+        window.dispatchEvent(new window.PopStateEvent('popstate'));
+      }),
+  };
+}
+
+/** Compares elements without assert.equal, which prints both when they differ: for a DOM node, the whole page. */
+export function assertFocus(element, where) {
+  const active = document.activeElement;
+  assert.ok(active === element, `focus should be on ${where}, but is on <${active.tagName}> ${active.textContent.slice(0, 60)}`);
+}
+
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+  localStorage.clear();
+});
+after(() => window.close());

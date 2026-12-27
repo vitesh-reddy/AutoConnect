@@ -110,7 +110,7 @@ export function WorkbenchProvider({ children }) {
   const dirtyDecisions = decisionsChanged && Boolean(reviewData); // An emptied queue has nothing left to save.
 
   // Live job state (persists across route navigation!)
-  const [job, setJob] = useState(null); // { jobId, type: 'fetch'|'send', label }
+  const [job, setJob] = useState(null); // { jobId, type: 'fetch'|'send'|'sync', label }
   const [jobView, setJobView] = useState(EMPTY_JOB_VIEW);
   const [reconnecting, setReconnecting] = useState(false);
   const [jobError, setJobError] = useState('');
@@ -236,7 +236,7 @@ export function WorkbenchProvider({ children }) {
         setJobView(view);
       };
       const finish = (payload) => {
-        const result = withTabNotes(payload, record);
+        const result = { ...withTabNotes(payload, record), startedAt: record.startedAt, endedAt: Date.now() };
         apply('job_done')(result);
         finishJob(record, result);
       };
@@ -275,6 +275,8 @@ export function WorkbenchProvider({ children }) {
             writeSession(JOB_KEY, record);
           },
           delay_tick: apply('delay_tick'),
+          sync_progress: apply('sync_progress'),
+          sync_result: apply('sync_result'),
           needs_attention: apply('needs_attention'),
           resumed: apply('resumed'),
           job_done: finish,
@@ -470,6 +472,19 @@ export function WorkbenchProvider({ children }) {
     [attachToJob, refreshHealth, removeFromReview, settings, runConfig, startOnce, updateSettings]
   );
 
+  // Leaves Review and the active search alone: a sync only reads who accepted.
+  const startSyncJob = useCallback(
+    () =>
+      startOnce(async () => {
+        setJobError('');
+        const { jobId } = await api.startSync();
+        setActiveBatchProfiles([]);
+        attachToJob(createJobRecord({ jobId, type: 'sync', label: 'Connections sync' }));
+        return jobId;
+      }),
+    [attachToJob, startOnce]
+  );
+
   const value = {
     dbConnected,
     browserReady,
@@ -502,7 +517,7 @@ export function WorkbenchProvider({ children }) {
     discardQueue,
     job,
     isJobActive: Boolean(job),
-    ...jobView, // fetchProgress, sendProgress, sendLog, delayTick, needsAttention, lastJobDone
+    ...jobView, // The fields of EMPTY_JOB_VIEW
     reconnecting,
     clearLastJobDone: () => setJobView((prev) => ({ ...prev, lastJobDone: null })),
     lastFetchPayload,
@@ -511,6 +526,7 @@ export function WorkbenchProvider({ children }) {
     activeBatchProfiles,
     startFetchJob,
     startSendJob,
+    startSyncJob,
     resumeActiveJob: () => (job?.jobId ? api.resumeJob(job.jobId) : Promise.resolve()),
     abortActiveJob: () => (job?.jobId ? api.abortJob(job.jobId) : Promise.resolve()),
   };

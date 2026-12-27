@@ -5,6 +5,8 @@ export const EMPTY_JOB_VIEW = {
   sendProgress: null,
   sendLog: [],
   delayTick: null,
+  syncProgress: null,
+  lastSyncResult: null,
   needsAttention: null,
   lastJobDone: null,
 };
@@ -24,6 +26,10 @@ export function reduceJobEvent(view, eventName, payload) {
       };
     case 'delay_tick':
       return { ...view, delayTick: payload };
+    case 'sync_progress':
+      return { ...view, syncProgress: payload };
+    case 'sync_result':
+      return { ...view, lastSyncResult: payload };
     case 'needs_attention':
       return { ...view, needsAttention: payload };
     case 'resumed':
@@ -32,6 +38,32 @@ export function reduceJobEvent(view, eventName, payload) {
       return { ...view, needsAttention: null, delayTick: null, lastJobDone: payload };
     default:
       return view;
+  }
+}
+
+/** The page that shows a run of this type in full. */
+export function jobPage(type) {
+  return type === 'sync' ? { path: '/connections', name: 'Connections' } : { path: '/activity', name: 'Activity' };
+}
+
+/** One line on what the active run is doing, for the bar shown on every other page. */
+export function liveJobLabel(job, { fetchProgress, sendProgress, syncProgress, needsAttention }) {
+  if (needsAttention) return 'Action needed in Chrome — paused';
+  switch (job?.type) {
+    case 'fetch':
+      return `Fetching profiles (${fetchProgress?.collected ?? 0}/${fetchProgress?.target ?? '?'})`;
+    case 'send':
+      return sendProgress?.name
+        ? `Visiting ${sendProgress.name} (${sendProgress.index}/${sendProgress.total})`
+        : 'Starting invite batch';
+    case 'sync': {
+      if (!syncProgress) return 'Starting connections sync';
+      const { stage, settled, total } = syncProgress;
+      const page = stage === 'connections' ? 'Connections' : 'Sent invitations';
+      return `Reading ${page} (${settled} of ${total} ${total === 1 ? 'person' : 'people'} checked)`;
+    }
+    default:
+      return '';
   }
 }
 
@@ -56,11 +88,13 @@ export function createJobRecord({
   batch = [],
   savedUrls = [],
   alreadySentCount = 0,
+  startedAt = Date.now(),
 }) {
   return {
     jobId,
     type,
     label,
+    startedAt,
     search,
     fromReview,
     batch: batch.map(({ profileUrl, name, avatarUrl }) => ({ profileUrl, name, avatarUrl })),
@@ -72,7 +106,7 @@ export function createJobRecord({
 
 export function parseJobRecord(raw) {
   const saved = readJson(raw);
-  if (!saved || typeof saved.jobId !== 'string' || !['fetch', 'send'].includes(saved.type)) return null;
+  if (!saved || typeof saved.jobId !== 'string' || !['fetch', 'send', 'sync'].includes(saved.type)) return null;
   const listOf = (value, isValid) => (Array.isArray(value) ? value.filter(isValid) : []);
   const hasUrl = (p) => typeof p?.profileUrl === 'string';
   return {
@@ -85,6 +119,7 @@ export function parseJobRecord(raw) {
       batch: listOf(saved.batch, hasUrl),
       savedUrls: listOf(saved.savedUrls, (url) => typeof url === 'string'),
       alreadySentCount: Number.isInteger(saved.alreadySentCount) ? saved.alreadySentCount : 0,
+      startedAt: Number.isFinite(saved.startedAt) ? saved.startedAt : 0, // Unknown: any stored result counts as newer.
     }),
     log: listOf(saved.log, hasUrl),
   };
@@ -106,6 +141,16 @@ export function lostJobResult(record) {
       status: 'failed',
       summary: {},
       message: 'Lost contact with this search before its results arrived. Nothing was added to Review; run it again.',
+    };
+  }
+  if (record.type === 'sync') {
+    return {
+      type: 'sync',
+      status: 'failed',
+      summary: {},
+      message:
+        'Lost contact with this sync. What it found is saved. ' +
+        'If Connections shows no newer result, sync again.',
     };
   }
   const total = record.batch.length - record.alreadySentCount;

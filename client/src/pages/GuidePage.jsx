@@ -5,6 +5,7 @@ const SECTIONS = [
   { id: 'setup', label: 'First-time setup' },
   { id: 'workflow', label: 'Daily workflow' },
   { id: 'statuses', label: 'Statuses' },
+  { id: 'syncing', label: 'Syncing connections' },
   { id: 'safety', label: 'Safety notes' },
   { id: 'faq', label: 'Troubleshooting' },
 ];
@@ -105,7 +106,7 @@ export default function GuidePage() {
                 ['Later', 'Saved for a future session. Send individually or in bulk from History → Later.'],
                 ['Skipped', 'Hidden from future results with an optional note; Review can still show them on request. Un-skip in History removes the record, so the person counts as new again.'],
                 ['Failed', 'Could not send (for example, email verification required). Retry from History → Failed.'],
-                ['Accepted', 'Already a 1st-degree connection. Bulk acceptance sync is reserved for Phase 2.'],
+                ['Accepted', 'Already a 1st-degree connection, found while sending or by a sync on the Connections page.'],
               ].map(([term, desc]) => (
                 <div key={term} className="grid gap-1 py-3 sm:grid-cols-[120px_1fr] sm:gap-4">
                   <dt className="font-semibold text-ink">{term}</dt>
@@ -113,6 +114,26 @@ export default function GuidePage() {
                 </div>
               ))}
             </dl>
+          </section>
+
+          <section id="syncing" className="space-y-3 border-t border-line pt-10">
+            <h2 className="text-[19px] font-bold tracking-tight text-ink">Syncing connections</h2>
+            <p className="text-[14px] leading-relaxed text-quiet">
+              <Link to="/connections" className="font-medium text-accent hover:underline">Connections</Link>{' '}
+              lists everyone this app invited. Click Sync now to find out who accepted. The app opens LinkedIn in its own browser window, reads your Sent invitations page and then your Connections page, and changes nothing there. It never accepts, withdraws or sends anything during a sync.
+            </p>
+            <ul className="list-disc space-y-2 pl-5 text-[14px] leading-relaxed text-quiet">
+              <li><strong className="font-semibold text-ink">Accepted:</strong> the person is in your Connections. The date is the one LinkedIn shows, when it shows one.</li>
+              <li><strong className="font-semibold text-ink">Still pending:</strong> your invitation is still in your Sent list.</li>
+              <li><strong className="font-semibold text-ink">No longer pending:</strong> the person is on neither page. They may have declined, or the invitation was withdrawn or expired. LinkedIn does not say which.</li>
+              <li><strong className="font-semibold text-ink">Not checked yet:</strong> no sync has found an answer for this person so far.</li>
+            </ul>
+            <p className="text-[14px] leading-relaxed text-quiet">
+              A sync reads your newest connections first and stops once it has gone back far enough, so it can read fewer connections than you have. You can stop it at any time, and what it has found by then is saved. LinkedIn has to be set to English.
+            </p>
+            <p className="text-[14px] leading-relaxed text-quiet">
+              LinkedIn&apos;s terms prohibit automation it has not approved, and that includes reading pages this way. A sync is slow and read-only, but it is not risk-free. Run it only when you need it, and stop if LinkedIn shows a warning.
+            </p>
           </section>
 
           <section id="safety" className="space-y-3 border-t border-line pt-10">
@@ -143,7 +164,7 @@ export default function GuidePage() {
               <div>
                 <h3 className="font-semibold text-ink">I refreshed the page during a run</h3>
                 <p className="mt-0.5 text-quiet">
-                  Your Review queue stays saved in session storage, and active Search or Send jobs reconnect automatically from the server.
+                  Your Review queue stays saved in session storage, and the page picks up an active search, invitation run or sync where it is.
                 </p>
               </div>
               <div>
@@ -155,7 +176,7 @@ export default function GuidePage() {
               <div>
                 <h3 className="font-semibold text-ink">Using Windows and Mac together</h3>
                 <p className="mt-0.5 text-quiet">
-                  Your outreach history (Sent, Later, Skipped, Failed) syncs automatically via MongoDB Atlas. Just sign into LinkedIn once inside Chromium on each computer.
+                  Your outreach history (Sent, Later, Skipped, Failed) is shared automatically through MongoDB Atlas. Just sign into LinkedIn once inside Chromium on each computer.
                 </p>
               </div>
             </div>
