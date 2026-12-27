@@ -64,6 +64,7 @@ async function send(profiles, options = {}) {
   const saved = [];
   const events = [];
   const pauses = [];
+  const unconfirmed = [];
   const result = await runConnectBatch(
     options.page || fx.page,
     { profiles, minDelaySec: options.delaySec ?? 0, maxDelaySec: options.delaySec ?? 0 },
@@ -80,12 +81,13 @@ async function send(profiles, options = {}) {
       },
       onProfileComplete: async (row) => {
         saved.push({ slug: row.profile.profileUrl.split('/in/')[1], state: row.state, errorReason: row.errorReason });
+        if (row.mayBeSent) unconfirmed.push(row.profile.name);
         await options.onSave?.(row);
       },
       waitScale: WAIT_SCALE,
     }
   );
-  return { result, saved, events, pauses };
+  return { result, saved, events, pauses, unconfirmed };
 }
 
 /** Visits one profile and returns what was saved for it. */
@@ -99,6 +101,7 @@ const SENT = { state: 'sent', errorReason: null };
 const CONNECTED = { state: 'already_connected', errorReason: null };
 const PENDING = { state: 'already_pending', errorReason: 'Already pending on LinkedIn' };
 const failed = (errorReason) => ({ state: 'failed', errorReason });
+const MAYBE_SENT = failed('LinkedIn did not confirm this invite, so it may have gone out. A retry checks that first.');
 const UNAVAILABLE = failed('Connect button unavailable');
 
 describe('REQ-F09 profile states', () => {
@@ -235,6 +238,46 @@ describe('REQ-F09 profile states', () => {
     });
   }
 
+  // It covers the page, so nothing under it can be clicked until it is closed.
+  const nearLimit = (then = '', close = `<button aria-label="Dismiss" onclick="hit('DISMISS'); this.closest('[role=dialog]').remove(); ${then}">x</button>`) =>
+    `<div role="dialog" id="near" style="position:fixed;inset:0;background:#fff"><h2>You’re close to the weekly invitation limit</h2>${close}</div>`;
+  const gotIt = button('Got it', `hit('DISMISS'); this.closest('[role=dialog]').remove()`);
+  const openBoth = `hit('CONNECT'); show('dlg'); show('warn')`;
+  const flip = `hit('CONNECT'); this.outerHTML = '<button>Pending</button>'; show('warn')`;
+  for (const [when, body, expected] of [
+    ['on opening the profile', (name) => `<main>${card(name, connectButton(name))}</main>${nearLimit()}${hidden(inviteDialog())}`, ['DISMISS', 'CONNECT', 'SEND']],
+    ['before the invite dialog', (name) => `<main>${card(name, connectButton(name, `hit('CONNECT'); show('warn')`))}</main>${hidden(nearLimit(`show('dlg')`), 'warn')}${hidden(inviteDialog())}`, ['CONNECT', 'DISMISS', 'SEND']],
+    ['over the invite dialog', (name) => `<main>${card(name, connectButton(name, openBoth))}</main>${hidden(inviteDialog())}${hidden(nearLimit(), 'warn')}`, ['CONNECT', 'DISMISS', 'SEND']],
+    ['with only a "Got it" button', (name) => `<main>${card(name, connectButton(name, openBoth))}</main>${hidden(inviteDialog())}${hidden(nearLimit('', gotIt), 'warn')}`, ['CONNECT', 'DISMISS', 'SEND']],
+    ['after a Connect that sent directly', (name) => `<main>${card(name, connectButton(name, flip))}</main>${hidden(nearLimit(), 'warn')}`, ['CONNECT', 'DISMISS']],
+  ]) {
+    test(`a warning ${when} that the limit is near is closed, and everyone is still invited`, async () => {
+      fx.pages['/in/asha-verma'] = html(body('Asha Verma'));
+      fx.pages['/in/ravi-iyer'] = html(body('Ravi Iyer'));
+      const { result, saved } = await send([person('asha-verma'), person('ravi-iyer', 'Ravi Iyer')]);
+      assert.deepEqual(saved, [{ slug: 'asha-verma', ...SENT }, { slug: 'ravi-iyer', ...SENT }]);
+      assert.deepEqual(hits(), [...expected, ...expected]);
+      assert.deepEqual(result, { status: 'completed', abortReason: null, sentCount: 2, failedCount: 0 });
+    });
+  }
+
+  test('a warning that the limit is near with nothing behind it is a plain failure', async () => {
+    const { row, unconfirmed } = await sendOne(
+      `<main>${card('Asha Verma', connectButton('Asha Verma', `hit('CONNECT'); show('warn')`))}</main>${hidden(nearLimit(), 'warn')}`
+    );
+    assert.deepEqual(row, failed('Invitation modal did not appear'));
+    assert.deepEqual(unconfirmed, []);
+  });
+
+  test('an invite dialog that mentions a near limit is used, not closed, even while its button is not ready', async () => {
+    const ready = `hit('CONNECT'); show('dlg'); setTimeout(() => { document.querySelector('[aria-label^=Send]').disabled = false; }, 60)`;
+    const { row } = await sendOne(
+      `<main>${card('Asha Verma', connectButton('Asha Verma', ready))}</main>${hidden(inviteDialog('<p>You are nearing your weekly invitation limit.</p>')).replace('<button aria-label="Send', '<button disabled aria-label="Send')}`
+    );
+    assert.deepEqual(row, SENT);
+    assert.deepEqual(hits(), ['CONNECT', 'SEND']);
+  });
+
   test('a weekly limit shown as the whole invite page halts the run', async () => {
     fx.pages[INVITE_PATH] = html('<main><section><h1>You have reached the weekly invitation limit</h1></section></main>');
     const { result, saved } = await sendOne(`<main>${card('Asha Verma', `<a href="${INVITE_PATH}?vanityName=asha-verma">Connect</a>`)}</main>`);
@@ -354,8 +397,10 @@ describe('what counts as evidence', () => {
 
   for (const [what, onSend, expected] of [
     ['an error toast', `hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=alert>Something went wrong. Please try again.</div>')`, failed('LinkedIn could not send the invitation')],
+    ['a "not sent" toast', `hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=alert>Invitation not sent to Asha Verma. You can resend an invitation 3 weeks after withdrawing it.</div>')`, failed('LinkedIn could not send the invitation')],
     ['an email demand', `hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=dialog>Please enter their email to connect</div>')`, failed('Email verification required')],
-    ['a dialog that never closes', `hit('SEND')`, failed('Send confirmation timed out')],
+    ['a dialog that never closes', `hit('SEND')`, MAYBE_SENT],
+    ['a warning that the limit is near', `hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=alert>You’re approaching the weekly invitation limit.</div>')`, SENT],
     ['a confirmation toast while the dialog stays', `hit('SEND'); add('<div role=alert>Your invitation has been sent</div>')`, SENT],
   ]) {
     test(`after Send, ${what} is recorded as ${expected.state}`, async () => {
@@ -430,6 +475,166 @@ describe('interruptions', () => {
     });
     assert.deepEqual(saved, [{ slug: 'asha-verma', ...SENT }]);
     assert.equal(result.sentCount, 1);
+  });
+
+  describe('a run that breaks off after Send was clicked (ADR-007)', () => {
+    const TWO = [person('asha-verma'), person('ravi-iyer', 'Ravi Iyer')];
+    const TO_CHECKPOINT = `hit('SEND'); location.href='/checkpoint/challenge/'`;
+    const afterSend = (onSend) => html(`<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden(inviteDialog('', onSend))}`);
+    const abortError = () => Object.assign(new Error('Aborted'), { name: 'AbortError' });
+    const stopAtPause = (stop) => async () => {
+      stop.abort();
+      throw abortError();
+    };
+    beforeEach(() => {
+      fx.pages['/checkpoint/challenge/'] = html('<main>Verify it is you</main>');
+      fx.pages['/feed/'] = html('<main>Feed</main>');
+    });
+
+    test('Stop during a checkpoint saves the invite as possibly sent, and nobody else', async () => {
+      const stop = new AbortController();
+      fx.pages['/in/asha-verma'] = afterSend(TO_CHECKPOINT);
+      const { result, saved, unconfirmed, events } = await send(TWO, { signal: stop.signal, onPause: stopAtPause(stop) });
+      assert.deepEqual(hits(), ['CONNECT', 'SEND']);
+      assert.deepEqual(saved, [{ slug: 'asha-verma', ...MAYBE_SENT }]);
+      assert.deepEqual(unconfirmed, ['Asha Verma']);
+      assert.deepEqual(result, { status: 'aborted', abortReason: 'Stopped by user', sentCount: 0, failedCount: 1 });
+      const last = events.at(-1);
+      assert.deepEqual([last.name, last.state, last.failedCount], ['Asha Verma', 'failed', 1]);
+      assert.ok(!events.some((e) => e.name === 'delay_tick'));
+    });
+
+    test('Stop during a checkpoint before Send saves nobody', async () => {
+      const stop = new AbortController();
+      fx.pages['/in/asha-verma'] = html('<script>location.href="/checkpoint/challenge/"</script>');
+      const { result, saved } = await send(TWO, { signal: stop.signal, onPause: stopAtPause(stop) });
+      assert.deepEqual(saved, []);
+      assert.deepEqual(result, { status: 'aborted', abortReason: 'Stopped by user', sentCount: 0, failedCount: 0 });
+    });
+
+    test('a window closed right after Send saves the invite as possibly sent', async () => {
+      const own = await launchFixtureBrowser({ '/in/asha-verma': afterSend(`hit('SEND')`) });
+      try {
+        const run = send(TWO, { page: own.page });
+        while (!own.requests.some((r) => r.includes('SEND'))) await new Promise((r) => setTimeout(r, 5));
+        await own.page.close();
+        const { result, saved, unconfirmed } = await run;
+        assert.deepEqual(saved, [{ slug: 'asha-verma', ...MAYBE_SENT }]);
+        assert.deepEqual(unconfirmed, ['Asha Verma']);
+        assert.deepEqual([result.status, result.abortReason], ['aborted', 'The browser window was closed before the run finished']);
+      } finally {
+        await own.close();
+      }
+    });
+
+    test('a window closed while the Send button is still covered saves nobody', async () => {
+      const cover = '<div style="position:fixed;inset:0"></div>';
+      const own = await launchFixtureBrowser({
+        '/in/asha-verma': html(`<main>${card('Asha Verma', connectButton('Asha Verma', `hit('CONNECT'); show('dlg'); show('cover')`))}</main>
+          ${hidden(inviteDialog())}${hidden(cover, 'cover')}`),
+      });
+      try {
+        const run = send(TWO, { page: own.page });
+        while (!own.requests.some((r) => r.includes('CONNECT'))) await new Promise((r) => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 400));
+        await own.page.close();
+        const { result, saved } = await run;
+        assert.ok(!own.requests.some((r) => r.includes('SEND')));
+        assert.deepEqual(saved, []);
+        assert.equal(result.status, 'aborted');
+      } finally {
+        await own.close();
+      }
+    });
+
+    for (const [what, second] of [
+      ['does not load', null],
+      ['shows neither Pending nor Connect', html(`<main>${card('Asha Verma', button('Message'))}</main>`)],
+    ]) {
+      test(`after Resume, a profile that ${what} is saved as possibly sent and the run goes on`, async () => {
+        const drop = (route) => route.abort('connectionreset');
+        fx.pages['/in/asha-verma'] = afterSend(TO_CHECKPOINT);
+        fx.pages['/in/ravi-iyer'] = ready('Ravi Iyer');
+        try {
+          const { result, saved, unconfirmed } = await send(TWO, {
+            onPause: async () => {
+              if (second) fx.pages['/in/asha-verma'] = second;
+              else await fx.context.route('**/in/asha-verma', drop);
+              await fx.page.goto(`${ORIGIN}/feed/`);
+            },
+            onSave: ({ state }) => state === 'failed' && !second && fx.page.waitForURL(/^chrome-error:/),
+          });
+          assert.deepEqual(saved, [{ slug: 'asha-verma', ...MAYBE_SENT }, { slug: 'ravi-iyer', ...SENT }]);
+          assert.deepEqual(unconfirmed, ['Asha Verma']);
+          assert.deepEqual(result, { status: 'completed', abortReason: null, sentCount: 1, failedCount: 1 });
+        } finally {
+          await fx.context.unroute('**/in/asha-verma', drop);
+        }
+      });
+    }
+
+    for (const [what, action, expected, doubtful] of [
+      ['Pending', button('Pending'), SENT, []],
+      ['not Pending', button('Message'), MAYBE_SENT, ['Asha Verma']],
+    ]) {
+      test(`after Resume, a limit notice on a profile that is ${what} does not lose the invite`, async () => {
+        const limit = '<div role=alert>You’ve reached the weekly invitation limit</div>';
+        fx.pages['/in/asha-verma'] = afterSend(TO_CHECKPOINT);
+        fx.pages['/in/ravi-iyer'] = html(`<main>${card('Ravi Iyer', connectButton('Ravi Iyer'))}</main>${limit}`);
+        const { result, saved, unconfirmed } = await send(TWO, {
+          onPause: async () => {
+            fx.pages['/in/asha-verma'] = html(`<main>${card('Asha Verma', action)}</main>${limit}`);
+            await fx.page.goto(`${ORIGIN}/feed/`);
+          },
+        });
+        assert.deepEqual(saved, [{ slug: 'asha-verma', ...expected }]);
+        assert.deepEqual(unconfirmed, doubtful);
+        assert.equal(result.status, 'rate_limited');
+        assert.deepEqual(hits(), ['CONNECT', 'SEND']);
+      });
+    }
+
+    test('after Resume, a limit answer to a second Connect saves nobody', async () => {
+      const answer = `hit('CONNECT AGAIN'); add('<div role=alert>You’ve reached the weekly invitation limit</div>')`;
+      fx.pages['/in/asha-verma'] = afterSend(TO_CHECKPOINT);
+      const { result, saved } = await send(TWO, {
+        onPause: async () => {
+          fx.pages['/in/asha-verma'] = html(`<main>${card('Asha Verma', connectButton('Asha Verma', answer))}</main>`);
+          await fx.page.goto(`${ORIGIN}/feed/`);
+        },
+      });
+      assert.deepEqual(saved, []);
+      assert.equal(result.status, 'rate_limited');
+      assert.deepEqual(hits(), ['CONNECT', 'SEND', 'CONNECT AGAIN']);
+    });
+
+    test('a Send that LinkedIn never answers is saved as possibly sent', async () => {
+      fx.pages['/in/asha-verma'] = afterSend(`hit('SEND')`);
+      const { saved, unconfirmed } = await send([person('asha-verma')]);
+      assert.deepEqual(saved, [{ slug: 'asha-verma', ...MAYBE_SENT }]);
+      assert.deepEqual(unconfirmed, ['Asha Verma']);
+    });
+
+    test('a checkpoint after every Send is saved as possibly sent', async () => {
+      fx.pages['/in/asha-verma'] = afterSend(TO_CHECKPOINT);
+      const { saved, unconfirmed } = await send([person('asha-verma')], {
+        onPause: () => fx.page.goto(`${ORIGIN}/feed/`),
+      });
+      assert.deepEqual(saved, [{ slug: 'asha-verma', ...MAYBE_SENT }]);
+      assert.deepEqual(unconfirmed, ['Asha Verma']);
+    });
+
+    test('after Resume, an answer to a second Send replaces the doubt about the first', async () => {
+      fx.pages['/in/asha-verma'] = afterSend(TO_CHECKPOINT);
+      const { saved, unconfirmed } = await send([person('asha-verma')], {
+        onPause: async () => {
+          fx.pages['/in/asha-verma'] = afterSend(`hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=alert>Invitation not sent</div>')`);
+          await fx.page.goto(`${ORIGIN}/feed/`);
+        },
+      });
+      assert.deepEqual(saved, [{ slug: 'asha-verma', ...failed('LinkedIn could not send the invitation') }]);
+      assert.deepEqual(unconfirmed, []);
+    });
   });
 
   test('signing in when a profile is opened leads back to that profile', async () => {

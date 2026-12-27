@@ -1,6 +1,7 @@
 import {
   SELECTORS,
   LIMIT_RE,
+  NEAR_LIMIT_RE,
   PENDING_RE,
   EMAIL_VERIFY_RE,
   NOT_SENT_RE,
@@ -19,6 +20,12 @@ const LIMIT_OUTCOME = { state: 'rate_limited', errorReason: 'Weekly invitation l
 const SENT_OUTCOME = { state: 'sent', errorReason: null };
 const EMAIL_OUTCOME = { state: 'failed', errorReason: 'Email verification required' };
 const RESTART = { state: 'restart' };
+// Kept as failed, not sent: a retry looks for Pending first, so it is right whether or not the invitation went out.
+const UNCONFIRMED_OUTCOME = {
+  state: 'failed',
+  errorReason: 'LinkedIn did not confirm this invite, so it may have gone out. A retry checks that first.',
+  mayBeSent: true,
+};
 const WINDOW_CLOSED_REASON = 'The browser window was closed before the run finished';
 const MAX_RESTARTS = 3;
 
@@ -243,6 +250,20 @@ async function clickPinned(el) {
   }
 }
 
+/** Clicks a control that can send the invitation. Until LinkedIn answers, it may have gone out. */
+async function clickToSend(el, ctx) {
+  try {
+    if (!(await clickPinned(el))) return false;
+  } catch (err) {
+    // Playwright logs this line when it presses the mouse. Without it, nothing was clicked.
+    if (/performing click action/.test(err.message)) ctx.isUnconfirmed = true;
+    throw err;
+  }
+  ctx.inviteTriggered = true;
+  ctx.isUnconfirmed = true;
+  return true;
+}
+
 async function isPendingOnCard(page, profile) {
   const top = await findTopCard(page, profile);
   return Boolean(top && (await cardHandles(top.card, SELECTORS.primaryPending)).length);
@@ -285,7 +306,7 @@ async function checkPostClickOutcome(page, surface, noticesBefore, profile, ctx)
 
   if (!settled) {
     if (await detectCheckpoint(page, ctx.waitScale)) return RESTART;
-    return failed('Send confirmation timed out');
+    return UNCONFIRMED_OUTCOME;
   }
   // The dialog closed without an answer yet; an error or limit toast can follow it. Closing
   // cleanly still counts as sent: a false "failed" would invite the user to send again.
@@ -311,6 +332,19 @@ async function describeInviteSurface(scope, text) {
   return { ...decision, button: sendWithoutNote || send };
 }
 
+/** Closes a dialog that only warns that the limit is near: until then it covers the page. */
+async function closeLimitWarning(page, ctx) {
+  for (const dialog of await visibleHandles(page, SELECTORS.inviteModal)) {
+    const text = await orElse(dialog.innerText(), '');
+    if (!NEAR_LIMIT_RE.test(text) || LIMIT_RE.test(text)) continue;
+    const asks = [...SELECTORS.sendWithoutNote, ...SELECTORS.sendButtonModal, ...SELECTORS.emailVerificationInput];
+    if ((await visibleHandles(dialog, asks)).length) continue;
+    await dismissModal(page, dialog, ctx);
+    return true;
+  }
+  return false;
+}
+
 async function handleInviteDialogOrConfirm(page, profile, ctx, newDialogs) {
   let unknownModal = null;
 
@@ -318,6 +352,7 @@ async function handleInviteDialogOrConfirm(page, profile, ctx, newDialogs) {
     if (isAuthGateUrl(page.url())) return { outcome: RESTART };
 
     unknownModal = null;
+    if (await closeLimitWarning(page, ctx)) return null;
     for (const modal of await newDialogs()) {
       const decision = await describeInviteSurface(modal, await orElse(modal.innerText(), ''));
       if (decision.action !== 'unknown') return { modal, decision };
@@ -352,14 +387,16 @@ async function handleInviteDialogOrConfirm(page, profile, ctx, newDialogs) {
     return failed('Send without a note button unavailable');
   }
 
+  // LinkedIn is still asking, so nothing has gone out yet.
+  ctx.isUnconfirmed = false;
   const { modal, decision } = found;
   log.debug('Classified invite modal', { hasModal: Boolean(modal), action: decision.action, errorReason: decision.errorReason || null, url: page.url() });
 
   if (decision.action === 'send_without_note' || decision.action === 'send') {
     const noticesBefore = await readNotices(page);
-    if (!(await clickPinned(decision.button))) return RESTART;
-    ctx.inviteTriggered = true;
+    if (!(await clickToSend(decision.button, ctx))) return RESTART;
     const outcome = await checkPostClickOutcome(page, modal || decision.button, noticesBefore, profile, ctx);
+    if (outcome !== RESTART) ctx.isUnconfirmed = false;
     if (outcome === EMAIL_OUTCOME) {
       const demand = (await visibleHandles(page, SELECTORS.inviteModal))[0];
       if (demand) await dismissModal(page, demand, ctx);
@@ -387,7 +424,7 @@ async function sendInvite(page, { el, href }, profile, ctx) {
     await page.waitForTimeout(1500 * ctx.waitScale);
   } else {
     newDialogs = await trackNew(page, SELECTORS.inviteModal);
-    if (!(await clickPinned(el))) return RESTART;
+    if (!(await clickToSend(el, ctx))) return RESTART;
   }
   ctx.inviteTriggered = true;
 
@@ -422,7 +459,11 @@ async function readMoreMenu(page, card, owner, ctx) {
 }
 
 async function processSingleProfile(page, profile, ctx) {
-  if (LIMIT_RE.test((await readNotices(page)).join('\n'))) return LIMIT_OUTCOME;
+  if (LIMIT_RE.test((await readNotices(page)).join('\n'))) {
+    if (!ctx.isUnconfirmed) return LIMIT_OUTCOME;
+    // The click before the pause may have sent this one. The next person meets the limit too, which ends the run.
+    return (await poll(page, ctx, 3000, () => isPendingOnCard(page, profile))) ? SENT_OUTCOME : UNCONFIRMED_OUTCOME;
+  }
 
   const target = normalizeLinkedInUrl(profile.profileUrl);
   const landed = normalizeLinkedInUrl(page.url());
@@ -430,6 +471,7 @@ async function processSingleProfile(page, profile, ctx) {
   const findOwnLink = async () => pickOwnConnect(await visibleHandles(page, SELECTORS.inviteLink), { ...owner, names: [] });
 
   const top = await poll(page, ctx, 3000, () => findTopCard(page, profile));
+  await closeLimitWarning(page, ctx);
   owner.names = [top?.name, profile.name].filter(Boolean);
   ctx.names = owner.names;
   // LinkedIn redirects a renamed slug to the current one; accept it only for the same person.
@@ -482,10 +524,10 @@ async function openProfile(page, profile, ctx) {
   }
 }
 
-async function visitProfile(page, profile, batchCtx) {
-  const ctx = { ...batchCtx, names: [], inviteTriggered: false };
+async function visitProfile(page, profile, ctx) {
   for (let restarts = 0; restarts <= MAX_RESTARTS; restarts++) {
     const retriggered = ctx.inviteTriggered;
+    const wasUnconfirmed = ctx.isUnconfirmed;
     await openProfile(page, profile, ctx);
     const outcome = await processSingleProfile(page, profile, ctx);
     if (outcome.state === 'restart') {
@@ -494,9 +536,11 @@ async function visitProfile(page, profile, batchCtx) {
     }
     // It was not Pending before our click, so this is the invitation we sent before the pause.
     if (outcome.state === 'already_pending' && retriggered) return SENT_OUTCOME;
+    // This visit could not tell what became of the click before the pause.
+    if (outcome.state === 'failed' && wasUnconfirmed && ctx.isUnconfirmed) return UNCONFIRMED_OUTCOME;
     return outcome;
   }
-  return failed('LinkedIn kept interrupting this profile');
+  return ctx.isUnconfirmed ? UNCONFIRMED_OUTCOME : failed('LinkedIn kept interrupting this profile');
 }
 
 /**
@@ -542,21 +586,21 @@ export async function runConnectBatch(
     });
 
     let outcome;
+    const visit = { signal, requestManualAttention, waitScale, names: [], inviteTriggered: false, isUnconfirmed: false };
     try {
-      outcome = await visitProfile(page, profile, { signal, requestManualAttention, waitScale });
+      outcome = await visitProfile(page, profile, visit);
     } catch (err) {
       if (err.name === 'AbortError' || signal?.aborted) {
         finalStatus = 'aborted';
         abortReason = 'Stopped by user';
-        break;
-      }
-      // The remaining profiles were never tried, so they must not be saved as failed.
-      if (await isWindowGone(page, err)) {
+      } else if (await isWindowGone(page, err)) {
         finalStatus = 'aborted';
         abortReason = WINDOW_CLOSED_REASON;
-        break;
       }
-      outcome = { state: 'failed', errorReason: err.message.split('\n')[0].slice(0, 200) };
+      // Profiles that were not tried must not be saved as failed, but a click that may have sent must be.
+      if (finalStatus === 'aborted' && !visit.isUnconfirmed) break;
+      log.warn('Profile visit broke off', { profileUrl: profile.profileUrl, isUnconfirmed: visit.isUnconfirmed, error: err.message });
+      outcome = visit.isUnconfirmed ? UNCONFIRMED_OUTCOME : failed(err.message.split('\n')[0].slice(0, 200));
     }
 
     if (outcome.state === 'rate_limited') {
@@ -593,6 +637,7 @@ export async function runConnectBatch(
         profile,
         state: outcome.state,
         errorReason: outcome.errorReason || null,
+        mayBeSent: Boolean(outcome.mayBeSent),
       });
     } catch (err) {
       // Sending more invitations that cannot be recorded would lose them; keep the counts so far.
@@ -614,7 +659,7 @@ export async function runConnectBatch(
     });
 
     const isLast = i === profiles.length - 1;
-    if (isLast) break;
+    if (isLast || finalStatus !== 'completed') break;
 
     const nextProfileName = profiles[i + 1].name;
     const isShortSkip = outcome.state === 'already_pending' || outcome.state === 'already_connected';
