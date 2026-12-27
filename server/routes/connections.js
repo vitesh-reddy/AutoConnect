@@ -1,7 +1,7 @@
 import express from 'express';
 import { asyncRoute } from '../middleware/asyncRoute.js';
 import { requireDb } from '../middleware/requireDb.js';
-import { listConnections } from '../services/connectionSync.js';
+import { listConnections } from '../services/connectionList.js';
 import { readLimit, readPage } from '../utils/paging.js';
 
 async function getConnections({ query }, res) {

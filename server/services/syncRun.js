@@ -1,80 +1,11 @@
 import { Profile } from '../models/Profile.js';
 import { Settings } from '../models/Settings.js';
-import { escapeRegex } from '../utils/escapeRegex.js';
 import { createLogger } from '../utils/logger.js';
 import { normalizeLinkedInUrl } from '../utils/normalizeUrl.js';
 
 const log = createLogger('connections');
 
-const STATES = ['accepted', 'pending', 'not_pending', 'unchecked'];
-
-/** Accepted people with neither date were already connected when the app met them, so it never invited them. */
-const INVITED_BY_APP = {
-  $or: [
-    { status: 'sent' },
-    { status: 'accepted', sentAt: { $ne: null } },
-    { status: 'accepted', inviteCheckedAt: { $ne: null } },
-  ],
-};
-
-const SHOWN_STATE = {
-  $cond: [{ $eq: ['$status', 'accepted'] }, 'accepted', { $ifNull: ['$inviteState', 'unchecked'] }],
-};
-
-/** One page of the people this app invited, with counts per state and the last sync's result. */
-export async function listConnections({ state, q, page, limit }) {
-  const view = STATES.includes(state) ? state : 'all';
-  const match = [INVITED_BY_APP];
-  if (q) {
-    const re = new RegExp(escapeRegex(q), 'i');
-    match.push({ $or: [{ name: re }, { headline: re }, { company: re }] });
-  }
-  const people = [{ $match: { $and: match } }, { $addFields: { state: SHOWN_STATE } }];
-
-  const [items, groupedCounts, settings] = await Promise.all([
-    Profile.aggregate([
-      ...people,
-      ...(view === 'all' ? [] : [{ $match: { state: view } }]),
-      { $sort: view === 'accepted' ? { acceptedAt: -1, _id: -1 } : { sentAt: -1, _id: -1 } },
-      { $skip: (page - 1) * limit },
-      { $limit: limit },
-      {
-        $project: {
-          profileUrl: 1,
-          name: 1,
-          headline: 1,
-          company: 1,
-          location: 1,
-          avatarUrl: 1,
-          state: 1,
-          // Rows saved before syncing existed lack some of these.
-          sentAt: { $ifNull: ['$sentAt', null] },
-          acceptedAt: { $ifNull: ['$acceptedAt', null] },
-          inviteCheckedAt: { $ifNull: ['$inviteCheckedAt', null] },
-        },
-      },
-    ]),
-    Profile.aggregate([...people, { $group: { _id: '$state', count: { $sum: 1 } } }]),
-    Settings.findOne({ key: 'global' }).select('lastSync').lean(),
-  ]);
-
-  const counts = { all: 0, accepted: 0, pending: 0, not_pending: 0, unchecked: 0 };
-  for (const { _id, count } of groupedCounts) {
-    counts[_id] = count;
-    counts.all += count;
-  }
-  const total = counts[view];
-  return {
-    items,
-    total,
-    page,
-    totalPages: Math.max(1, Math.ceil(total / limit)),
-    counts,
-    lastSync: settings?.lastSync ?? null,
-  };
-}
-
-/** Everyone whose invitation was still open at the last look, in the form runConnectionSync() takes. */
+/** Everyone whose invitation was still open at the last look, in the form the reader takes. */
 export async function loadSyncCandidates() {
   const invited = await Profile.find({ status: 'sent' }).select('profileUrl name sentAt inviteState').lean();
   return invited.map(({ _id, profileUrl, name, sentAt, inviteState }) => ({
@@ -145,11 +76,8 @@ function describeSync(summary, earlyEnd, newlyNotPending) {
     .join(' ');
 }
 
-/**
- * Stores what one sync finds and announces it. `onPending` and `onAccepted` go to
- * runConnectionSync(); `finish` takes what it returned.
- */
-export function recordSync(candidates, emit) {
+/** Stores what one sync finds and announces it. The reader calls `onPending` and `onAccepted`; `finish` takes its result. */
+function recordSync(candidates, emit) {
   const states = new Map(); // Candidate id -> state this sync gave them
   let saveFailed = false;
 
@@ -232,4 +160,19 @@ export function recordSync(candidates, emit) {
       };
     },
   };
+}
+
+/** Reads both LinkedIn lists and announces the result. The browser stays open after a sync that did not finish. */
+export async function runSync(candidates, { signal, emit, requestManualAttention }, automation) {
+  emit('sync_progress', { stage: 'invitations', read: 0, settled: 0, total: candidates.length });
+  const { page } = await automation.getBrowserPage();
+  const { onPending, onAccepted, finish } = recordSync(candidates, emit);
+  const reading = await automation.runConnectionSync(
+    page,
+    { candidates },
+    { signal, emit, requestManualAttention, onPending, onAccepted }
+  );
+  const result = await finish(reading);
+  if (result.status === 'completed') await automation.closeBrowser();
+  emit('job_done', result);
 }

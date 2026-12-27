@@ -1,83 +1,41 @@
 import { Profile } from '../models/Profile.js';
 import { normalizeLinkedInUrl } from '../utils/normalizeUrl.js';
+import { INVITED_STATUSES, extractProfileMeta } from './profileDecisions.js';
 
-/**
- * Normalizes, deduplicates within-batch, and cross-checks scraped profiles against
- * MongoDB Atlas into freshProfiles, previouslyLater, previouslySkipped, and alreadySentCount.
- */
+/** Splits the people a search found by what the app already knows about them. Each person counts once. */
 export async function deduplicateProfiles(scrapedProfiles = []) {
-  const uniqueMap = new Map();
-  for (const p of scrapedProfiles) {
-    const profileUrl = normalizeLinkedInUrl(p.profileUrl);
-    if (!profileUrl || uniqueMap.has(profileUrl)) continue;
-    uniqueMap.set(profileUrl, {
-      profileUrl,
-      name: (p.name || '').trim() || 'Unknown',
-      headline: (p.headline || '').trim(),
-      company: (p.company || '').trim(),
-      location: (p.location || '').trim(),
-      avatarUrl: (p.avatarUrl || '').trim(),
-      degree: (p.degree || '').trim(),
-      isVerified: Boolean(p.isVerified),
-      snippet: (p.snippet || '').trim(),
-      mutualText: (p.mutualText || '').trim(),
-      mutualAvatars: Array.isArray(p.mutualAvatars) ? p.mutualAvatars.slice(0, 3) : [],
-    });
+  const people = new Map();
+  for (const raw of scrapedProfiles) {
+    const profileUrl = normalizeLinkedInUrl(raw.profileUrl);
+    if (!profileUrl || people.has(profileUrl)) continue;
+    people.set(profileUrl, { profileUrl, ...extractProfileMeta(raw) });
   }
 
-  const urls = [...uniqueMap.keys()];
-  if (urls.length === 0) {
-    return {
-      freshProfiles: [],
-      previouslyLater: [],
-      previouslySkipped: [],
-      alreadySentCount: 0,
-      totalScraped: 0,
-    };
-  }
+  const found = {
+    freshProfiles: [],
+    previouslyLater: [],
+    previouslySkipped: [],
+    alreadySentCount: 0,
+    totalScraped: people.size,
+  };
+  if (people.size === 0) return found;
 
-  const existingDocs = await Profile.find({ profileUrl: { $in: urls } }).lean();
-  const byUrl = new Map(existingDocs.map((doc) => [doc.profileUrl, doc]));
+  const saved = await Profile.find({ profileUrl: { $in: [...people.keys()] } }).lean();
+  const savedByUrl = new Map(saved.map((row) => [row.profileUrl, row]));
 
-  const freshProfiles = [];
-  const previouslyLater = [];
-  const previouslySkipped = [];
-  let alreadySentCount = 0;
-
-  for (const profile of uniqueMap.values()) {
-    const existing = byUrl.get(profile.profileUrl);
-    if (!existing) {
-      freshProfiles.push(profile);
-    } else if (existing.status === 'sent' || existing.status === 'accepted') {
-      alreadySentCount++;
-    } else if (existing.status === 'later') {
-      previouslyLater.push({
-        ...profile,
-        _id: existing._id,
-        updatedAt: existing.updatedAt,
-      });
-    } else if (existing.status === 'skipped') {
-      previouslySkipped.push({
-        ...profile,
-        _id: existing._id,
-        skipNote: existing.skipNote || '',
-        updatedAt: existing.updatedAt,
-      });
-    } else if (existing.status === 'failed') {
-      freshProfiles.push({
-        ...profile,
-        previousError: existing.errorReason || 'Previous attempt failed',
-      });
+  for (const person of people.values()) {
+    const { _id, status, updatedAt, skipNote, errorReason } = savedByUrl.get(person.profileUrl) ?? {};
+    if (INVITED_STATUSES.includes(status)) {
+      found.alreadySentCount++;
+    } else if (status === 'later') {
+      found.previouslyLater.push({ ...person, _id, updatedAt });
+    } else if (status === 'skipped') {
+      found.previouslySkipped.push({ ...person, _id, skipNote: skipNote || '', updatedAt });
+    } else if (status === 'failed') {
+      found.freshProfiles.push({ ...person, previousError: errorReason || 'Previous attempt failed' });
     } else {
-      freshProfiles.push(profile);
+      found.freshProfiles.push(person);
     }
   }
-
-  return {
-    freshProfiles,
-    previouslyLater,
-    previouslySkipped,
-    alreadySentCount,
-    totalScraped: urls.length,
-  };
+  return found;
 }

@@ -1,332 +1,160 @@
 import express from 'express';
 import mongoose from 'mongoose';
-import { Profile } from '../models/Profile.js';
-import { upsertLaterProfiles, upsertSkippedProfiles } from '../services/profileDecisions.js';
-import { escapeRegex } from '../utils/escapeRegex.js';
-import { createLogger } from '../utils/logger.js';
-import { requireDb } from '../middleware/requireDb.js';
 import { asyncRoute } from '../middleware/asyncRoute.js';
+import { requireDb } from '../middleware/requireDb.js';
+import { Profile } from '../models/Profile.js';
+import { MAX_NOTE_LENGTH, saveAsSkipped, saveForLater } from '../services/profileDecisions.js';
+import { listProfiles } from '../services/profileList.js';
 import { httpError } from '../utils/httpError.js';
+import { createLogger } from '../utils/logger.js';
+import { readLimit, readPage } from '../utils/paging.js';
 
-const log = createLogger('route:profiles');
+const log = createLogger('profiles');
 
+const MAX_BULK_IDS = 500;
+/** People who were invited or accepted are never moved or removed. */
 const ACTIONABLE_STATUSES = ['later', 'failed', 'skipped'];
-const MAX_PAGE = 1_000_000; // Keeps skip() within what MongoDB accepts.
 
-const NO_COMPANY = { $or: [{ company: '' }, { company: null }, { company: { $exists: false } }] };
-const NO_LOCATION = { $or: [{ location: '' }, { location: null }, { location: { $exists: false } }] };
-
-/** The date History shows for a row; keep it the same as getItemDate() in client/src/pages/HistoryPage.jsx. */
-const SHOWN_DATE = {
-  $switch: {
-    branches: [
-      { case: { $eq: ['$status', 'accepted'] }, then: { $ifNull: ['$acceptedAt', '$updatedAt'] } },
-      { case: { $eq: ['$status', 'sent'] }, then: { $ifNull: ['$sentAt', '$updatedAt'] } },
-    ],
-    default: '$updatedAt',
-  },
-};
-
-function parseValidObjectIds(rawIds) {
-  if (!Array.isArray(rawIds) || rawIds.length === 0) {
-    return { error: 'ids must be a non-empty array.' };
-  }
-  if (rawIds.length > 500) {
-    return { error: 'Cannot update more than 500 profiles at once.' };
-  }
-  const unique = [];
-  const seen = new Set();
-  for (const raw of rawIds) {
-    const str = String(raw || '').trim();
-    if (!mongoose.isValidObjectId(str)) {
-      return { error: `Invalid profile ID: ${str || '(empty)'}.` };
-    }
-    if (!seen.has(str)) {
-      seen.add(str);
-      unique.push(new mongoose.Types.ObjectId(str));
-    }
-  }
-  return { ids: unique };
+function parseId(id) {
+  if (!mongoose.isValidObjectId(id)) throw httpError(400, 'INVALID_ID', 'Invalid profile ID.');
+  return id;
 }
 
-/** Answers a status change or removal that matched no actionable row. */
-async function rejectUnmatched(id) {
-  if (!(await Profile.exists({ _id: id }))) {
-    throw httpError(404, 'NOT_FOUND', 'Profile not found.');
+function parseIds(rawIds) {
+  const fail = (message) => {
+    throw httpError(400, 'INVALID_IDS', message);
+  };
+  if (!Array.isArray(rawIds) || rawIds.length === 0) fail('ids must be a non-empty array.');
+  if (rawIds.length > MAX_BULK_IDS) fail(`Cannot update more than ${MAX_BULK_IDS} profiles at once.`);
+  const ids = new Set(rawIds.map((raw) => String(raw || '').trim()));
+  for (const id of ids) {
+    if (!mongoose.isValidObjectId(id)) fail(`Invalid profile ID: ${id || '(empty)'}.`);
   }
-  throw httpError(
+  return [...ids].map((id) => new mongoose.Types.ObjectId(id));
+}
+
+function parseNote(rawNote) {
+  const note = String(rawNote ?? '').trim();
+  if (note.length > MAX_NOTE_LENGTH) {
+    throw httpError(400, 'NOTE_TOO_LONG', `skipNote cannot exceed ${MAX_NOTE_LENGTH} characters.`);
+  }
+  return note;
+}
+
+function parseStatus(status) {
+  if (status !== 'later' && status !== 'skipped') {
+    throw httpError(400, 'INVALID_STATUS', 'status must be "later" or "skipped".');
+  }
+  return status;
+}
+
+/** Why a change or a removal matched nobody. */
+async function unmatchedError(id) {
+  if (!(await Profile.exists({ _id: id }))) return httpError(404, 'NOT_FOUND', 'Profile not found.');
+  return httpError(
     409,
     'STATUS_LOCKED',
     'This person has already been invited or is connected, so this row cannot be moved or removed.'
   );
 }
 
+async function getProfiles({ query }, res) {
+  const text = (value) => String(value || '').trim();
+  const choice = (value) => String(value || '').toLowerCase();
+  const list = await listProfiles({
+    status: choice(query.status),
+    q: text(query.q),
+    company: text(query.company),
+    location: text(query.location),
+    range: choice(query.range),
+    sort: choice(query.sort),
+    page: readPage(query),
+    limit: readLimit(query),
+  });
+  res.json(list);
+}
+
+async function saveDecisions(req, res) {
+  const { laterProfiles, skippedProfiles, searchContext } = req.body || {};
+  const later = Array.isArray(laterProfiles) ? laterProfiles : [];
+  const skipped = Array.isArray(skippedProfiles) ? skippedProfiles : [];
+  if (later.length === 0 && skipped.length === 0) {
+    throw httpError(400, 'EMPTY_DECISIONS', 'Provide at least one profile in laterProfiles or skippedProfiles.');
+  }
+  const [savedLaterCount, savedSkippedCount] = await Promise.all([
+    saveForLater(later, searchContext),
+    saveAsSkipped(skipped, searchContext),
+  ]);
+  res.json({ savedLaterCount, savedSkippedCount });
+}
+
+async function skipBatch(req, res) {
+  const { skippedProfiles, searchContext } = req.body || {};
+  if (!Array.isArray(skippedProfiles) || skippedProfiles.length === 0) {
+    throw httpError(400, 'EMPTY_SKIPS', 'skippedProfiles must be a non-empty array.');
+  }
+  res.json({ savedCount: await saveAsSkipped(skippedProfiles, searchContext) });
+}
+
+async function bulkUpdate(req, res) {
+  const { ids: rawIds, status: rawStatus, skipNote } = req.body || {};
+  const ids = parseIds(rawIds);
+  const status = parseStatus(rawStatus);
+  const fields = { status, errorReason: null };
+  if (status === 'later') fields.skipNote = '';
+  else if (skipNote !== undefined) fields.skipNote = parseNote(skipNote);
+
+  const { matchedCount, modifiedCount } = await Profile.updateMany(
+    { _id: { $in: ids }, status: { $in: ACTIONABLE_STATUSES } },
+    { $set: fields }
+  );
+  log.info('Bulk updated profiles', { status, requested: ids.length, updatedCount: modifiedCount });
+  res.json({ matchedCount, updatedCount: modifiedCount });
+}
+
+async function bulkDelete(req, res) {
+  const ids = parseIds(req.body?.ids);
+  const { deletedCount } = await Profile.deleteMany({ _id: { $in: ids }, status: { $in: ACTIONABLE_STATUSES } });
+  log.info('Bulk deleted profiles', { requested: ids.length, deletedCount });
+  res.json({ deletedCount });
+}
+
+async function updateProfile(req, res) {
+  const id = parseId(req.params.id);
+  const { skipNote, status } = req.body || {};
+  const filter = { _id: id };
+  const fields = {};
+  if (skipNote !== undefined) fields.skipNote = parseNote(skipNote);
+  if (status !== undefined) {
+    fields.status = parseStatus(status);
+    fields.errorReason = null;
+    if (status === 'later') fields.skipNote = '';
+    filter.status = { $in: ACTIONABLE_STATUSES };
+  }
+  if (Object.keys(fields).length === 0) {
+    throw httpError(400, 'EMPTY_UPDATE', 'Provide a skipNote or a status to update.');
+  }
+  const updated = await Profile.findOneAndUpdate(filter, { $set: fields }, { returnDocument: 'after' }).lean();
+  if (!updated) throw await unmatchedError(id);
+  res.json(updated);
+}
+
+async function deleteProfile(req, res) {
+  const id = parseId(req.params.id);
+  const deleted = await Profile.findOneAndDelete({ _id: id, status: { $in: ACTIONABLE_STATUSES } }).lean();
+  if (!deleted) throw await unmatchedError(id);
+  res.json({ deleted: true, id: String(deleted._id) });
+}
+
 export function createProfilesRouter() {
   const router = express.Router();
-
   router.use(requireDb);
-
-  router.post(
-    '/save-decisions',
-    asyncRoute(async (req, res) => {
-      const { laterProfiles = [], skippedProfiles = [], searchContext = {} } = req.body || {};
-      const hasLater = Array.isArray(laterProfiles) && laterProfiles.length > 0;
-      const hasSkipped = Array.isArray(skippedProfiles) && skippedProfiles.length > 0;
-      if (!hasLater && !hasSkipped) {
-        throw httpError(400, 'EMPTY_DECISIONS', 'Provide at least one profile in laterProfiles or skippedProfiles.');
-      }
-      const [savedLaterCount, savedSkippedCount] = await Promise.all([
-        hasLater ? upsertLaterProfiles(laterProfiles, searchContext) : Promise.resolve(0),
-        hasSkipped ? upsertSkippedProfiles(skippedProfiles, searchContext) : Promise.resolve(0),
-      ]);
-      res.json({ savedLaterCount, savedSkippedCount });
-    })
-  );
-
-  router.post(
-    '/skip-batch',
-    asyncRoute(async (req, res) => {
-      const { skippedProfiles = [], searchContext = {} } = req.body || {};
-      if (!Array.isArray(skippedProfiles) || skippedProfiles.length === 0) {
-        throw httpError(400, 'EMPTY_SKIPS', 'skippedProfiles must be a non-empty array.');
-      }
-      const savedCount = await upsertSkippedProfiles(skippedProfiles, searchContext);
-      res.json({ savedCount });
-    })
-  );
-
-  router.get(
-    '/',
-    asyncRoute(async (req, res) => {
-      const statusParam = String(req.query.status || 'all').toLowerCase();
-      const allowedStatuses = new Set(['all', 'sent', 'later', 'skipped', 'failed', 'accepted']);
-      const status = allowedStatuses.has(statusParam) ? statusParam : 'all';
-
-      const q = String(req.query.q || '').trim();
-      const company = String(req.query.company || '').trim();
-      const location = String(req.query.location || '').trim();
-      const range = String(req.query.range || 'all').toLowerCase();
-      const sortParam = String(req.query.sort || 'newest').toLowerCase();
-      const page = Math.min(MAX_PAGE, Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1));
-      const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '25'), 10) || 25));
-
-      const clauses = {}; // One per filter, so that each count can leave out its own.
-      if (status !== 'all') clauses.status = { status };
-
-      if (company === '__none__') {
-        clauses.company = NO_COMPANY;
-      } else if (company) {
-        clauses.company = { company: new RegExp(`^${escapeRegex(company)}$`, 'i') };
-      }
-
-      if (location === '__none__') {
-        clauses.location = NO_LOCATION;
-      } else if (location) {
-        clauses.location = { location: new RegExp(`^${escapeRegex(location)}$`, 'i') };
-      }
-
-      if (range === 'today' || range === '7d' || range === '30d') {
-        const now = new Date();
-        let since;
-        if (range === 'today') {
-          since = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        } else {
-          const days = range === '7d' ? 7 : 30;
-          since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-        }
-        clauses.range = { $expr: { $gte: [SHOWN_DATE, since] } };
-      }
-
-      if (q) {
-        const re = new RegExp(escapeRegex(q), 'i');
-        clauses.q = {
-          $or: [{ name: re }, { headline: re }, { company: re }, { location: re }, { skipNote: re }],
-        };
-      }
-
-      const matching = ({ except } = {}) => {
-        const active = Object.keys(clauses).filter((name) => name !== except);
-        return active.length > 0 ? { $and: active.map((name) => clauses[name]) } : {};
-      };
-      const filter = matching();
-
-      // Bulk actions give many rows the same date; without _id, pages could repeat or drop them.
-      const sortMap = {
-        newest: { shownDate: -1, _id: -1 },
-        oldest: { shownDate: 1, _id: 1 },
-        name_asc: { name: 1, shownDate: -1, _id: -1 },
-        company_asc: { company: 1, name: 1, _id: 1 },
-      };
-      const sortSpec = Object.hasOwn(sortMap, sortParam) ? sortMap[sortParam] : sortMap.newest;
-
-      // Every count follows the other filters, and ignores upper and lower case as they do. A number beside a choice is how many people that choice would list, so
-      // "All 221" can never stand above 15 people because a location is still chosen.
-      const [items, total, groupedCounts, companyFacet, locationFacet, blankCompanyCount, blankLocationCount] =
-        await Promise.all([
-          Profile.aggregate([
-            { $match: filter },
-            { $addFields: { shownDate: SHOWN_DATE } },
-            { $sort: sortSpec },
-            { $skip: (page - 1) * limit },
-            { $limit: limit },
-            { $unset: 'shownDate' },
-          ]),
-          Profile.countDocuments(filter),
-          Profile.aggregate([
-            { $match: matching({ except: 'status' }) },
-            { $group: { _id: '$status', count: { $sum: 1 } } },
-          ]),
-          Profile.aggregate([
-            { $match: { $and: [matching({ except: 'company' }), { company: { $nin: ['', null] } }] } },
-            { $group: { _id: { $toLower: '$company' }, value: { $max: '$company' }, count: { $sum: 1 } } },
-            { $sort: { count: -1, _id: 1 } },
-            { $limit: 50 },
-          ]),
-          Profile.aggregate([
-            { $match: { $and: [matching({ except: 'location' }), { location: { $nin: ['', null] } }] } },
-            { $group: { _id: { $toLower: '$location' }, value: { $max: '$location' }, count: { $sum: 1 } } },
-            { $sort: { count: -1, _id: 1 } },
-            { $limit: 50 },
-          ]),
-          Profile.countDocuments({ $and: [matching({ except: 'company' }), NO_COMPANY] }),
-          Profile.countDocuments({ $and: [matching({ except: 'location' }), NO_LOCATION] }),
-        ]);
-
-      const counts = { all: 0, sent: 0, later: 0, skipped: 0, failed: 0, accepted: 0 };
-      for (const row of groupedCounts) {
-        if (row._id in counts) {
-          counts[row._id] = row.count;
-          counts.all += row.count;
-        }
-      }
-
-      res.json({
-        items,
-        total,
-        page,
-        totalPages: Math.max(1, Math.ceil(total / limit)),
-        counts,
-        facets: {
-          companies: companyFacet.map(({ value, count }) => ({ value, count })),
-          locations: locationFacet.map(({ value, count }) => ({ value, count })),
-          blankCompanyCount,
-          blankLocationCount,
-        },
-      });
-    })
-  );
-
-  router.post(
-    '/bulk-update',
-    asyncRoute(async (req, res) => {
-      const body = req.body || {};
-      const parsed = parseValidObjectIds(body.ids);
-      if (parsed.error) {
-        throw httpError(400, 'INVALID_IDS', parsed.error);
-      }
-      if (body.status !== 'later' && body.status !== 'skipped') {
-        throw httpError(400, 'INVALID_STATUS', 'status must be "later" or "skipped".');
-      }
-
-      const setFields = {
-        status: body.status,
-        errorReason: null,
-      };
-      if (body.status === 'later') {
-        setFields.skipNote = '';
-      } else if (body.skipNote !== undefined) {
-        const note = String(body.skipNote ?? '').trim();
-        if (note.length > 500) {
-          throw httpError(400, 'NOTE_TOO_LONG', 'skipNote cannot exceed 500 characters.');
-        }
-        setFields.skipNote = note;
-      }
-
-      const result = await Profile.updateMany(
-        { _id: { $in: parsed.ids }, status: { $in: ACTIONABLE_STATUSES } },
-        { $set: setFields }
-      );
-      log.info('Bulk updated profiles', {
-        status: body.status,
-        requested: parsed.ids.length,
-        updatedCount: result.modifiedCount ?? 0,
-      });
-      res.json({
-        matchedCount: result.matchedCount ?? 0,
-        updatedCount: result.modifiedCount ?? 0,
-      });
-    })
-  );
-
-  router.post(
-    '/bulk-delete',
-    asyncRoute(async (req, res) => {
-      const body = req.body || {};
-      const parsed = parseValidObjectIds(body.ids);
-      if (parsed.error) {
-        throw httpError(400, 'INVALID_IDS', parsed.error);
-      }
-
-      const result = await Profile.deleteMany({
-        _id: { $in: parsed.ids },
-        status: { $in: ACTIONABLE_STATUSES },
-      });
-      log.info('Bulk deleted profiles', { requested: parsed.ids.length, deletedCount: result.deletedCount ?? 0 });
-      res.json({ deletedCount: result.deletedCount ?? 0 });
-    })
-  );
-
-  router.patch(
-    '/:id',
-    asyncRoute(async (req, res) => {
-      const { id } = req.params;
-      if (!mongoose.isValidObjectId(id)) {
-        throw httpError(400, 'INVALID_ID', 'Invalid profile ID.');
-      }
-
-      const body = req.body || {};
-      const update = {};
-      if (body.skipNote !== undefined) {
-        const note = String(body.skipNote ?? '').trim();
-        if (note.length > 500) {
-          throw httpError(400, 'NOTE_TOO_LONG', 'skipNote cannot exceed 500 characters.');
-        }
-        update.skipNote = note;
-      }
-      const filter = { _id: id };
-      if (body.status !== undefined) {
-        if (body.status !== 'later' && body.status !== 'skipped') {
-          throw httpError(400, 'INVALID_STATUS', 'status must be "later" or "skipped".');
-        }
-        filter.status = { $in: ACTIONABLE_STATUSES };
-        update.status = body.status;
-        update.errorReason = null;
-        if (body.status === 'later') {
-          update.skipNote = '';
-        }
-      }
-      if (Object.keys(update).length === 0) {
-        throw httpError(400, 'EMPTY_UPDATE', 'Provide a skipNote or a status to update.');
-      }
-
-      const updated = await Profile.findOneAndUpdate(filter, { $set: update }, { returnDocument: 'after' }).lean();
-      if (!updated) return rejectUnmatched(id);
-      res.json(updated);
-    })
-  );
-
-  router.delete(
-    '/:id',
-    asyncRoute(async (req, res) => {
-      const { id } = req.params;
-      if (!mongoose.isValidObjectId(id)) {
-        throw httpError(400, 'INVALID_ID', 'Invalid profile ID.');
-      }
-      const deleted = await Profile.findOneAndDelete({ _id: id, status: { $in: ACTIONABLE_STATUSES } }).lean();
-      if (!deleted) return rejectUnmatched(id);
-      res.json({ deleted: true, id: String(deleted._id) });
-    })
-  );
-
+  router.get('/', asyncRoute(getProfiles));
+  router.post('/save-decisions', asyncRoute(saveDecisions));
+  router.post('/skip-batch', asyncRoute(skipBatch));
+  router.post('/bulk-update', asyncRoute(bulkUpdate));
+  router.post('/bulk-delete', asyncRoute(bulkDelete));
+  router.patch('/:id', asyncRoute(updateProfile));
+  router.delete('/:id', asyncRoute(deleteProfile));
   return router;
 }
