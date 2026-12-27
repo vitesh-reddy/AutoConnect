@@ -229,7 +229,7 @@ There is no sign-in, because the app is for the person at the computer. These ru
 
 | Side | Files | Tests | How |
 |---|---|---|---|
-| Server | 27 | 497 | the real routes and models against a throwaway MongoDB, and the real automation code in Chromium |
+| Server | 27 | 496 | the real routes and models against a throwaway MongoDB, and the real automation code in Chromium |
 | Client | 24 | 282 | the whole app on jsdom with a pretend server, and the helpers on their own |
 
 [`testEnv.js`](../server/test-helpers/testEnv.js) runs before every server test and replaces the settings with throwaway ones. [`db.js`](../server/test-helpers/db.js) starts a local MongoDB and refuses any other host. [`browser.js`](../server/test-helpers/browser.js) opens Chromium with every request answered from memory, so a test page has a real `linkedin.com` address and nothing reaches the internet. On the client, [`app.js`](../client/test-helpers/app.js) opens the real app on any path with answers the test chooses.

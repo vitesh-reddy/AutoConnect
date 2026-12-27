@@ -65,7 +65,7 @@ test('a website whose name points at this computer cannot read or change anythin
     const read = await request('GET', '/api/profiles', { host });
     assert.equal(read.status, 403, name);
     assert.doesNotMatch(read.text, /Private Person/);
-    const write = await request('POST', '/api/profiles/skip-batch', { host, origin: `http://${host}`, body: '{}' });
+    const write = await request('POST', '/api/profiles/save-decisions', { host, origin: `http://${host}`, body: '{}' });
     assert.equal(write.status, 403, name);
   }
 });

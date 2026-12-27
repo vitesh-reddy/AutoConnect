@@ -15,11 +15,6 @@ const MAX_BULK_IDS = 500;
 /** People who were invited or accepted are never moved or removed. */
 const ACTIONABLE_STATUSES = ['later', 'failed', 'skipped'];
 
-function parseId(id) {
-  if (!mongoose.isValidObjectId(id)) throw httpError(400, 'INVALID_ID', 'Invalid profile ID.');
-  return id;
-}
-
 function parseIds(rawIds) {
   const fail = (message) => {
     throw httpError(400, 'INVALID_IDS', message);
@@ -39,23 +34,6 @@ function parseNote(rawNote) {
     throw httpError(400, 'NOTE_TOO_LONG', `skipNote cannot exceed ${MAX_NOTE_LENGTH} characters.`);
   }
   return note;
-}
-
-function parseStatus(status) {
-  if (status !== 'later' && status !== 'skipped') {
-    throw httpError(400, 'INVALID_STATUS', 'status must be "later" or "skipped".');
-  }
-  return status;
-}
-
-/** Why a change or a removal matched nobody. */
-async function unmatchedError(id) {
-  if (!(await Profile.exists({ _id: id }))) return httpError(404, 'NOT_FOUND', 'Profile not found.');
-  return httpError(
-    409,
-    'STATUS_LOCKED',
-    'This person has already been invited or is connected, so this row cannot be moved or removed.'
-  );
 }
 
 async function getProfiles({ query }, res) {
@@ -88,18 +66,12 @@ async function saveDecisions(req, res) {
   res.json({ savedLaterCount, savedSkippedCount });
 }
 
-async function skipBatch(req, res) {
-  const { skippedProfiles, searchContext } = req.body || {};
-  if (!Array.isArray(skippedProfiles) || skippedProfiles.length === 0) {
-    throw httpError(400, 'EMPTY_SKIPS', 'skippedProfiles must be a non-empty array.');
-  }
-  res.json({ savedCount: await saveAsSkipped(skippedProfiles, searchContext) });
-}
-
 async function bulkUpdate(req, res) {
-  const { ids: rawIds, status: rawStatus, skipNote } = req.body || {};
+  const { ids: rawIds, status, skipNote } = req.body || {};
   const ids = parseIds(rawIds);
-  const status = parseStatus(rawStatus);
+  if (status !== 'later' && status !== 'skipped') {
+    throw httpError(400, 'INVALID_STATUS', 'status must be "later" or "skipped".');
+  }
   const fields = { status, errorReason: null };
   if (status === 'later') fields.skipNote = '';
   else if (skipNote !== undefined) fields.skipNote = parseNote(skipNote);
@@ -119,31 +91,16 @@ async function bulkDelete(req, res) {
   res.json({ deletedCount });
 }
 
-async function updateProfile(req, res) {
-  const id = parseId(req.params.id);
-  const { skipNote, status } = req.body || {};
-  const filter = { _id: id };
-  const fields = {};
-  if (skipNote !== undefined) fields.skipNote = parseNote(skipNote);
-  if (status !== undefined) {
-    fields.status = parseStatus(status);
-    fields.errorReason = null;
-    if (status === 'later') fields.skipNote = '';
-    filter.status = { $in: ACTIONABLE_STATUSES };
-  }
-  if (Object.keys(fields).length === 0) {
-    throw httpError(400, 'EMPTY_UPDATE', 'Provide a skipNote or a status to update.');
-  }
-  const updated = await Profile.findOneAndUpdate(filter, { $set: fields }, { returnDocument: 'after' }).lean();
-  if (!updated) throw await unmatchedError(id);
-  res.json(updated);
-}
+async function updateNote(req, res) {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) throw httpError(400, 'INVALID_ID', 'Invalid profile ID.');
+  const { skipNote } = req.body || {};
+  if (skipNote === undefined) throw httpError(400, 'EMPTY_UPDATE', 'Provide a skipNote to update.');
 
-async function deleteProfile(req, res) {
-  const id = parseId(req.params.id);
-  const deleted = await Profile.findOneAndDelete({ _id: id, status: { $in: ACTIONABLE_STATUSES } }).lean();
-  if (!deleted) throw await unmatchedError(id);
-  res.json({ deleted: true, id: String(deleted._id) });
+  const fields = { skipNote: parseNote(skipNote) };
+  const updated = await Profile.findByIdAndUpdate(id, { $set: fields }, { returnDocument: 'after' }).lean();
+  if (!updated) throw httpError(404, 'NOT_FOUND', 'Profile not found.');
+  res.json(updated);
 }
 
 export function createProfilesRouter() {
@@ -151,10 +108,8 @@ export function createProfilesRouter() {
   router.use(requireDb);
   router.get('/', asyncRoute(getProfiles));
   router.post('/save-decisions', asyncRoute(saveDecisions));
-  router.post('/skip-batch', asyncRoute(skipBatch));
   router.post('/bulk-update', asyncRoute(bulkUpdate));
   router.post('/bulk-delete', asyncRoute(bulkDelete));
-  router.patch('/:id', asyncRoute(updateProfile));
-  router.delete('/:id', asyncRoute(deleteProfile));
+  router.patch('/:id', asyncRoute(updateNote));
   return router;
 }

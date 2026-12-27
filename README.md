@@ -201,7 +201,7 @@ Run these from the repo root.
 
 ## Tests
 
-The server has 497 tests in 27 files, and the client has 282 in 24 files. They cover the API against a real MongoDB, the search, send and sync code in a real Chromium, and every page of the app as a user would use it.
+The server has 496 tests in 27 files, and the client has 282 in 24 files. They cover the API against a real MongoDB, the search, send and sync code in a real Chromium, and every page of the app as a user would use it.
 
 The tests never read `.env`, reach your database or open LinkedIn. The server tests start a throwaway MongoDB, which is downloaded once and is about 85 MB, and a headless browser that sees small test pages instead of LinkedIn.
 

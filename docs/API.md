@@ -60,11 +60,9 @@ There is no sign-in. Instead, the server refuses requests that do not come from 
 | `POST /api/automation/abort/:jobId` | no | stop a job |
 | `GET /api/profiles` | yes | the History list, with filters and counts |
 | `POST /api/profiles/save-decisions` | yes | save Later and Skip choices |
-| `POST /api/profiles/skip-batch` | yes | save Skip choices only |
 | `POST /api/profiles/bulk-update` | yes | move several people to Later or Skipped |
 | `POST /api/profiles/bulk-delete` | yes | remove several people |
-| `PATCH /api/profiles/:id` | yes | change one person's status or skip note |
-| `DELETE /api/profiles/:id` | yes | remove one person |
+| `PATCH /api/profiles/:id` | yes | change one person's skip note |
 | `GET /api/connections` | yes | everyone the app invited, with their answers |
 | `GET /api/runs` | yes | past sends |
 
@@ -243,10 +241,6 @@ Saves choices from Review without sending anything. Takes `laterProfiles`, `skip
 
 People who are already invited are left as they are and not counted. Answers `400 EMPTY_DECISIONS` when both lists are empty. A skip note longer than 500 characters is cut.
 
-### `POST /api/profiles/skip-batch`
-
-The same for `skippedProfiles` alone. Answers `{ "savedCount": 1 }`, or `400 EMPTY_SKIPS`.
-
 ### `POST /api/profiles/bulk-update`
 
 | Field | Notes |
@@ -267,19 +261,14 @@ Takes `ids`, 1 to 500. Answers `{ "deletedCount": 4 }`, or `400 INVALID_IDS`. Lo
 
 ### `PATCH /api/profiles/:id`
 
-Takes `status` (`later` or `skipped`), `skipNote` (up to 500 characters), or both. Answers with the [saved person](#a-saved-person).
+Takes `skipNote`, up to 500 characters. An empty one clears the note. Answers with the [saved person](#a-saved-person). To move or remove one person, use the two bulk routes with one id.
 
 | Status | Code | When |
 |---|---|---|
 | 400 | `INVALID_ID` | the id is not valid |
-| 400 | `EMPTY_UPDATE` | neither field was sent |
-| 400 | `INVALID_STATUS`, `NOTE_TOO_LONG` | the value is not allowed |
+| 400 | `EMPTY_UPDATE` | no note was sent |
+| 400 | `NOTE_TOO_LONG` | the note is too long |
 | 404 | `NOT_FOUND` | nobody has this id |
-| 409 | `STATUS_LOCKED` | the person is invited or connected, so the status cannot change |
-
-### `DELETE /api/profiles/:id`
-
-Removes the record, so a later search can find this person as new. Answers `{ "deleted": true, "id": "..." }`, or `INVALID_ID`, `NOT_FOUND` or `STATUS_LOCKED` as above.
 
 ## Connections
 
@@ -471,7 +460,7 @@ Everything above, and:
 | 400 | `INVALID_SEARCH` | fetch |
 | 400 | `EMPTY_SELECTION`, `INVALID_SELECTION`, `ALREADY_SENT` | send |
 | 400 | `NOTHING_TO_SYNC` | sync |
-| 400 | `EMPTY_DECISIONS`, `EMPTY_SKIPS` | saving choices |
+| 400 | `EMPTY_DECISIONS` | saving choices |
 | 400 | `INVALID_ID`, `INVALID_IDS`, `INVALID_STATUS`, `NOTE_TOO_LONG`, `EMPTY_UPDATE` | profiles |
 | 403 | `HOST_NOT_ALLOWED`, `CORS_ORIGIN_DENIED` | any request from outside the app |
 | 404 | `NOT_FOUND` | an unknown path or person |
@@ -479,7 +468,6 @@ Everything above, and:
 | 404 | `CLIENT_NOT_BUILT` | opening the page before it was built |
 | 409 | `JOB_CONFLICT` | the three start routes |
 | 409 | `JOB_NOT_PAUSED` | resume |
-| 409 | `STATUS_LOCKED` | changing or removing one person |
 | 500 | `BROWSER_NOT_INSTALLED` | the three start routes |
 | 500 | `INTERNAL_ERROR` | anything unexpected |
 | 503 | `DB_DISCONNECTED` | every route that needs the database |
