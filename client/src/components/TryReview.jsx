@@ -67,7 +67,9 @@ export default function TryReview({ wait }) {
                       type="button"
                       className={value}
                       aria-pressed={choices[i] === value}
-                      onClick={() => setChoices(choices.map((was, at) => (at === i ? (was === value ? '' : value) : was)))}
+                      onClick={() =>
+                        setChoices(choices.map((was, at) => (at === i ? (was === value ? '' : value) : was)))
+                      }
                     >
                       {label}
                     </button>
@@ -91,7 +93,13 @@ export default function TryReview({ wait }) {
           {isDone && `${countOf(sent, 'invite')} sent. The real app waits ${wait} between two invites.`}
         </p>
         {/* One button from start to end, and never off while sending, so that it does not lose the focus. */}
-        <button type="button" className={`b ${isDone ? '' : 'go'}`} disabled={!chosen} aria-disabled={isSending} onClick={press}>
+        <button
+          type="button"
+          className={`b ${isDone ? '' : 'go'}`}
+          disabled={!chosen}
+          aria-disabled={isSending}
+          onClick={press}
+        >
           {isDone ? 'Try again' : isSending ? 'Sending…' : `Send ${countOf(chosen, 'invite')}`}
         </button>
       </div>

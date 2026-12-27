@@ -36,9 +36,7 @@ function SystemStatus() {
     <div className="facts">
       <p>
         <span>Invites in 24 hours</span>
-        <b>
-          {isCountKnown ? `${used} of ${limit}` : '…'}
-        </b>
+        <b>{isCountKnown ? `${used} of ${limit}` : '…'}</b>
       </p>
       <div className="used" aria-hidden="true">
         <i style={{ width: `${Math.min(100, (used / (limit || 1)) * 100)}%` }} />
@@ -155,7 +153,8 @@ export default function AppShell() {
           <RunDock />
           {!dbConnected && (
             <ProblemBar>
-              <b>The database is not connected.</b> Check your internet connection. Nothing can be saved or sent until it is back.
+              <b>The database is not connected.</b> Check your internet connection. Nothing can be saved or sent until
+              it is back.
             </ProblemBar>
           )}
           {browserReady === false && (

@@ -61,7 +61,11 @@ async function api(method, pathname, body, { headers = {}, base = baseUrl } = {}
   });
   const text = await res.text();
   let json = null;
-  try { json = JSON.parse(text); } catch { /* HTML */ }
+  try {
+    json = JSON.parse(text);
+  } catch {
+    /* HTML */
+  }
   return { status: res.status, headers: res.headers, text, json };
 }
 
@@ -243,7 +247,10 @@ test('runs are listed newest first and limited', async () => {
   }
   const runs = await api('GET', '/api/runs?limit=2');
   assert.equal(runs.status, 200);
-  assert.deepEqual(runs.json.items.map((r) => r.targetCount), [3, 2]);
+  assert.deepEqual(
+    runs.json.items.map((r) => r.targetCount),
+    [3, 2]
+  );
 });
 
 test('skip-batch normalises URLs, trims long notes and is searchable with regex characters', async () => {
@@ -271,7 +278,9 @@ test('skip-batch normalises URLs, trims long notes and is searchable with regex 
 
 test('pictures of mutual connections that are not text are dropped, and the people are still saved', async () => {
   const mutualAvatars = [{ src: 'x' }, 'https://media.licdn.com/m1.jpg', null];
-  const saved = await api('POST', '/api/profiles/skip-batch', { skippedProfiles: [person('a', { mutualAvatars }), person('b')] });
+  const saved = await api('POST', '/api/profiles/skip-batch', {
+    skippedProfiles: [person('a', { mutualAvatars }), person('b')],
+  });
   assert.equal(saved.status, 200);
   assert.equal(saved.json.savedCount, 2);
   const stored = await Profile.findOne({ profileUrl: person('a').profileUrl }).lean();
@@ -304,17 +313,39 @@ test('every count in History is how many people that choice would list next to t
   const inPune = await list({ location: 'Pune' });
   assert.equal(inPune.total, 4);
   assert.deepEqual(inPune.counts, { all: 4, sent: 1, later: 2, skipped: 1, failed: 0, accepted: 0 });
-  assert.deepEqual(inPune.facets.companies, [{ value: 'Acme', count: 2 }, { value: 'Globex', count: 1 }]);
+  assert.deepEqual(inPune.facets.companies, [
+    { value: 'Acme', count: 2 },
+    { value: 'Globex', count: 1 },
+  ]);
   assert.equal(inPune.facets.blankCompanyCount, 1);
-  assert.deepEqual(inPune.facets.locations, [{ value: 'Pune', count: 4 }, { value: 'Delhi', count: 2 }], 'the other places can still be chosen');
+  assert.deepEqual(
+    inPune.facets.locations,
+    [
+      { value: 'Pune', count: 4 },
+      { value: 'Delhi', count: 2 },
+    ],
+    'the other places can still be chosen'
+  );
   assert.equal(inPune.facets.blankLocationCount, 1);
 
-  for (const others of [{}, { location: 'Pune' }, { company: 'Acme' }, { q: 'acme' }, { range: 'today' }, { company: 'Globex', location: 'Pune', range: '7d' }, { location: '__none__' }]) {
+  for (const others of [
+    {},
+    { location: 'Pune' },
+    { company: 'Acme' },
+    { q: 'acme' },
+    { range: 'today' },
+    { company: 'Globex', location: 'Pune', range: '7d' },
+    { location: '__none__' },
+  ]) {
     for (const status of ['all', 'sent', 'accepted', 'later', 'skipped', 'failed']) {
       const { counts, total, facets } = await list({ ...others, status });
       assert.equal(counts[status], total, `${status} with ${JSON.stringify(others)}`);
       for (const { value, count } of facets.locations) {
-        assert.equal((await list({ ...others, status, location: value })).total, count, `${value} with ${JSON.stringify(others)}, ${status}`);
+        assert.equal(
+          (await list({ ...others, status, location: value })).total,
+          count,
+          `${value} with ${JSON.stringify(others)}, ${status}`
+        );
       }
     }
   }
@@ -381,7 +412,10 @@ test('bulk update moves profiles between later and skipped', async () => {
   assert.equal(skip.status, 200);
   assert.equal(skip.json.updatedCount, 2);
   const skipped = await api('GET', '/api/profiles?status=skipped&company=TestCo');
-  assert.deepEqual(skipped.json.items.map((r) => r.skipNote), ['Bulk reason', 'Bulk reason']);
+  assert.deepEqual(
+    skipped.json.items.map((r) => r.skipNote),
+    ['Bulk reason', 'Bulk reason']
+  );
 
   const later = await api('POST', '/api/profiles/bulk-update', { ids, status: 'later' });
   assert.equal(later.status, 200);
@@ -403,5 +437,8 @@ test('bulk update and delete never touch sent or accepted profiles', async () =>
   assert.equal(deleted.json.deletedCount, 2);
 
   const left = await Profile.find().sort({ status: 1 }).lean();
-  assert.deepEqual(left.map((p) => p.status), ['accepted', 'sent']);
+  assert.deepEqual(
+    left.map((p) => p.status),
+    ['accepted', 'sent']
+  );
 });

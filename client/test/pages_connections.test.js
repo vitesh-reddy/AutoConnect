@@ -37,7 +37,10 @@ test('the four states use the words of the spec and never claim a person decline
     not_pending: 'No longer pending',
     unchecked: 'Not checked yet',
   });
-  assert.deepEqual(CONNECTION_FILTERS.map((f) => f.id), ['all', 'accepted', 'pending', 'not_pending', 'unchecked']);
+  assert.deepEqual(
+    CONNECTION_FILTERS.map((f) => f.id),
+    ['all', 'accepted', 'pending', 'not_pending', 'unchecked']
+  );
   assert.doesNotMatch(JSON.stringify([STATE_LABEL, CONNECTION_FILTERS]), /declin|reject|ignored/i);
 });
 
@@ -48,7 +51,12 @@ test('accepted and invited dates show the day only', () => {
 
 test('filter, search and page come from the URL, and nonsense falls back to the defaults', () => {
   assert.deepEqual(params(''), { state: 'all', q: '', page: 1, limit: 25 });
-  assert.deepEqual(params('state=not_pending&q=ana&page=3&limit=50'), { state: 'not_pending', q: 'ana', page: 3, limit: 50 });
+  assert.deepEqual(params('state=not_pending&q=ana&page=3&limit=50'), {
+    state: 'not_pending',
+    q: 'ana',
+    page: 3,
+    limit: 50,
+  });
   assert.deepEqual(params('state=declined&page=-2&limit=9999'), { state: 'all', q: '', page: 1, limit: 25 });
   assert.equal(params('page=abc').page, 1);
 });
@@ -98,7 +106,12 @@ test('a sync that never opened LinkedIn has no numbers to show', () => {
 test('the last sync is the stored one unless it is from before the run this tab saw end', () => {
   const startedAt = Date.parse('2026-03-04T10:00:00.000Z');
   const ended = { status: 'failed', message: 'No browser.', summary: {}, startedAt, endedAt: startedAt + 5000 };
-  const storedAt = (ms) => ({ ...summary(), status: 'completed', message: 'Stored.', finishedAt: new Date(ms).toISOString() });
+  const storedAt = (ms) => ({
+    ...summary(),
+    status: 'completed',
+    message: 'Stored.',
+    finishedAt: new Date(ms).toISOString(),
+  });
   const older = storedAt(startedAt - 1);
   const sameMoment = storedAt(startedAt);
   const newer = storedAt(startedAt + 60_000);
@@ -141,7 +154,11 @@ test('a list that was not read to the end is not called fine while people are le
     text('partial', 'partial'),
     'The sync did not read Sent invitations or Connections to the end, so some people may have no answer yet.'
   );
-  for (const lists of [['complete', 'partial'], ['partial', 'complete'], ['partial', 'partial']]) {
+  for (const lists of [
+    ['complete', 'partial'],
+    ['partial', 'complete'],
+    ['partial', 'partial'],
+  ]) {
     assert.doesNotMatch(text(...lists), /fine|normal|everyone/);
   }
 });
@@ -155,7 +172,10 @@ test('a screen reader hears that a sync runs, what a pause needs, and how it end
     syncAnnouncement({ ...running, needsAttention: { reason: 'login', message: 'Sign in, then click Resume.' } }),
     'Sync paused. Sign in, then click Resume.'
   );
-  assert.match(syncAnnouncement({ ...running, needsAttention: { reason: 'login' } }), /^Sync paused\. .*click Resume\.$/);
+  assert.match(
+    syncAnnouncement({ ...running, needsAttention: { reason: 'login' } }),
+    /^Sync paused\. .*click Resume\.$/
+  );
   assert.equal(syncAnnouncement({ ...idle, result: { message: 'Sync finished.' } }), 'Sync finished.');
   assert.equal(syncAnnouncement({ ...idle, result: { status: 'completed' } }), '');
 });

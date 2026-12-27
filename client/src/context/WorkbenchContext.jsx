@@ -396,20 +396,23 @@ export function WorkbenchProvider({ children }) {
     setActiveBatchProfiles([]);
   }, [clearReview]);
 
-  const startOnce = useCallback(async (start) => {
-    if (startingRef.current || jobRecordRef.current) throw new Error('Another run is already starting or active.');
-    startingRef.current = true;
-    try {
-      return await start();
-    } catch (err) {
-      // The database or browser went away since the last check, or another tab's run is active:
-      // show the banner with Retry, or follow that run.
-      if ([409, 503].includes(err.status) || err.code === 'BROWSER_NOT_INSTALLED') refreshHealth();
-      throw err;
-    } finally {
-      startingRef.current = false;
-    }
-  }, [refreshHealth]);
+  const startOnce = useCallback(
+    async (start) => {
+      if (startingRef.current || jobRecordRef.current) throw new Error('Another run is already starting or active.');
+      startingRef.current = true;
+      try {
+        return await start();
+      } catch (err) {
+        // The database or browser went away since the last check, or another tab's run is active:
+        // show the banner with Retry, or follow that run.
+        if ([409, 503].includes(err.status) || err.code === 'BROWSER_NOT_INSTALLED') refreshHealth();
+        throw err;
+      } finally {
+        startingRef.current = false;
+      }
+    },
+    [refreshHealth]
+  );
 
   const startFetchJob = useCallback(
     (payload) =>

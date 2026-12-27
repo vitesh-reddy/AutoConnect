@@ -21,7 +21,13 @@ class FakeContext extends EventEmitter {
   }
 
   makePage() {
-    return { context: this.name, closed: false, isClosed() { return this.closed; } };
+    return {
+      context: this.name,
+      closed: false,
+      isClosed() {
+        return this.closed;
+      },
+    };
   }
 
   pages() {
@@ -38,7 +44,9 @@ class FakeContext extends EventEmitter {
   /** The user closes the window; `event: false` is the moment before Playwright has heard of it. */
   die({ event = true } = {}) {
     this.dead = true;
-    this.openPages.forEach((p) => { p.closed = true; });
+    this.openPages.forEach((p) => {
+      p.closed = true;
+    });
     if (event) this.emit('close');
   }
 
@@ -89,7 +97,10 @@ describe('one visible browser at a time', () => {
   test('Ctrl+C is left to the server, which stops the job before it closes the browser', async () => {
     await getBrowserPage();
     const { handleSIGINT, handleSIGTERM, handleSIGHUP } = launchOptions[0];
-    assert.deepEqual({ handleSIGINT, handleSIGTERM, handleSIGHUP }, { handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false });
+    assert.deepEqual(
+      { handleSIGINT, handleSIGTERM, handleSIGHUP },
+      { handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false }
+    );
   });
 
   test('two requests at the same time share one browser', async () => {
@@ -186,6 +197,8 @@ function isLaunchFailure(err) {
 
 function deferred() {
   let resolve;
-  const promise = new Promise((r) => { resolve = r; });
+  const promise = new Promise((r) => {
+    resolve = r;
+  });
   return { promise, resolve };
 }

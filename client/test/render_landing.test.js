@@ -25,7 +25,11 @@ const staged = (reviewData) => ({
   },
 });
 const running = (type) => ({
-  'GET /api/health': { db: 'connected', browserReady: true, activeJob: { jobId: 'job_fixture', type, status: 'running' } },
+  'GET /api/health': {
+    db: 'connected',
+    browserReady: true,
+    activeJob: { jobId: 'job_fixture', type, status: 'running' },
+  },
 });
 
 test('the bare address shows the landing page, with a link to each of the six pages', async () => {
@@ -56,7 +60,13 @@ test('each step on the landing page has a link to its page', async () => {
 const TWO_WAITING = staged({ freshProfiles: [person('Asha Fixture'), person('Bram Fixture')] });
 for (const [situation, { session, routes }, label, path, why] of [
   ['nothing is waiting', {}, 'Find people', '/search', /^0 of 60 invites sent/],
-  ['people are waiting in Review', { session: TWO_WAITING }, 'Continue review', '/review', /^2 people are waiting for your choice\./],
+  [
+    'people are waiting in Review',
+    { session: TWO_WAITING },
+    'Continue review',
+    '/review',
+    /^2 people are waiting for your choice\./,
+  ],
   [
     'Review holds only people from earlier searches',
     { session: staged({ previouslyLater: [person('Chen Fixture')] }) },
@@ -79,7 +89,9 @@ for (const [situation, { session, routes }, label, path, why] of [
     await openApp('/', { session, routes });
     // The page starts with the main button, followed by a second one, and ends with the main button again.
     const [first, second, ...rest] = within(title().parentElement).getAllByRole('link');
-    const last = within(screen.getByRole('heading', { name: 'Who do you want to meet next?' }).parentElement).getByRole('link');
+    const last = within(screen.getByRole('heading', { name: 'Who do you want to meet next?' }).parentElement).getByRole(
+      'link'
+    );
     assert.equal(rest.length, 0);
     for (const button of [first, last]) assert.deepEqual([flat(button), button.getAttribute('href')], [label, path]);
     assert.notEqual(second.getAttribute('href'), path, 'both buttons lead to the same page');
@@ -89,7 +101,10 @@ for (const [situation, { session, routes }, label, path, why] of [
 
 const demo = () => within(screen.getByRole('region', { name: 'Try it here' }));
 const choose = (name, choice) => click(choice, within(demo().getByRole('group', { name: `Choice for ${name}` })));
-const outcomes = () => demo().getAllByRole('listitem').map((row) => flat(row).match(/(Sent|Waiting|Later|Skipped)?$/)[0]);
+const outcomes = () =>
+  demo()
+    .getAllByRole('listitem')
+    .map((row) => flat(row).match(/(Sent|Waiting|Later|Skipped)?$/)[0]);
 /** The demo sends one invite per step. */
 const passTime = (t, ms) => act(async () => t.mock.timers.tick(ms));
 
@@ -138,7 +153,9 @@ test('the demo plays a send without calling the server, and can be tried again',
   await click('Try again', demo());
   assert.equal(document.activeElement, button);
   assert.equal(status(), '');
-  const pressed = demo().getAllByRole('group').map((group) => within(group).queryByRole('button', { pressed: true })?.textContent);
+  const pressed = demo()
+    .getAllByRole('group')
+    .map((group) => within(group).queryByRole('button', { pressed: true })?.textContent);
   assert.deepEqual(pressed, ['Send', 'Send', 'Later', undefined], 'the choices are not back at the start');
   assert.equal(demo().getByRole('button', { name: 'Send 2 invites' }).disabled, false);
   await passTime(t, 5000);
@@ -151,6 +168,7 @@ test('on a small screen the landing page has the same Menu as the other pages', 
   await openApp('/');
   await click('Menu', screen);
   const menu = within(screen.getByRole('dialog', { name: 'Menu' }));
-  for (const name of ['Search', 'Review', 'Activity', 'Connections', 'History', 'Guide']) menu.getByRole('link', { name: new RegExp(`^${name}`) });
+  for (const name of ['Search', 'Review', 'Activity', 'Connections', 'History', 'Guide'])
+    menu.getByRole('link', { name: new RegExp(`^${name}`) });
   menu.getByRole('button', { name: 'Use dark theme' });
 });

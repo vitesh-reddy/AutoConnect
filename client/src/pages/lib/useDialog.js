@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
 
 const openDialogs = []; // Innermost last. Only that one answers the keyboard.
 let unlockedStyle = null; // The page's own style while it is locked. Shared, as dialogs can close in any order.

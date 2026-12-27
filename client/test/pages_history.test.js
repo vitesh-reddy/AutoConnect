@@ -14,7 +14,10 @@ const row = (_id, status, extra = {}) => ({ _id, status, ...extra });
 
 test('only later and failed rows can be invited', () => {
   const rows = ['sent', 'accepted', 'later', 'failed', 'skipped'].map((s) => row(s, s));
-  assert.deepEqual(pickSendable(rows).map((r) => r._id), ['later', 'failed']);
+  assert.deepEqual(
+    pickSendable(rows).map((r) => r._id),
+    ['later', 'failed']
+  );
 });
 
 test('selection drops rows that left the list or were sent meanwhile', () => {
@@ -38,12 +41,19 @@ test('a send is refused when any chosen row was sent, skipped or removed since t
 test('a send uses the current records in the chosen order', () => {
   const fresh = [row('b', 'failed', { name: 'New B' }), row('a', 'later', { name: 'New A' })];
   const ready = confirmStillSendable([row('a', 'later'), row('b', 'later')], fresh);
-  assert.deepEqual(ready.map((r) => r.name), ['New A', 'New B']);
+  assert.deepEqual(
+    ready.map((r) => r.name),
+    ['New A', 'New B']
+  );
 });
 
 test('a refreshed list keeps unsaved note text and updates untouched notes', () => {
   const before = [row('a', 'skipped', { skipNote: 'old' }), row('b', 'skipped', { skipNote: 'old' })];
-  const after = [row('a', 'skipped', { skipNote: 'server' }), row('b', 'skipped', { skipNote: 'server' }), row('c', 'skipped')];
+  const after = [
+    row('a', 'skipped', { skipNote: 'server' }),
+    row('b', 'skipped', { skipNote: 'server' }),
+    row('c', 'skipped'),
+  ];
   assert.deepEqual(mergeNoteDrafts({ a: 'typing', b: 'old' }, before, after), { a: 'typing', b: 'server', c: '' });
 });
 
@@ -56,8 +66,20 @@ test('bulk result names the shortfall when some rows were not changed', () => {
 
 test('a run is labelled with a search only when every row came from it', () => {
   const acme = { queryPreview: 'Acme', company: 'Acme' };
-  assert.deepEqual(sharedSearchContext([row('a', 'later', { searchContext: acme }), row('b', 'later', { searchContext: { ...acme } })]), acme);
-  assert.deepEqual(sharedSearchContext([row('a', 'later', { searchContext: acme }), row('b', 'later', { searchContext: { queryPreview: 'Globex' } })]), {});
+  assert.deepEqual(
+    sharedSearchContext([
+      row('a', 'later', { searchContext: acme }),
+      row('b', 'later', { searchContext: { ...acme } }),
+    ]),
+    acme
+  );
+  assert.deepEqual(
+    sharedSearchContext([
+      row('a', 'later', { searchContext: acme }),
+      row('b', 'later', { searchContext: { queryPreview: 'Globex' } }),
+    ]),
+    {}
+  );
   assert.deepEqual(sharedSearchContext([row('a', 'later', { searchContext: acme }), row('b', 'later')]), {});
   assert.deepEqual(sharedSearchContext([row('a', 'later', { searchContext: null })]), {});
   assert.deepEqual(sharedSearchContext([]), {});
@@ -71,9 +93,16 @@ test('a trailing space is not a new search', () => {
 
 test('an active filter missing from the facets is still offered', () => {
   const options = [{ value: 'Acme', count: 2 }];
-  assert.deepEqual(withCurrentOption(options, 'Globex').map((o) => o.value), ['Globex', 'Acme']);
+  assert.deepEqual(
+    withCurrentOption(options, 'Globex').map((o) => o.value),
+    ['Globex', 'Acme']
+  );
   assert.deepEqual(withCurrentOption(options, 'Acme'), options);
-  assert.deepEqual(withCurrentOption(options, 'acme'), [{ value: 'acme', count: 2 }], 'the filter ignores case, so this is no other company');
+  assert.deepEqual(
+    withCurrentOption(options, 'acme'),
+    [{ value: 'acme', count: 2 }],
+    'the filter ignores case, so this is no other company'
+  );
   assert.equal(withCurrentOption(options, ''), options);
   assert.equal(withCurrentOption(options, '__none__'), options);
 });

@@ -118,20 +118,12 @@ export default function HistoryPage() {
     historyTotal,
   } = useWorkbench();
 
-  const statusParam = STATUS_TABS.some((t) => t.id === searchParams.get('status'))
-    ? searchParams.get('status')
-    : 'all';
+  const statusParam = STATUS_TABS.some((t) => t.id === searchParams.get('status')) ? searchParams.get('status') : 'all';
   const companyParam = searchParams.get('company') || '';
   const locationParam = searchParams.get('location') || '';
-  const rangeParam = DATE_RANGES.some((r) => r.id === searchParams.get('range'))
-    ? searchParams.get('range')
-    : 'all';
-  const sortParam = SORT_OPTIONS.some((s) => s.id === searchParams.get('sort'))
-    ? searchParams.get('sort')
-    : 'newest';
-  const viewParam = VIEW_MODES.some((v) => v.id === searchParams.get('view'))
-    ? searchParams.get('view')
-    : 'list';
+  const rangeParam = DATE_RANGES.some((r) => r.id === searchParams.get('range')) ? searchParams.get('range') : 'all';
+  const sortParam = SORT_OPTIONS.some((s) => s.id === searchParams.get('sort')) ? searchParams.get('sort') : 'newest';
+  const viewParam = VIEW_MODES.some((v) => v.id === searchParams.get('view')) ? searchParams.get('view') : 'list';
   const limitRaw = Number.parseInt(searchParams.get('limit') || '25', 10);
   const limitParam = LIMIT_OPTIONS.includes(limitRaw) ? limitRaw : 25;
   const pageParam = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
@@ -307,10 +299,7 @@ export default function HistoryPage() {
     () => new Set(job?.type === 'send' ? activeBatchProfiles.map((p) => p.profileUrl) : []),
     [job, activeBatchProfiles]
   );
-  const canEdit = useCallback(
-    (item) => isActionable(item) && !queuedUrls.has(item.profileUrl),
-    [queuedUrls]
-  );
+  const canEdit = useCallback((item) => isActionable(item) && !queuedUrls.has(item.profileUrl), [queuedUrls]);
 
   // The status is not one of them: its button is filled in, and "All" is one click away.
   const filterOff = (patch) => () => {
@@ -440,38 +429,48 @@ export default function HistoryPage() {
     }, items);
 
   const executeSend = ({ items, label, listParams }) =>
-    runExclusive(async () => {
-      setPendingSend(null);
-      // A run, another tab or a wait on the soft cap may have changed these people since the list loaded.
-      const fresh = await api.listProfiles(listParams);
-      const ready = confirmStillSendable(items, fresh.items);
-      if (!ready) {
-        refreshList();
-        throw new Error('Nothing was sent: this list has changed since it loaded. Check the updated rows, then send again.');
-      }
-      await startSendJob({
-        selectedProfiles: ready,
-        laterProfiles: [],
-        skippedProfiles: [],
-        searchContext: sharedSearchContext(ready),
-        fetchedCount: ready.length,
-        label,
-        fromReview: false,
-      });
-      navigate('/activity');
-    }, items, 'Starting…');
+    runExclusive(
+      async () => {
+        setPendingSend(null);
+        // A run, another tab or a wait on the soft cap may have changed these people since the list loaded.
+        const fresh = await api.listProfiles(listParams);
+        const ready = confirmStillSendable(items, fresh.items);
+        if (!ready) {
+          refreshList();
+          throw new Error(
+            'Nothing was sent: this list has changed since it loaded. Check the updated rows, then send again.'
+          );
+        }
+        await startSendJob({
+          selectedProfiles: ready,
+          laterProfiles: [],
+          skippedProfiles: [],
+          searchContext: sharedSearchContext(ready),
+          fetchedCount: ready.length,
+          label,
+          fromReview: false,
+        });
+        navigate('/activity');
+      },
+      items,
+      'Starting…'
+    );
 
   const sendProfilesNow = async (items, label, listParams = { ...query, page: pageParam, limit: limitParam }) => {
     if (items.length === 0) return;
     const send = { items, label, listParams };
     let overCap = false;
-    const checked = await runExclusive(async () => {
-      // The count in memory can be hours old, or miss invites sent from another tab.
-      const { sentLast24h } = (await refreshDailyCount()) || dailyCount;
-      const usage = { sentLast24h, dailySoftLimit: runConfig.dailySoftLimit };
-      // startSendJob reports invalid settings; a limit that is not a number can't be compared here.
-      overCap = !sendSettingsError(runConfig) && exceedsSoftCap(usage, items.length);
-    }, items, 'Starting…');
+    const checked = await runExclusive(
+      async () => {
+        // The count in memory can be hours old, or miss invites sent from another tab.
+        const { sentLast24h } = (await refreshDailyCount()) || dailyCount;
+        const usage = { sentLast24h, dailySoftLimit: runConfig.dailySoftLimit };
+        // startSendJob reports invalid settings; a limit that is not a number can't be compared here.
+        overCap = !sendSettingsError(runConfig) && exceedsSoftCap(usage, items.length);
+      },
+      items,
+      'Starting…'
+    );
     if (!checked) return;
     if (overCap) setPendingSend(send);
     else await executeSend(send);
@@ -480,14 +479,21 @@ export default function HistoryPage() {
   const handleSendAllForStatus = async (targetStatus, label) => {
     const listParams = { ...query, status: targetStatus, page: 1, limit: MAX_PER_RUN };
     let items = [];
-    await runExclusive(async () => {
-      const res = await api.listProfiles(listParams);
-      if (res.total !== total) {
-        refreshList();
-        throw new Error('Nothing was sent: this list has changed since it loaded. Check the updated count, then send again.');
-      }
-      items = res.items;
-    }, rows, 'Starting…', true);
+    await runExclusive(
+      async () => {
+        const res = await api.listProfiles(listParams);
+        if (res.total !== total) {
+          refreshList();
+          throw new Error(
+            'Nothing was sent: this list has changed since it loaded. Check the updated count, then send again.'
+          );
+        }
+        items = res.items;
+      },
+      rows,
+      'Starting…',
+      true
+    );
     await sendProfilesNow(items, label, listParams);
   };
 
@@ -499,9 +505,7 @@ export default function HistoryPage() {
     const map = new Map();
     for (const item of drawnRows) {
       const label =
-        viewParam === 'company'
-          ? item.company || 'No company listed'
-          : formatDateGroupLabel(getItemDate(item));
+        viewParam === 'company' ? item.company || 'No company listed' : formatDateGroupLabel(getItemDate(item));
       if (!map.has(label)) map.set(label, []);
       map.get(label).push(item);
     }
@@ -544,8 +548,7 @@ export default function HistoryPage() {
       .join(', ');
   }, [selectedRows]);
 
-  const allPageSelected =
-    orderedActionableIds.length > 0 && orderedActionableIds.every((id) => selectedIds.has(id));
+  const allPageSelected = orderedActionableIds.length > 0 && orderedActionableIds.every((id) => selectedIds.has(id));
 
   const toggleRowSelection = (id, shiftKey = false) => {
     const anchor = lastClickedIdRef.current;
@@ -621,8 +624,7 @@ export default function HistoryPage() {
     sendProfilesNow(selectedSendable, label);
   };
 
-  const allSelectedAreSkipped =
-    selectedRows.length > 0 && selectedRows.every((r) => r.status === 'skipped');
+  const allSelectedAreSkipped = selectedRows.length > 0 && selectedRows.every((r) => r.status === 'skipped');
 
   const canChange = dbConnected && !bulkLoading;
   const canSend = canChange && browserReady && !isJobActive;
@@ -636,10 +638,7 @@ export default function HistoryPage() {
     const items = listRef.current?.querySelectorAll('li') ?? [];
     const row = index >= 0 ? items[Math.min(index, items.length - 1)] : null;
     const isUsable = pressed.isConnected && !pressed.disabled;
-    const target =
-      (isUsable && pressed) ||
-      row?.querySelector('.named a') ||
-      titleRef.current;
+    const target = (isUsable && pressed) || row?.querySelector('.named a') || titleRef.current;
     target?.focus({ preventScroll: true });
   }, [rows, bulkLoading, isCurrent, loadError, selectedRows]);
 
@@ -716,7 +715,11 @@ export default function HistoryPage() {
             </span>
           </div>
         )}
-        <ul className={`people ${drawnStatus} ${isPickable ? '' : 'plain'}`} role="list" aria-label={label || 'People in History'}>
+        <ul
+          className={`people ${drawnStatus} ${isPickable ? '' : 'plain'}`}
+          role="list"
+          aria-label={label || 'People in History'}
+        >
           {items.map(renderRow)}
         </ul>
       </section>
@@ -779,11 +782,7 @@ export default function HistoryPage() {
       {result && (
         <div className={`say ${error || !bulkNotice.complete ? 'bad' : ''}`}>
           <p role={error ? 'alert' : undefined}>{result}</p>
-          <button
-            type="button"
-            className="b small"
-            onClick={closeResult}
-          >
+          <button type="button" className="b small" onClick={closeResult}>
             Close
           </button>
         </div>

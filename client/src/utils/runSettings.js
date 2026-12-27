@@ -6,9 +6,7 @@ function wholeNumberIn(value, min, max) {
 }
 
 export function maxFetchError(maxFetch) {
-  return wholeNumberIn(maxFetch, 1, 150)
-    ? ''
-    : 'People to find must be a whole number from 1 to 150.';
+  return wholeNumberIn(maxFetch, 1, 150) ? '' : 'People to find must be a whole number from 1 to 150.';
 }
 
 /** Checks the settings a send depends on: the pause between invites and the 24h warning limit. */
@@ -62,7 +60,8 @@ export function mergeRunEdits(stored, typed, saved) {
   const defaults = toRunConfig(saved);
   const restored = {};
   if (!maxFetchError(maxFetch)) restored.maxFetch = maxFetch;
-  if (!sendSettingsError({ ...defaults, minDelaySec, maxDelaySec })) Object.assign(restored, { minDelaySec, maxDelaySec });
+  if (!sendSettingsError({ ...defaults, minDelaySec, maxDelaySec }))
+    Object.assign(restored, { minDelaySec, maxDelaySec });
   if (!sendSettingsError({ ...defaults, dailySoftLimit })) restored.dailySoftLimit = dailySoftLimit;
   return dropSavedEdits({ ...restored, ...typed }, saved);
 }

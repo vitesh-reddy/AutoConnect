@@ -56,7 +56,10 @@ const STOPS = /^(Stop run|Stop sync|Stopping…)$/;
 
 /** The names of the buttons with this mark, in order, after checking that exactly the buttons it is for have it. */
 function marked(attribute, names) {
-  const buttons = [...document.querySelectorAll('button')].map((el) => [el.textContent.trim(), el.hasAttribute(attribute)]);
+  const buttons = [...document.querySelectorAll('button')].map((el) => [
+    el.textContent.trim(),
+    el.hasAttribute(attribute),
+  ]);
   for (const [name, isMarked] of buttons) {
     assert.equal(isMarked, names.test(name), `"${name}" is ${isMarked ? '' : 'not '}marked with ${attribute}`);
   }

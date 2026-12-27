@@ -21,7 +21,12 @@ const REVIEW = {
 };
 const HISTORY = {
   'GET /api/profiles': {
-    items: [ASHA, BRAM].map((row, i) => ({ ...row, _id: `p${i}`, status: 'later', updatedAt: '2026-12-03T10:00:00.000Z' })),
+    items: [ASHA, BRAM].map((row, i) => ({
+      ...row,
+      _id: `p${i}`,
+      status: 'later',
+      updatedAt: '2026-12-03T10:00:00.000Z',
+    })),
     total: 2,
     page: 1,
     totalPages: 1,
@@ -100,7 +105,11 @@ test('Go past this list moves the keyboard past everyone in it', async () => {
 test('the page scrolls again after a wider window closed the menu under an open question', async (t) => {
   let grow;
   let answerCount;
-  window.matchMedia = () => ({ matches: true, addEventListener: (_, listener) => (grow = listener), removeEventListener() {} });
+  window.matchMedia = () => ({
+    matches: true,
+    addEventListener: (_, listener) => (grow = listener),
+    removeEventListener() {},
+  });
   t.after(() => delete window.matchMedia);
   const app = await openApp('/review', { session: REVIEW });
   app.routes['GET /api/automation/daily-count'] = () => new Promise((resolve) => (answerCount = resolve));

@@ -38,15 +38,17 @@ const friend = { name: 'Old Friend', href: '/in/old-friend/', degree: '1st' };
 const pageNumber = (url) => Number(url.searchParams.get('page') || 1);
 
 /** Server-rendered results: Next is a full page load with `page=N`, as in the offline app. */
-const resultPages = (...pages) => (url) => {
-  const n = pageNumber(url);
-  const next = new URL(url);
-  next.searchParams.set('page', String(n + 1));
-  const isLast = n >= pages.length;
-  return html(`${(pages[n - 1] || []).map(cardHtml).join('')}
+const resultPages =
+  (...pages) =>
+  (url) => {
+    const n = pageNumber(url);
+    const next = new URL(url);
+    next.searchParams.set('page', String(n + 1));
+    const isLast = n >= pages.length;
+    return html(`${(pages[n - 1] || []).map(cardHtml).join('')}
     <button aria-label="Next" ${isLast ? 'aria-disabled="true"' : ''}
       onclick="location.href='${next.pathname}${next.search}'">Next</button>`);
-};
+  };
 
 async function run(params = {}, options = {}) {
   const progress = [];
@@ -77,7 +79,12 @@ describe('reading result cards', () => {
     fx.pages[RESULTS] = resultPages(
       [
         { name: 'LinkedIn Member', href: '/search/results/people/' },
-        { name: 'Asha Verma', href: 'https://in.linkedin.com/in/Asha-Verma/?trk=1', headline: 'SWE at Google', location: 'Hyderabad' },
+        {
+          name: 'Asha Verma',
+          href: 'https://in.linkedin.com/in/Asha-Verma/?trk=1',
+          headline: 'SWE at Google',
+          location: 'Hyderabad',
+        },
         { name: 'Asha Verma', href: '/in/asha-verma/' },
       ],
       [{ ...ben, headline: 'Eng', extra: '<p>Current: Eng at Meta</p>' }]
@@ -87,7 +94,10 @@ describe('reading result cards', () => {
 
     assert.deepEqual(slugs, ['asha-verma', 'ben-okoro']);
     assert.equal(profiles[0].profileUrl, `${ORIGIN}/in/asha-verma`);
-    assert.deepEqual([profiles[0].headline, profiles[0].location, profiles[0].company], ['SWE at Google', 'Hyderabad', 'Google']);
+    assert.deepEqual(
+      [profiles[0].headline, profiles[0].location, profiles[0].company],
+      ['SWE at Google', 'Hyderabad', 'Google']
+    );
     assert.equal(profiles[1].company, 'Meta');
     assert.deepEqual(progress, [
       { collected: 1, target: 50, page: 1 },
@@ -113,7 +123,10 @@ describe('reading result cards', () => {
 
   test('a mutual connection is never collected in place of a hidden member', async () => {
     fx.pages[RESULTS] = resultPages([
-      { name: 'LinkedIn Member', extra: '<div><p><a href="/in/old-friend/">Old Friend</a> is a mutual connection</p></div>' },
+      {
+        name: 'LinkedIn Member',
+        extra: '<div><p><a href="/in/old-friend/">Old Friend</a> is a mutual connection</p></div>',
+      },
       asha,
     ]);
     const { slugs } = await run();
@@ -135,7 +148,10 @@ describe('reading result cards', () => {
     const { profiles } = await run();
 
     const [verified, plain] = profiles.map(({ avatarUrl, isVerified, mutualText, mutualAvatars }) => ({
-      avatarUrl, isVerified, mutualText, mutualAvatars,
+      avatarUrl,
+      isVerified,
+      mutualText,
+      mutualAvatars,
     }));
     assert.deepEqual(verified, {
       avatarUrl: 'https://media.licdn.com/asha.jpg',
@@ -151,7 +167,10 @@ describe('moving between pages', () => {
   // Results replaced in place some time after Next is clicked.
   for (const [title, onNext] of [
     ['waits for the next page when the first card is one it skips', ''],
-    ['waits for the next page when the URL changes before the cards do', "history.pushState({}, '', '?page=' + (wanted + 1));"],
+    [
+      'waits for the next page when the URL changes before the cards do',
+      "history.pushState({}, '', '?page=' + (wanted + 1));",
+    ],
   ]) {
     test(title, async () => {
       const pages = [[friend, asha], [ben], [chitra]].map((cards) => cards.map(cardHtml).join(''));
@@ -248,7 +267,9 @@ describe('stopping early', () => {
     fx.pages[RESULTS] = '<script>location.replace("/login")</script>';
     fx.pages['/login'] = '<main>Sign in</main>';
     const duringLogin = new AbortController();
-    await assert.rejects(run({}, { signal: duringLogin.signal, onPause: () => duringLogin.abort() }), { name: 'AbortError' });
+    await assert.rejects(run({}, { signal: duringLogin.signal, onPause: () => duringLogin.abort() }), {
+      name: 'AbortError',
+    });
   });
 
   test('closing the window is an error when nothing was collected, and keeps what was', async () => {
@@ -317,9 +338,30 @@ describe('Current companies filter', () => {
   };
 
   const cases = [
-    ['picks the exact company, not one listed above it', [['Metabase', 'metabase'], ['Meta', 'meta']], 'at-meta'],
-    ['accepts the registered name of the same company', [['Metabase', 'metabase'], ['Meta Pvt. Ltd.', 'meta-ltd']], 'at-meta-ltd'],
-    ['falls back to keywords rather than filter by a different company', [['Metabase', 'metabase'], ['Bright Meta Labs', 'labs']], 'keyword-match'],
+    [
+      'picks the exact company, not one listed above it',
+      [
+        ['Metabase', 'metabase'],
+        ['Meta', 'meta'],
+      ],
+      'at-meta',
+    ],
+    [
+      'accepts the registered name of the same company',
+      [
+        ['Metabase', 'metabase'],
+        ['Meta Pvt. Ltd.', 'meta-ltd'],
+      ],
+      'at-meta-ltd',
+    ],
+    [
+      'falls back to keywords rather than filter by a different company',
+      [
+        ['Metabase', 'metabase'],
+        ['Bright Meta Labs', 'labs'],
+      ],
+      'keyword-match',
+    ],
   ];
   for (const [title, options, expected] of cases) {
     test(title, async () => {

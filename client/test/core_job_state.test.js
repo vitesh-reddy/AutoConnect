@@ -12,7 +12,10 @@ import {
 } from '../src/context/jobState.js';
 
 const url = (n) => `https://www.linkedin.com/in/fixture-${n}`;
-const outcome = (n, state) => ['send_progress', { index: n, total: 4, name: `Fixture ${n}`, profileUrl: url(n), state }];
+const outcome = (n, state) => [
+  'send_progress',
+  { index: n, total: 4, name: `Fixture ${n}`, profileUrl: url(n), state },
+];
 const play = (events, view = EMPTY_JOB_VIEW) =>
   events.reduce((acc, [name, payload]) => reduceJobEvent(acc, name, payload), view);
 
@@ -30,7 +33,10 @@ const RUN = [
 test('replaying the whole event buffer after a reconnect changes nothing', () => {
   const once = play(RUN);
   assert.deepEqual(play(RUN, once), once);
-  assert.deepEqual(once.sendLog.map((r) => r.name), ['Fixture 2', 'Fixture 1']);
+  assert.deepEqual(
+    once.sendLog.map((r) => r.name),
+    ['Fixture 2', 'Fixture 1']
+  );
   assert.equal(once.needsAttention, null);
 });
 
@@ -88,7 +94,16 @@ test('a run record survives a reload', () => {
 });
 
 test('an unreadable run record is ignored', () => {
-  for (const raw of [null, '', '{oops', '"text"', '[]', '{}', '{"jobId":5,"type":"send"}', '{"jobId":"a","type":"x"}']) {
+  for (const raw of [
+    null,
+    '',
+    '{oops',
+    '"text"',
+    '[]',
+    '{}',
+    '{"jobId":5,"type":"send"}',
+    '{"jobId":"a","type":"x"}',
+  ]) {
     assert.equal(parseJobRecord(raw), null, String(raw));
   }
   const partial = parseJobRecord('{"jobId":"a","type":"send","batch":[null],"log":"x","savedUrls":[3]}');
@@ -116,7 +131,10 @@ test('people the server left out of a send are explained when it ends, also afte
 
 test('a tab that kept its own queue says where the search results are', () => {
   const stopped = { type: 'fetch', status: 'aborted', message: 'Stopped by user' };
-  assert.match(withTabNotes(stopped, { keptQueue: true }).message, /^Stopped by user\. This tab kept its own Review queue\./);
+  assert.match(
+    withTabNotes(stopped, { keptQueue: true }).message,
+    /^Stopped by user\. This tab kept its own Review queue\./
+  );
 });
 
 test('a finished run with nothing to add keeps its result as is', () => {

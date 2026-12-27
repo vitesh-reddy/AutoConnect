@@ -13,8 +13,7 @@ export function normalizeSearchContext(rawContext) {
   const legacyOp = ctx.mode === 'OR' ? 'OR' : 'AND';
   const companyLocationOp =
     ctx.companyLocationOp === 'OR' || ctx.companyLocationOp === 'AND' ? ctx.companyLocationOp : legacyOp;
-  const locationRoleOp =
-    ctx.locationRoleOp === 'OR' || ctx.locationRoleOp === 'AND' ? ctx.locationRoleOp : legacyOp;
+  const locationRoleOp = ctx.locationRoleOp === 'OR' || ctx.locationRoleOp === 'AND' ? ctx.locationRoleOp : legacyOp;
   const built = buildSearchQuery({
     company,
     location,
@@ -51,7 +50,9 @@ export function extractProfileMeta(raw = {}) {
     isVerified: Boolean(raw.isVerified),
     snippet: String(raw.snippet || '').trim(),
     mutualText: String(raw.mutualText || '').trim(),
-    mutualAvatars: Array.isArray(raw.mutualAvatars) ? raw.mutualAvatars.filter((src) => typeof src === 'string').slice(0, 3) : [],
+    mutualAvatars: Array.isArray(raw.mutualAvatars)
+      ? raw.mutualAvatars.filter((src) => typeof src === 'string').slice(0, 3)
+      : [],
   };
 }
 
@@ -94,7 +95,9 @@ export async function upsertSkippedProfiles(skippedProfiles = [], searchContext 
   for (const raw of skippedProfiles) {
     const profileUrl = normalizeLinkedInUrl(raw?.profileUrl);
     if (!profileUrl) continue;
-    const skipNote = String(raw.skipNote || '').trim().slice(0, 500);
+    const skipNote = String(raw.skipNote || '')
+      .trim()
+      .slice(0, 500);
 
     const saved = await saveUnlessInvited(profileUrl, {
       ...extractProfileMeta(raw),

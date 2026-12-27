@@ -1,11 +1,4 @@
-import {
-  SELECTORS,
-  GEO_REGIONS,
-  GEO_ALIASES,
-  COMPANY_ID_MAP,
-  findFirstVisible,
-  isWindowGone,
-} from './selectors.js';
+import { SELECTORS, GEO_REGIONS, GEO_ALIASES, COMPANY_ID_MAP, findFirstVisible, isWindowGone } from './selectors.js';
 import { ensureAuthenticated } from './checkpoint.js';
 import { interruptibleDelay, randomIntInclusive, createAbortError } from './delay.js';
 import { normalizeLinkedInUrl } from '../utils/normalizeUrl.js';
@@ -45,14 +38,18 @@ function combineClauses(entries) {
 }
 
 function resolveGeoUrns(locationValue) {
-  const rawKey = String(locationValue || '').trim().toLowerCase();
+  const rawKey = String(locationValue || '')
+    .trim()
+    .toLowerCase();
   if (!rawKey) return [];
   const key = GEO_ALIASES[rawKey] || rawKey;
   return GEO_REGIONS[key]?.geoUrns || [];
 }
 
 function resolveCompanyIds(companyValue) {
-  const key = String(companyValue || '').trim().toLowerCase();
+  const key = String(companyValue || '')
+    .trim()
+    .toLowerCase();
   if (!key) return [];
   return COMPANY_ID_MAP[key] || [];
 }
@@ -100,14 +97,7 @@ export function buildSearchQuery({
   const activeOps = activeFields.slice(0, -1).map((f) => f.joinAfter);
   const allBetweenAnd = activeOps.every((op) => op === 'AND');
   const allBetweenOr = activeOps.length > 0 && activeOps.every((op) => op === 'OR');
-  const derivedMode =
-    activeFields.length <= 1
-      ? legacyMode
-      : allBetweenAnd
-        ? 'AND'
-        : allBetweenOr
-          ? 'OR'
-          : 'CUSTOM';
+  const derivedMode = activeFields.length <= 1 ? legacyMode : allBetweenAnd ? 'AND' : allBetweenOr ? 'OR' : 'CUSTOM';
 
   const queryPreview = combineClauses(
     activeFields.map((f) => ({ clause: quoteTerm(f.value), joinAfter: f.joinAfter }))
@@ -228,132 +218,134 @@ async function scrapeCardsOnPage(page) {
 
   for (let i = 0; i < count; i++) {
     const card = cardsLocator.nth(i);
-    const raw = await card.evaluate(
-      (el, { linkSelectors, snippetSelectors, verifiedSelectors, mutualListSelectors }) => {
-        const findEl = (selectors) => {
-          for (const sel of selectors) {
-            const node = el.querySelector(sel);
-            if (node) return node;
-          }
-          return null;
-        };
-
-        const findProfileLink = (selectors) => {
-          for (const sel of selectors) {
-            const nodes = el.querySelectorAll(sel);
-            for (const node of nodes) {
-              if (node.closest('ul')) continue;
-              const parentText = node.closest('p')?.innerText || '';
-              if (/mutual connection/i.test(parentText)) continue;
-              const txt = (node.textContent || '').replace(/\s+/g, ' ').trim();
-              if (txt) return node;
+    const raw = await card
+      .evaluate(
+        (el, { linkSelectors, snippetSelectors, verifiedSelectors, mutualListSelectors }) => {
+          const findEl = (selectors) => {
+            for (const sel of selectors) {
+              const node = el.querySelector(sel);
+              if (node) return node;
             }
-          }
-          return null;
-        };
+            return null;
+          };
 
-        const nameLink = findProfileLink(linkSelectors);
-        if (!nameLink) return null;
+          const findProfileLink = (selectors) => {
+            for (const sel of selectors) {
+              const nodes = el.querySelectorAll(sel);
+              for (const node of nodes) {
+                if (node.closest('ul')) continue;
+                const parentText = node.closest('p')?.innerText || '';
+                if (/mutual connection/i.test(parentText)) continue;
+                const txt = (node.textContent || '').replace(/\s+/g, ' ').trim();
+                if (txt) return node;
+              }
+            }
+            return null;
+          };
 
-        const name = (nameLink.textContent || '').replace(/\s+/g, ' ').trim();
-        if (!name || /^linkedin member$/i.test(name)) return null;
+          const nameLink = findProfileLink(linkSelectors);
+          if (!nameLink) return null;
 
-        const href = nameLink.getAttribute('href') || nameLink.href || '';
-        const nameBlock = nameLink.closest('p');
-        const column = nameBlock ? nameBlock.parentElement : el;
-        const rows = column ? Array.from(column.querySelectorAll(':scope > div > p')) : [];
-        const headline = rows[0] ? (rows[0].innerText || '').replace(/\s+/g, ' ').trim() : '';
-        const location = rows[1] ? (rows[1].innerText || '').replace(/\s+/g, ' ').trim() : '';
+          const name = (nameLink.textContent || '').replace(/\s+/g, ' ').trim();
+          if (!name || /^linkedin member$/i.test(name)) return null;
 
-        // Extract degree badge (• 2nd / • 3rd+ / • 1st) next to name link.
-        const nameRowText = nameBlock ? (nameBlock.innerText || '').replace(/\s+/g, ' ').trim() : '';
-        const degreeMatch = nameRowText.match(/(?:•|·)\s*(1st|2nd|3rd\+?|3rd)/i);
-        const degree = degreeMatch ? degreeMatch[1].replace(/\s+/g, '') : '';
+          const href = nameLink.getAttribute('href') || nameLink.href || '';
+          const nameBlock = nameLink.closest('p');
+          const column = nameBlock ? nameBlock.parentElement : el;
+          const rows = column ? Array.from(column.querySelectorAll(':scope > div > p')) : [];
+          const headline = rows[0] ? (rows[0].innerText || '').replace(/\s+/g, ' ').trim() : '';
+          const location = rows[1] ? (rows[1].innerText || '').replace(/\s+/g, ' ').trim() : '';
 
-        // Skip 1st-degree connections and cards already showing a Pending invite button.
-        if (/^1st$/i.test(degree)) return null;
-        const hasPendingBtn = Array.from(el.querySelectorAll('button, a')).some((node) => {
-          const txt = (node.innerText || '').replace(/\s+/g, ' ').trim();
-          const aria = node.getAttribute('aria-label') || '';
-          return /^pending$/i.test(txt) || /^pending\b/i.test(aria.trim());
-        });
-        if (hasPendingBtn) return null;
+          // Extract degree badge (• 2nd / • 3rd+ / • 1st) next to name link.
+          const nameRowText = nameBlock ? (nameBlock.innerText || '').replace(/\s+/g, ' ').trim() : '';
+          const degreeMatch = nameRowText.match(/(?:•|·)\s*(1st|2nd|3rd\+?|3rd)/i);
+          const degree = degreeMatch ? degreeMatch[1].replace(/\s+/g, '') : '';
 
-        // Extract Verified shield badge if present on the card.
-        const isVerified = Boolean(findEl(verifiedSelectors));
+          // Skip 1st-degree connections and cards already showing a Pending invite button.
+          if (/^1st$/i.test(degree)) return null;
+          const hasPendingBtn = Array.from(el.querySelectorAll('button, a')).some((node) => {
+            const txt = (node.innerText || '').replace(/\s+/g, ' ').trim();
+            const aria = node.getAttribute('aria-label') || '';
+            return /^pending$/i.test(txt) || /^pending\b/i.test(aria.trim());
+          });
+          if (hasPendingBtn) return null;
 
-        // Extract the person's avatar ONLY (never images inside mutual-connections <ul>).
-        const isHttpImg = (src) => Boolean(src && /^https?:\/\//i.test(src));
-        let avatarUrl = '';
-        for (const img of el.querySelectorAll('figure img, img')) {
-          if (img.closest('ul')) continue;
-          const src = img.getAttribute('src') || img.currentSrc || '';
-          if (isHttpImg(src) && !/company-logo/i.test(src)) {
-            avatarUrl = src;
-            break;
-          }
-        }
+          // Extract Verified shield badge if present on the card.
+          const isVerified = Boolean(findEl(verifiedSelectors));
 
-        // Extract mutual connections text and up to 3 tiny avatars.
-        let mutualText = '';
-        const mutualAvatars = [];
-        const mutualList = findEl(mutualListSelectors);
-        if (mutualList) {
-          for (const img of mutualList.querySelectorAll('img')) {
-            const src = img.getAttribute('src') || '';
-            if (isHttpImg(src) && mutualAvatars.length < 3) mutualAvatars.push(src);
-          }
-          const mutualRow = mutualList.parentElement;
-          const mutualPara = mutualRow ? mutualRow.querySelector('p') : null;
-          if (mutualPara) {
-            const candidate = (mutualPara.innerText || '').replace(/\s+/g, ' ').trim();
-            if (/mutual/i.test(candidate)) mutualText = candidate;
-          }
-        }
-        if (!mutualText) {
-          for (const p of el.querySelectorAll('p')) {
-            const t = (p.innerText || '').replace(/\s+/g, ' ').trim();
-            if (/mutual connection/i.test(t)) {
-              mutualText = t;
+          // Extract the person's avatar ONLY (never images inside mutual-connections <ul>).
+          const isHttpImg = (src) => Boolean(src && /^https?:\/\//i.test(src));
+          let avatarUrl = '';
+          for (const img of el.querySelectorAll('figure img, img')) {
+            if (img.closest('ul')) continue;
+            const src = img.getAttribute('src') || img.currentSrc || '';
+            if (isHttpImg(src) && !/company-logo/i.test(src)) {
+              avatarUrl = src;
               break;
             }
           }
-        }
 
-        let snippet = '';
-        const snippetNode = findEl(snippetSelectors);
-        if (snippetNode) {
-          snippet = (snippetNode.innerText || '').replace(/\s+/g, ' ').trim();
-        } else {
-          for (const p of el.querySelectorAll('p')) {
-            const t = (p.innerText || '').replace(/\s+/g, ' ').trim();
-            if (/^(Current|Past|Summary|Skills|Education):/i.test(t)) {
-              snippet = t;
-              break;
+          // Extract mutual connections text and up to 3 tiny avatars.
+          let mutualText = '';
+          const mutualAvatars = [];
+          const mutualList = findEl(mutualListSelectors);
+          if (mutualList) {
+            for (const img of mutualList.querySelectorAll('img')) {
+              const src = img.getAttribute('src') || '';
+              if (isHttpImg(src) && mutualAvatars.length < 3) mutualAvatars.push(src);
+            }
+            const mutualRow = mutualList.parentElement;
+            const mutualPara = mutualRow ? mutualRow.querySelector('p') : null;
+            if (mutualPara) {
+              const candidate = (mutualPara.innerText || '').replace(/\s+/g, ' ').trim();
+              if (/mutual/i.test(candidate)) mutualText = candidate;
             }
           }
-        }
+          if (!mutualText) {
+            for (const p of el.querySelectorAll('p')) {
+              const t = (p.innerText || '').replace(/\s+/g, ' ').trim();
+              if (/mutual connection/i.test(t)) {
+                mutualText = t;
+                break;
+              }
+            }
+          }
 
-        return {
-          name,
-          href,
-          headline,
-          location,
-          snippet,
-          avatarUrl,
-          degree,
-          isVerified,
-          mutualText,
-          mutualAvatars,
-        };
-      },
-      {
-        linkSelectors: SELECTORS.searchProfileLink,
-        snippetSelectors: SELECTORS.searchSnippet,
-        verifiedSelectors: SELECTORS.searchVerifiedBadge,
-        mutualListSelectors: SELECTORS.searchMutualList,
-      }
-    ).catch(() => null);
+          let snippet = '';
+          const snippetNode = findEl(snippetSelectors);
+          if (snippetNode) {
+            snippet = (snippetNode.innerText || '').replace(/\s+/g, ' ').trim();
+          } else {
+            for (const p of el.querySelectorAll('p')) {
+              const t = (p.innerText || '').replace(/\s+/g, ' ').trim();
+              if (/^(Current|Past|Summary|Skills|Education):/i.test(t)) {
+                snippet = t;
+                break;
+              }
+            }
+          }
+
+          return {
+            name,
+            href,
+            headline,
+            location,
+            snippet,
+            avatarUrl,
+            degree,
+            isVerified,
+            mutualText,
+            mutualAvatars,
+          };
+        },
+        {
+          linkSelectors: SELECTORS.searchProfileLink,
+          snippetSelectors: SELECTORS.searchSnippet,
+          verifiedSelectors: SELECTORS.searchVerifiedBadge,
+          mutualListSelectors: SELECTORS.searchMutualList,
+        }
+      )
+      .catch(() => null);
 
     if (!raw) continue;
 
@@ -418,18 +410,27 @@ async function waitForPageChange(page, prevUrl, prevFingerprint, signal, waitSca
 async function scrollPageSmoothly(page, signal, waitScale) {
   for (let step = 0; step < 3; step++) {
     if (signal?.aborted) throw createAbortError();
-    await page.evaluate((idx) => {
-      const target = Math.floor((document.body.scrollHeight * (idx + 1)) / 3);
-      window.scrollTo({ top: target, behavior: 'smooth' });
-    }, step).catch(() => {});
+    await page
+      .evaluate((idx) => {
+        const target = Math.floor((document.body.scrollHeight * (idx + 1)) / 3);
+        window.scrollTo({ top: target, behavior: 'smooth' });
+      }, step)
+      .catch(() => {});
     await interruptibleDelay(1, signal, undefined, 1000 * waitScale);
   }
 }
 
 /** "Acme Pvt. Ltd." and "Acme" are one company; "Acme" and "Acme Labs" are not. */
 function companyKey(name) {
-  const words = name.toLowerCase().replace(/[.,()]/g, ' ').split(/\s+/).filter(Boolean);
-  while (words.length > 1 && /^(inc|incorporated|llc|llp|ltd|limited|pvt|private|plc|corp|corporation|gmbh)$/.test(words.at(-1))) {
+  const words = name
+    .toLowerCase()
+    .replace(/[.,()]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  while (
+    words.length > 1 &&
+    /^(inc|incorporated|llc|llp|ltd|limited|pvt|private|plc|corp|corporation|gmbh)$/.test(words.at(-1))
+  ) {
     words.pop();
   }
   return words.join(' ');
@@ -460,9 +461,19 @@ async function tryApplyCurrentCompanyFilter(page, companyName, signal, waitScale
     const target = companyKey(companyName);
     for (let i = 0; i < Math.min(count, 8); i++) {
       // The first line is the name; the rest is "Company • Industry".
-      const [name] = (await options.nth(i).innerText().catch(() => '')).trim().split('\n');
+      const [name] = (
+        await options
+          .nth(i)
+          .innerText()
+          .catch(() => '')
+      )
+        .trim()
+        .split('\n');
       if (companyKey(name) !== target) continue;
-      await options.nth(i).click({ timeout: 5000 }).catch(() => {});
+      await options
+        .nth(i)
+        .click({ timeout: 5000 })
+        .catch(() => {});
       picked = true;
       break;
     }
@@ -487,7 +498,13 @@ async function tryApplyCurrentCompanyFilter(page, companyName, signal, waitScale
 }
 
 /** Reads result pages into `collectedMap` until a stop condition is met, and returns which one. */
-async function collectResults(page, query, maxFetch, collectedMap, { signal, emit, requestManualAttention, waitScale }) {
+async function collectResults(
+  page,
+  query,
+  maxFetch,
+  collectedMap,
+  { signal, emit, requestManualAttention, waitScale }
+) {
   const auth = { signal, requestManualAttention, waitScale };
   const maxPages = Math.min(40, Math.max(10, Math.ceil(maxFetch / 4) + 6));
   const maxEmptyPages = 5;

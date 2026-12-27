@@ -131,8 +131,7 @@ export function lostJobResult(record) {
       status: 'failed',
       summary: {},
       message:
-        'Lost contact with this sync. What it found is saved. ' +
-        'If Connections shows no newer result, sync again.',
+        'Lost contact with this sync. What it found is saved. ' + 'If Connections shows no newer result, sync again.',
     };
   }
   const total = record.batch.length - record.alreadySentCount;
@@ -150,7 +149,8 @@ export function lostJobResult(record) {
 export function withTabNotes(result, { alreadySentCount = 0, keptQueue = false }) {
   const notes = [];
   if (alreadySentCount > 0) {
-    const people = alreadySentCount === 1 ? '1 person you selected was' : `${alreadySentCount} people you selected were`;
+    const people =
+      alreadySentCount === 1 ? '1 person you selected was' : `${alreadySentCount} people you selected were`;
     notes.push(`${people} already invited or connected, so they were left out.`);
   }
   if (keptQueue) {

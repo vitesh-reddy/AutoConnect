@@ -17,7 +17,12 @@ const statusOf = async (slug) => (await Profile.findOne({ profileUrl: url(slug) 
 let app;
 
 /** Starts the real app on a random port. `batch` / `search` stand in for the Playwright loops. */
-async function startApp({ batch, search, openBrowser = async () => ({ page: {} }), closeBrowser = async () => {} } = {}) {
+async function startApp({
+  batch,
+  search,
+  openBrowser = async () => ({ page: {} }),
+  closeBrowser = async () => {},
+} = {}) {
   const calls = { batches: [], opened: 0, closed: 0 };
   const jobs = new JobManager();
   const automation = {
@@ -100,7 +105,13 @@ function fakeBatch(outcomes = {}, { stopAfter = Infinity, stopWith } = {}) {
       if (outcome.state === 'sent') sentCount++;
       if (outcome.state === 'failed') failedCount++;
       await onProfileComplete({ profile, errorReason: null, ...outcome });
-      emit('send_progress', { ...progress, state: outcome.state, errorReason: outcome.errorReason ?? null, sentCount, failedCount });
+      emit('send_progress', {
+        ...progress,
+        state: outcome.state,
+        errorReason: outcome.errorReason ?? null,
+        sentCount,
+        failedCount,
+      });
     }
     return { status: 'completed', abortReason: null, sentCount, failedCount };
   };
@@ -155,9 +166,7 @@ test('a send run stores every outcome, its counts and the review decisions', asy
   );
   assert.equal(run.searchParams.maxFetch, 20);
 
-  const bySlug = Object.fromEntries(
-    (await Profile.find().lean()).map((p) => [p.profileUrl.split('/in/')[1], p])
-  );
+  const bySlug = Object.fromEntries((await Profile.find().lean()).map((p) => [p.profileUrl.split('/in/')[1], p]));
   assert.equal(bySlug.good.status, 'sent');
   assert.ok(bySlug.good.sentAt);
   assert.equal(bySlug.bad.status, 'failed');
@@ -180,7 +189,10 @@ test('a profile listed twice, or also listed as later, is invited once', async (
     selectedProfiles: [person('twin'), person('x', { profileUrl: 'http://in.linkedin.com/in/TWIN/?trk=abc' })],
     laterProfiles: [person('twin')],
   });
-  assert.deepEqual(calls.batches[0].profiles.map((p) => p.profileUrl), [url('twin')]);
+  assert.deepEqual(
+    calls.batches[0].profiles.map((p) => p.profileUrl),
+    [url('twin')]
+  );
   assert.equal(done.summary.targetCount, 1);
   assert.equal(await statusOf('twin'), 'sent');
 });
@@ -195,7 +207,10 @@ test('people already invited or connected are not invited again', async () => {
     selectedProfiles: ['invited', 'connected', 'new'].map((s) => person(s)),
   });
   assert.equal(alreadySentCount, 2);
-  assert.deepEqual(calls.batches[0].profiles.map((p) => p.profileUrl), [url('new')]);
+  assert.deepEqual(
+    calls.batches[0].profiles.map((p) => p.profileUrl),
+    [url('new')]
+  );
   assert.equal(done.summary.targetCount, 1);
   assert.equal(run.targetCount, 1);
   assert.equal(await statusOf('invited'), 'sent');
@@ -203,7 +218,9 @@ test('people already invited or connected are not invited again', async () => {
   assert.equal(connected.status, 'accepted');
   assert.deepEqual(connected.acceptedAt, sentAt, 'the original acceptance date is kept');
 
-  const none = await api('POST', '/api/automation/send', { selectedProfiles: [person('invited'), person('connected')] });
+  const none = await api('POST', '/api/automation/send', {
+    selectedProfiles: [person('invited'), person('connected')],
+  });
   assert.equal(none.status, 400);
   assert.equal(none.json.code, 'ALREADY_SENT');
   assert.equal(await Run.countDocuments(), 1);
@@ -279,7 +296,10 @@ test('a late failure never replaces an invitation recorded from another device',
 });
 
 test('an invitation that may have gone out keeps its day, and counts once a retry finds it', async () => {
-  const outcomes = { asha: { state: 'failed', errorReason: 'It may have gone out', mayBeSent: true }, ben: { state: 'failed', errorReason: 'Timeout' } };
+  const outcomes = {
+    asha: { state: 'failed', errorReason: 'It may have gone out', mayBeSent: true },
+    ben: { state: 'failed', errorReason: 'Timeout' },
+  };
   const { api } = await startApp({ batch: fakeBatch(outcomes) });
   const read = async (slug) => {
     const { status, sentAt } = await Profile.findOne({ profileUrl: url(slug) }).lean();
@@ -470,7 +490,8 @@ test('a client that reconnects during a long run still gets every result', async
       const emit = (event, data) => {
         ctx.emit(event, data);
         if (event === 'send_progress' && data.state !== 'visiting') {
-          for (let s = 30; s > 0; s--) ctx.emit('delay_tick', { remainingSec: s, totalDelaySec: 30, nextProfileName: 'next' });
+          for (let s = 30; s > 0; s--)
+            ctx.emit('delay_tick', { remainingSec: s, totalDelaySec: 30, nextProfileName: 'next' });
         }
       };
       return fakeBatch()({ profiles }, { ...ctx, emit });
@@ -481,7 +502,10 @@ test('a client that reconnects during a long run still gets every result', async
 
   const replay = await app.events(started.json.jobId);
   const settled = replay.filter((e) => e.event === 'send_progress' && e.data.state === 'sent').map((e) => e.data.index);
-  assert.deepEqual(settled, slugs.map((_, i) => i + 1));
+  assert.deepEqual(
+    settled,
+    slugs.map((_, i) => i + 1)
+  );
   assert.equal(replay.at(-1).event, 'job_done');
 });
 
@@ -521,9 +545,18 @@ test('fetch buckets results by what is already stored and closes the browser fir
 
   assert.deepEqual([params.company, params.role, params.maxFetch], ['TestCo', 'QA', 4]);
   const result = events.find((e) => e.event === 'fetch_complete').data;
-  assert.deepEqual(result.freshProfiles.map((p) => p.profileUrl), [url('fresh')]);
-  assert.deepEqual(result.previouslyLater.map((p) => p.profileUrl), [url('waiting')]);
-  assert.deepEqual(result.previouslySkipped.map((p) => p.skipNote), ['Not now']);
+  assert.deepEqual(
+    result.freshProfiles.map((p) => p.profileUrl),
+    [url('fresh')]
+  );
+  assert.deepEqual(
+    result.previouslyLater.map((p) => p.profileUrl),
+    [url('waiting')]
+  );
+  assert.deepEqual(
+    result.previouslySkipped.map((p) => p.skipNote),
+    ['Not now']
+  );
   assert.equal(result.alreadySentCount, 1);
   assert.equal(events.at(-1).data.status, 'completed');
   assert.equal(events.at(-1).data.message, 'LinkedIn showed 4 people, 1 of them new.');
@@ -546,7 +579,11 @@ test('a fetch cut short keeps what it found, says so, and leaves the browser ope
     const started = await api('POST', '/api/automation/fetch', { company: stopReason });
     const events = await app.events(started.json.jobId);
     const found = events.find((e) => e.event === 'fetch_complete').data;
-    assert.deepEqual(found.freshProfiles.map((p) => p.profileUrl), [url('found')], stopReason);
+    assert.deepEqual(
+      found.freshProfiles.map((p) => p.profileUrl),
+      [url('found')],
+      stopReason
+    );
     const done = events.at(-1).data;
     assert.equal(done.status, status, stopReason);
     assert.match(done.message, message);
@@ -561,7 +598,10 @@ test('a finished search says how many people LinkedIn showed and how many are ne
   await seed('waiting', 'later');
   const { api } = await startApp({
     search: async ({ company, role }) => ({
-      profiles: company.split(' ').filter((slug) => slug !== 'nobody').map((slug) => person(slug)),
+      profiles: company
+        .split(' ')
+        .filter((slug) => slug !== 'nobody')
+        .map((slug) => person(slug)),
       stopReason: role || null,
     }),
   });
@@ -597,7 +637,10 @@ test('a fetch that fails or is stopped reports it and frees the lock', async () 
   await api('POST', `/api/automation/abort/${slow.json.jobId}`);
   const events = await app.events(slow.json.jobId);
   assert.equal(events.at(-1).data.status, 'aborted');
-  assert.equal(events.some((e) => e.event === 'fetch_complete'), false);
+  assert.equal(
+    events.some((e) => e.event === 'fetch_complete'),
+    false
+  );
   assert.equal((await api('GET', '/api/health')).json.activeJob, null);
 });
 
@@ -605,7 +648,10 @@ test('a fetch that fails or is stopped reports it and frees the lock', async () 
 test('without a database neither a search nor a send starts', async () => {
   const { api, calls } = await startApp();
   await mongoose.disconnect();
-  for (const [path, body] of [['fetch', { company: 'TestCo' }], ['send', { selectedProfiles: [person('asha')] }]]) {
+  for (const [path, body] of [
+    ['fetch', { company: 'TestCo' }],
+    ['send', { selectedProfiles: [person('asha')] }],
+  ]) {
     const { status, json } = await api('POST', `/api/automation/${path}`, body);
     assert.deepEqual([status, json.code, calls.opened], [503, 'DB_DISCONNECTED', 0], path);
   }

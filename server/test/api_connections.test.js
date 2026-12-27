@@ -71,7 +71,10 @@ test('rule 23: each state can be shown on its own, and the counts stay the same'
   ]) {
     const page = await list(`?state=${state}`);
     assert.deepEqual(slugs(page), expected, state);
-    assert.ok(page.items.every((item) => item.state === state), state);
+    assert.ok(
+      page.items.every((item) => item.state === state),
+      state
+    );
     assert.equal(page.total, expected.length, state);
     assert.deepEqual(page.counts, counts, state);
   }
@@ -80,14 +83,34 @@ test('rule 23: each state can be shown on its own, and the counts stay the same'
 test('an item has exactly the documented fields, also for rows saved before syncing existed', async () => {
   const profileUrl = url('old-row');
   const { insertedId } = await Profile.collection.insertOne({
-    profileUrl, name: 'Asha Verma', headline: 'Designer', company: 'TestCo', location: 'Pune', avatarUrl: '',
-    status: 'sent', sentAt: day(2), skipNote: 'private note', createdAt: day(2), updatedAt: day(2),
+    profileUrl,
+    name: 'Asha Verma',
+    headline: 'Designer',
+    company: 'TestCo',
+    location: 'Pune',
+    avatarUrl: '',
+    status: 'sent',
+    sentAt: day(2),
+    skipNote: 'private note',
+    createdAt: day(2),
+    updatedAt: day(2),
   });
   const { items } = await list();
-  assert.deepEqual(items, [{
-    _id: String(insertedId), profileUrl, name: 'Asha Verma', headline: 'Designer', company: 'TestCo', location: 'Pune',
-    avatarUrl: '', state: 'unchecked', sentAt: day(2).toISOString(), acceptedAt: null, inviteCheckedAt: null,
-  }]);
+  assert.deepEqual(items, [
+    {
+      _id: String(insertedId),
+      profileUrl,
+      name: 'Asha Verma',
+      headline: 'Designer',
+      company: 'TestCo',
+      location: 'Pune',
+      avatarUrl: '',
+      state: 'unchecked',
+      sentAt: day(2).toISOString(),
+      acceptedAt: null,
+      inviteCheckedAt: null,
+    },
+  ]);
 });
 
 test('searching looks at name, headline and company, and the counts follow the search', async () => {
@@ -121,7 +144,10 @@ test('special characters in a search are plain text', async () => {
 test('pages neither repeat nor drop people who share a date', async () => {
   for (let i = 0; i < 7; i++) await seed(`p${i}`, 'sent', { sentAt: day(1) });
   const pages = await Promise.all([1, 2, 3, 4].map((page) => list(`?limit=3&page=${page}`)));
-  assert.deepEqual(pages.map((p) => p.items.length), [3, 3, 1, 0]);
+  assert.deepEqual(
+    pages.map((p) => p.items.length),
+    [3, 3, 1, 0]
+  );
   assert.equal(new Set(pages.flatMap(slugs)).size, 7);
   assert.deepEqual([pages[1].total, pages[1].page, pages[1].totalPages], [7, 2, 3]);
 });
@@ -143,8 +169,18 @@ test('rule 22: the last sync is returned here and never by /api/settings', async
   assert.equal((await list()).lastSync, null, 'never synced');
 
   const lastSync = {
-    finishedAt: day(12), status: 'completed', message: 'Sync finished. 3 newly accepted.', totalCount: 9, acceptedCount: 3, pendingCount: 4, notPendingCount: 1,
-    uncheckedCount: 1, invitationsRead: 13, connectionsRead: 214, invitationsList: 'complete', connectionsList: 'partial',
+    finishedAt: day(12),
+    status: 'completed',
+    message: 'Sync finished. 3 newly accepted.',
+    totalCount: 9,
+    acceptedCount: 3,
+    pendingCount: 4,
+    notPendingCount: 1,
+    uncheckedCount: 1,
+    invitationsRead: 13,
+    connectionsRead: 214,
+    invitationsList: 'complete',
+    connectionsList: 'partial',
   };
   await Settings.updateOne({ key: 'global' }, { $set: { lastSync } });
   assert.deepEqual((await list()).lastSync, { ...lastSync, finishedAt: day(12).toISOString() });

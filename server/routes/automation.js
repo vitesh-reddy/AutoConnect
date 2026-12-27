@@ -430,7 +430,11 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
           const { page } = await getBrowserPage();
           const { onPending, onAccepted, finish } = recordSync(candidates, emit);
           const result = await finish(
-            await runConnectionSync(page, { candidates }, { signal, emit, requestManualAttention, onPending, onAccepted })
+            await runConnectionSync(
+              page,
+              { candidates },
+              { signal, emit, requestManualAttention, onPending, onAccepted }
+            )
           );
           if (result.status === 'completed') await closeBrowser();
           emit('job_done', result);

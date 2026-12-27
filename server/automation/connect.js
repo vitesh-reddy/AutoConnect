@@ -123,10 +123,12 @@ async function trackNew(page, selectorList) {
 /** Text of LinkedIn's own dialogs, alerts and toasts. Posts and profile text never count. */
 async function readNotices(page) {
   return orElse(
-    page.locator(SELECTORS.notice.join(', ')).evaluateAll(
-      (els, chat) => els.filter((el) => !el.closest(chat)).map((el) => el.innerText || ''),
-      SELECTORS.messagingOverlay
-    ),
+    page
+      .locator(SELECTORS.notice.join(', '))
+      .evaluateAll(
+        (els, chat) => els.filter((el) => !el.closest(chat)).map((el) => el.innerText || ''),
+        SELECTORS.messagingOverlay
+      ),
     []
   );
 }
@@ -207,7 +209,13 @@ async function pickOwnConnect(handles, owner) {
       // A menu item and the button inside it are the same control: keep the inner one.
       const outer = [];
       for (const prev of unlabelled) {
-        if (!(await orElse(prev.evaluate((node, inner) => node.contains(inner), el), false))) outer.push(prev);
+        if (
+          !(await orElse(
+            prev.evaluate((node, inner) => node.contains(inner), el),
+            false
+          ))
+        )
+          outer.push(prev);
       }
       unlabelled = [...outer, el];
     }
@@ -390,7 +398,12 @@ async function handleInviteDialogOrConfirm(page, profile, ctx, newDialogs) {
   // LinkedIn is still asking, so nothing has gone out yet.
   ctx.isUnconfirmed = false;
   const { modal, decision } = found;
-  log.debug('Classified invite modal', { hasModal: Boolean(modal), action: decision.action, errorReason: decision.errorReason || null, url: page.url() });
+  log.debug('Classified invite modal', {
+    hasModal: Boolean(modal),
+    action: decision.action,
+    errorReason: decision.errorReason || null,
+    url: page.url(),
+  });
 
   if (decision.action === 'send_without_note' || decision.action === 'send') {
     const noticesBefore = await readNotices(page);
@@ -468,7 +481,8 @@ async function processSingleProfile(page, profile, ctx) {
   const target = normalizeLinkedInUrl(profile.profileUrl);
   const landed = normalizeLinkedInUrl(page.url());
   const owner = { keys: [target, landed].filter(Boolean), names: [] };
-  const findOwnLink = async () => pickOwnConnect(await visibleHandles(page, SELECTORS.inviteLink), { ...owner, names: [] });
+  const findOwnLink = async () =>
+    pickOwnConnect(await visibleHandles(page, SELECTORS.inviteLink), { ...owner, names: [] });
 
   const top = await poll(page, ctx, 3000, () => findTopCard(page, profile));
   await closeLimitWarning(page, ctx);
@@ -586,7 +600,14 @@ export async function runConnectBatch(
     });
 
     let outcome;
-    const visit = { signal, requestManualAttention, waitScale, names: [], inviteTriggered: false, isUnconfirmed: false };
+    const visit = {
+      signal,
+      requestManualAttention,
+      waitScale,
+      names: [],
+      inviteTriggered: false,
+      isUnconfirmed: false,
+    };
     try {
       outcome = await visitProfile(page, profile, visit);
     } catch (err) {
@@ -599,14 +620,23 @@ export async function runConnectBatch(
       }
       // Profiles that were not tried must not be saved as failed, but a click that may have sent must be.
       if (finalStatus === 'aborted' && !visit.isUnconfirmed) break;
-      log.warn('Profile visit broke off', { profileUrl: profile.profileUrl, isUnconfirmed: visit.isUnconfirmed, error: err.message });
+      log.warn('Profile visit broke off', {
+        profileUrl: profile.profileUrl,
+        isUnconfirmed: visit.isUnconfirmed,
+        error: err.message,
+      });
       outcome = visit.isUnconfirmed ? UNCONFIRMED_OUTCOME : failed(err.message.split('\n')[0].slice(0, 200));
     }
 
     if (outcome.state === 'rate_limited') {
       finalStatus = 'rate_limited';
       abortReason = outcome.errorReason || 'LinkedIn weekly invitation limit reached';
-      log.warn('Weekly invitation limit detected — halting batch', { index: i + 1, total: profiles.length, name: profile.name, profileUrl: profile.profileUrl });
+      log.warn('Weekly invitation limit detected — halting batch', {
+        index: i + 1,
+        total: profiles.length,
+        name: profile.name,
+        profileUrl: profile.profileUrl,
+      });
       emit('send_progress', {
         index: i + 1,
         total: profiles.length,
@@ -641,7 +671,11 @@ export async function runConnectBatch(
       });
     } catch (err) {
       // Sending more invitations that cannot be recorded would lose them; keep the counts so far.
-      log.error('Could not save profile outcome — halting batch', { profileUrl: profile.profileUrl, state: outcome.state, error: err.message });
+      log.error('Could not save profile outcome — halting batch', {
+        profileUrl: profile.profileUrl,
+        state: outcome.state,
+        error: err.message,
+      });
       finalStatus = 'failed';
       abortReason = `Stopped because the result for ${profile.name || profile.profileUrl} (${outcome.state.replace('_', ' ')}) could not be saved: ${err.message.split('\n')[0].slice(0, 200)}`;
       break;
@@ -663,15 +697,18 @@ export async function runConnectBatch(
 
     const nextProfileName = profiles[i + 1].name;
     const isShortSkip = outcome.state === 'already_pending' || outcome.state === 'already_connected';
-    const delaySec = isShortSkip
-      ? randomIntInclusive(2, 4)
-      : randomIntInclusive(minDelaySec, maxDelaySec);
+    const delaySec = isShortSkip ? randomIntInclusive(2, 4) : randomIntInclusive(minDelaySec, maxDelaySec);
     log.debug('Waiting before next profile', { delaySec, nextProfileName, isShortSkip });
 
     try {
-      await interruptibleDelay(delaySec, signal, (remainingSec, totalDelaySec) => {
-        emit('delay_tick', { remainingSec, totalDelaySec, nextProfileName });
-      }, 1000 * waitScale);
+      await interruptibleDelay(
+        delaySec,
+        signal,
+        (remainingSec, totalDelaySec) => {
+          emit('delay_tick', { remainingSec, totalDelaySec, nextProfileName });
+        },
+        1000 * waitScale
+      );
     } catch (err) {
       if (err.name === 'AbortError' || signal?.aborted) {
         finalStatus = 'aborted';

@@ -23,17 +23,12 @@ export const api = {
   getHealth: () => request('/api/health'),
   getDailyCount: () => request('/api/automation/daily-count'),
   getSettings: () => request('/api/settings'),
-  updateSettings: (payload) =>
-    request('/api/settings', { method: 'PUT', body: JSON.stringify(payload) }),
-  startFetch: (payload) =>
-    request('/api/automation/fetch', { method: 'POST', body: JSON.stringify(payload) }),
-  startSend: (payload) =>
-    request('/api/automation/send', { method: 'POST', body: JSON.stringify(payload) }),
+  updateSettings: (payload) => request('/api/settings', { method: 'PUT', body: JSON.stringify(payload) }),
+  startFetch: (payload) => request('/api/automation/fetch', { method: 'POST', body: JSON.stringify(payload) }),
+  startSend: (payload) => request('/api/automation/send', { method: 'POST', body: JSON.stringify(payload) }),
   startSync: () => request('/api/automation/sync', { method: 'POST' }),
-  resumeJob: (jobId) =>
-    request(`/api/automation/resume/${encodeURIComponent(jobId)}`, { method: 'POST' }),
-  abortJob: (jobId) =>
-    request(`/api/automation/abort/${encodeURIComponent(jobId)}`, { method: 'POST' }),
+  resumeJob: (jobId) => request(`/api/automation/resume/${encodeURIComponent(jobId)}`, { method: 'POST' }),
+  abortJob: (jobId) => request(`/api/automation/abort/${encodeURIComponent(jobId)}`, { method: 'POST' }),
   saveDecisions: (payload) =>
     request('/api/profiles/save-decisions', { method: 'POST', body: JSON.stringify(payload) }),
   listConnections: ({ state = 'all', q = '', page = 1, limit = 25 } = {}) => {
@@ -61,11 +56,9 @@ export const api = {
   },
   updateProfile: (id, payload) =>
     request(`/api/profiles/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) }),
-  deleteProfile: (id) =>
-    request(`/api/profiles/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  deleteProfile: (id) => request(`/api/profiles/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   bulkUpdateProfiles: (payload) =>
     request('/api/profiles/bulk-update', { method: 'POST', body: JSON.stringify(payload) }),
-  bulkDeleteProfiles: (ids) =>
-    request('/api/profiles/bulk-delete', { method: 'POST', body: JSON.stringify({ ids }) }),
+  bulkDeleteProfiles: (ids) => request('/api/profiles/bulk-delete', { method: 'POST', body: JSON.stringify({ ids }) }),
   listRuns: (limit = 20) => request(`/api/runs?limit=${encodeURIComponent(String(limit))}`),
 };

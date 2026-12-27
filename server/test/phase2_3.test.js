@@ -68,18 +68,54 @@ test('buildSearchQuery supports between-field AND/OR switches and native LinkedI
 });
 
 test('extractCompanyFromCard reads Current snippet and ignores Ex- headline segments', () => {
-  assert.equal(extractCompanyFromCard('Senior Android Dev', 'Current: Android Developer at PW (PhysicsWallah)'), 'PW (PhysicsWallah)');
+  assert.equal(
+    extractCompanyFromCard('Senior Android Dev', 'Current: Android Developer at PW (PhysicsWallah)'),
+    'PW (PhysicsWallah)'
+  );
   assert.equal(extractCompanyFromCard('SDE-2 @ Chalo | Ex-Google', ''), 'Chalo');
   assert.equal(extractCompanyFromCard('Ex-Google | Staff Engineer', 'Past: Engineer at Google'), '');
 });
 
 test('classifyInviteModal handles blank sends, email prompts, pending, and weekly limits', () => {
-  assert.deepEqual(classifyInviteModal({ hasSendWithoutNote: true, hasSend: false, hasEmailInput: false, bodyText: '' }), { action: 'send_without_note' });
-  assert.deepEqual(classifyInviteModal({ hasSendWithoutNote: false, hasSend: true, hasEmailInput: false, bodyText: '' }), { action: 'send' });
-  assert.equal(classifyInviteModal({ hasSendWithoutNote: false, hasSend: false, hasEmailInput: true, bodyText: '' }).action, 'email_required');
-  assert.equal(classifyInviteModal({ hasSendWithoutNote: false, hasSend: false, hasEmailInput: false, bodyText: 'How do you know this person?' }).action, 'email_required');
-  assert.equal(classifyInviteModal({ hasSendWithoutNote: true, hasSend: false, hasEmailInput: false, bodyText: "You've reached the weekly invitation limit" }).action, 'rate_limited');
-  assert.equal(classifyInviteModal({ hasSendWithoutNote: false, hasSend: false, hasEmailInput: false, bodyText: 'Your invitation is pending' }).action, 'already_pending');
+  assert.deepEqual(
+    classifyInviteModal({ hasSendWithoutNote: true, hasSend: false, hasEmailInput: false, bodyText: '' }),
+    { action: 'send_without_note' }
+  );
+  assert.deepEqual(
+    classifyInviteModal({ hasSendWithoutNote: false, hasSend: true, hasEmailInput: false, bodyText: '' }),
+    { action: 'send' }
+  );
+  assert.equal(
+    classifyInviteModal({ hasSendWithoutNote: false, hasSend: false, hasEmailInput: true, bodyText: '' }).action,
+    'email_required'
+  );
+  assert.equal(
+    classifyInviteModal({
+      hasSendWithoutNote: false,
+      hasSend: false,
+      hasEmailInput: false,
+      bodyText: 'How do you know this person?',
+    }).action,
+    'email_required'
+  );
+  assert.equal(
+    classifyInviteModal({
+      hasSendWithoutNote: true,
+      hasSend: false,
+      hasEmailInput: false,
+      bodyText: "You've reached the weekly invitation limit",
+    }).action,
+    'rate_limited'
+  );
+  assert.equal(
+    classifyInviteModal({
+      hasSendWithoutNote: false,
+      hasSend: false,
+      hasEmailInput: false,
+      bodyText: 'Your invitation is pending',
+    }).action,
+    'already_pending'
+  );
 });
 
 test('interruptibleDelay aborts immediately when signal fires', async () => {
@@ -88,10 +124,9 @@ test('interruptibleDelay aborts immediately when signal fires', async () => {
   const start = Date.now();
   setTimeout(() => controller.abort(), 50);
 
-  await assert.rejects(
-    () => interruptibleDelay(10, controller.signal, (rem) => ticks.push(rem)),
-    { name: 'AbortError' }
-  );
+  await assert.rejects(() => interruptibleDelay(10, controller.signal, (rem) => ticks.push(rem)), {
+    name: 'AbortError',
+  });
   assert.ok(Date.now() - start < 1000);
   assert.equal(ticks[0], 10);
 });

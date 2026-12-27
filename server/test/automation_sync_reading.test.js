@@ -10,9 +10,33 @@ import { env } from '../config/env.js';
 import { launchFixtureBrowser } from '../test-helpers/browser.js';
 import { parseConnectedOn } from '../automation/sync.js';
 import {
-  SENT, CONNECTIONS, LIST_PATHS, fx, daysAgo, noon, html, clicks, visits, row, withdraw, sentRow, message, connRow,
-  listPage, anonSent, anonConn, scrollPage, NO_INVITATIONS, NO_CONNECTIONS, strangers, person, people, ids, sync,
-  assertUnproven, atReading,
+  SENT,
+  CONNECTIONS,
+  LIST_PATHS,
+  fx,
+  daysAgo,
+  noon,
+  html,
+  clicks,
+  visits,
+  row,
+  withdraw,
+  sentRow,
+  message,
+  connRow,
+  listPage,
+  anonSent,
+  anonConn,
+  scrollPage,
+  NO_INVITATIONS,
+  NO_CONNECTIONS,
+  strangers,
+  person,
+  people,
+  ids,
+  sync,
+  assertUnproven,
+  atReading,
 } from '../test-helpers/syncPages.js';
 
 const LAYOUTS = {
@@ -20,7 +44,9 @@ const LAYOUTS = {
     sent: (slugs) => listPage([slugs.slice(0, 3).map((s) => sentRow(s)), slugs.slice(3).map((s) => sentRow(s))]),
     connections: (slugs) => {
       const rows = slugs.map((s, i) => connRow(s, i));
-      return listPage([rows.slice(0, 5), rows.slice(5, 9), rows.slice(9)], { top: `<h1>${slugs.length} connections</h1>` });
+      return listPage([rows.slice(0, 5), rows.slice(5, 9), rows.slice(9)], {
+        top: `<h1>${slugs.length} connections</h1>`,
+      });
     },
     clicks: ['Load more', 'Load more', 'Load more'],
   },
@@ -57,12 +83,14 @@ describe('reading both lists', () => {
   }
 
   test('rule 6: links are matched whatever their form, and never by name', async () => {
-    fx.pages[SENT] = listPage([[
-      sentRow('asha-verma', '/in/Asha-Verma/'),
-      sentRow('jos%C3%A9-diaz', '/in/jos%C3%A9-diaz'),
-      // Same name as a candidate, but perhaps somebody else.
-      sentRow('ben-okoro', '/in/ben-okoro-9b1/'),
-    ]]);
+    fx.pages[SENT] = listPage([
+      [
+        sentRow('asha-verma', '/in/Asha-Verma/'),
+        sentRow('jos%C3%A9-diaz', '/in/jos%C3%A9-diaz'),
+        // Same name as a candidate, but perhaps somebody else.
+        sentRow('ben-okoro', '/in/ben-okoro-9b1/'),
+      ],
+    ]);
     fx.pages[CONNECTIONS] = NO_CONNECTIONS;
     const result = await sync(people('asha-verma', 'josé-diaz', 'ben-okoro', 'chitra-rao'));
     assert.deepEqual(Object.keys(result.states), ['asha-verma', 'josé-diaz']);
@@ -73,15 +101,26 @@ describe('reading both lists', () => {
     fx.pages[SENT] = listPage([[sentRow('asha-verma')]]);
     fx.pages[CONNECTIONS] = listPage([[connRow('asha-verma', 0), connRow('stranger-aa', 1)]]);
     const result = await sync(people('asha-verma', 'ben-okoro'));
-    assert.deepEqual(result.saved.map(([slug, state]) => [slug, state]), [['asha-verma', 'pending'], ['asha-verma', 'accepted']]);
+    assert.deepEqual(
+      result.saved.map(([slug, state]) => [slug, state]),
+      [
+        ['asha-verma', 'pending'],
+        ['asha-verma', 'accepted'],
+      ]
+    );
     assert.ok(result.saved[1][2] <= new Date(), 'acceptedAt is never in the future');
   });
 
   test('rule 9: a row without a usable date is accepted with no date', async () => {
     fx.pages[SENT] = NO_INVITATIONS;
-    fx.pages[CONNECTIONS] = listPage([[connRow('asha-verma', null), row('ben-okoro', `<p>Connected 2 weeks ago</p>${message('ben-okoro')}`)]]);
+    fx.pages[CONNECTIONS] = listPage([
+      [connRow('asha-verma', null), row('ben-okoro', `<p>Connected 2 weeks ago</p>${message('ben-okoro')}`)],
+    ]);
     const result = await sync(people('asha-verma', 'ben-okoro'));
-    assert.deepEqual(result.saved, [['asha-verma', 'accepted', null], ['ben-okoro', 'accepted', null]]);
+    assert.deepEqual(result.saved, [
+      ['asha-verma', 'accepted', null],
+      ['ben-okoro', 'accepted', null],
+    ]);
   });
 
   test('rule 9: Connected on dates are read in every supported format', () => {
@@ -100,7 +139,10 @@ describe('reading both lists', () => {
     fx.pages[SENT] = listPage([[sentRow('asha-verma'), sentRow('stranger-aa')]]);
     fx.pages[CONNECTIONS] = listPage([[connRow('ben-okoro')]]);
     const { events } = await sync(people('asha-verma', 'ben-okoro'));
-    assert.deepEqual(events.find((e) => e.read === 2), { type: 'sync_progress', stage: 'invitations', read: 2, settled: 1, total: 2 });
+    assert.deepEqual(
+      events.find((e) => e.read === 2),
+      { type: 'sync_progress', stage: 'invitations', read: 2, settled: 1, total: 2 }
+    );
     assert.deepEqual(events.at(-1), { type: 'sync_progress', stage: 'connections', read: 1, settled: 2, total: 2 });
   });
 });
@@ -141,7 +183,11 @@ describe('rule 5: clicks', () => {
     assert.equal(result.connections.read, 3);
   });
 
-  for (const [label, text] of [['Load more connections', 'Load more'], ['', 'Load more connections'], ['', 'Show more connections']]) {
+  for (const [label, text] of [
+    ['Load more connections', 'Load more'],
+    ['', 'Load more connections'],
+    ['', 'Show more connections'],
+  ]) {
     test(`a real "${text}" button${label && ` labelled "${label}"`} is clicked, although its wording contains "connect"`, async () => {
       fx.pages[SENT] = NO_INVITATIONS;
       fx.pages[CONNECTIONS] = listPage([[connRow('stranger-aa'), connRow('stranger-ab')], [connRow('asha-verma')]], {
@@ -154,15 +200,23 @@ describe('rule 5: clicks', () => {
   }
 
   for (const [what, button] of [
-    ['a label that mentions withdrawing', '<button id="more" aria-label="Withdraw these and load more">Load more</button>'],
+    [
+      'a label that mentions withdrawing',
+      '<button id="more" aria-label="Withdraw these and load more">Load more</button>',
+    ],
     ['a tooltip that mentions removing', '<button id="more" title="Remove and continue">Load more</button>'],
     ['an icon that mentions messages', '<button id="more"><svg aria-label="Message everyone"></svg>Load more</button>'],
-    ['a described-by note that mentions following', '<button id="more" aria-describedby="n">Load more</button><p id="n">Follow them all</p>'],
+    [
+      'a described-by note that mentions following',
+      '<button id="more" aria-describedby="n">Load more</button><p id="n">Follow them all</p>',
+    ],
     ['the role of a link', '<a id="more" href="#x">Load more</a>'],
     ['unknown wording', '<button id="more">See more people</button>'],
   ]) {
     test(`a button like "Load more" with ${what} is not clicked, and the list counts as unfinished`, async () => {
-      fx.pages[SENT] = listPage([[sentRow('stranger-aa'), sentRow('asha-verma')], [sentRow('ben-okoro')]], { more: button });
+      fx.pages[SENT] = listPage([[sentRow('stranger-aa'), sentRow('asha-verma')], [sentRow('ben-okoro')]], {
+        more: button,
+      });
       fx.pages[CONNECTIONS] = NO_CONNECTIONS;
       const result = await sync(people('asha-verma', 'ben-okoro'));
       assert.deepEqual(clicks(), []);
@@ -191,7 +245,8 @@ describe('rule 5: clicks', () => {
   });
 
   test('pages that forbid inline code are still read', async () => {
-    fx.pages[SENT] = `<meta http-equiv="Content-Security-Policy" content="script-src 'none'">${listPage([[sentRow('asha-verma')]])}`;
+    fx.pages[SENT] =
+      `<meta http-equiv="Content-Security-Policy" content="script-src 'none'">${listPage([[sentRow('asha-verma')]])}`;
     const result = await sync(people('asha-verma'));
     assert.deepEqual(result.states, { 'asha-verma': 'pending' });
   });
@@ -203,7 +258,10 @@ describe('rule 5: the page may change before the click lands', () => {
   const changedAfterReading = async (change, more = '<button id="more">Load more</button>') => {
     fx.pages[SENT] = html(`${twoRows}<div id="wrap">${more}</div><p id="note">Withdraw them all</p>`);
     fx.pages[CONNECTIONS] = NO_CONNECTIONS;
-    return sync(people('asha-verma', 'ben-okoro'), { maxSteps: 3, onSave: () => fx.page.evaluate(change).then(() => true) });
+    return sync(people('asha-verma', 'ben-okoro'), {
+      maxSteps: 3,
+      onSave: () => fx.page.evaluate(change).then(() => true),
+    });
   };
 
   test('a button that did not change is clicked', async () => {
@@ -222,7 +280,10 @@ describe('rule 5: the page may change before the click lands', () => {
     ['its icon', 'more.insertAdjacentHTML("afterbegin", "<svg aria-label=\'Message everyone\'></svg>")'],
     ['its state to disabled', 'more.setAttribute("aria-disabled", "true")'],
     ['its state to busy', 'more.setAttribute("aria-busy", "true")'],
-    ['into part of a form', 'const button = more, form = document.createElement("form"); button.replaceWith(form); form.append(button)'],
+    [
+      'into part of a form',
+      'const button = more, form = document.createElement("form"); button.replaceWith(form); form.append(button)',
+    ],
     ['into another button', 'wrap.innerHTML = "<button>Withdraw</button>"'],
     [
       'by a dialog that covers it',
@@ -256,7 +317,11 @@ describe('rule 5: the page may change before the click lands', () => {
     ['a link to the feed', '/feed/', `${twoRows}<a role="button" href="/feed/">Load more</a>`],
     ['inside a link', '/feed/', `${twoRows}<a href="/feed/"><span role="button">Load more</span></a>`],
     ['inside a form', '/withdraw-all/', `<form action="/withdraw-all/">${twoRows}<button>Load more</button></form>`],
-    ['tied to a form elsewhere', '/withdraw-all/', `${twoRows}<form id="f" action="/withdraw-all/"></form><button form="f">Load more</button>`],
+    [
+      'tied to a form elsewhere',
+      '/withdraw-all/',
+      `${twoRows}<form id="f" action="/withdraw-all/"></form><button form="f">Load more</button>`,
+    ],
   ]) {
     test(`a "Load more" that is ${what} is not clicked, and the list counts as unfinished`, async () => {
       fx.pages[SENT] = html(body);
@@ -270,7 +335,11 @@ describe('rule 5: the page may change before the click lands', () => {
     });
   }
 
-  for (const [what, attribute] of [['disabled', 'disabled'], ['marked disabled', 'aria-disabled="true"'], ['busy', 'aria-busy="true"']]) {
+  for (const [what, attribute] of [
+    ['disabled', 'disabled'],
+    ['marked disabled', 'aria-disabled="true"'],
+    ['busy', 'aria-busy="true"'],
+  ]) {
     test(`a ${what} button is not clicked, and the list counts as unfinished`, async () => {
       fx.pages[SENT] = html(`${twoRows}<button ${attribute}>Load more</button>`);
       fx.pages[CONNECTIONS] = NO_CONNECTIONS;
@@ -320,9 +389,14 @@ describe('rules 19 and 20: saving and stopping', () => {
 
   test('rule 19: a person seen in several readings is saved once, also when their record changed', async () => {
     fx.pages[SENT] = listPage([[sentRow('asha-verma'), sentRow('ben-okoro')], [sentRow('stranger-aa')]]);
-    const result = await sync(people('asha-verma', 'ben-okoro', 'chitra-rao'), { onSave: (id) => id !== 'id-asha-verma' });
+    const result = await sync(people('asha-verma', 'ben-okoro', 'chitra-rao'), {
+      onSave: (id) => id !== 'id-asha-verma',
+    });
     assert.ok(result.events.filter(({ stage, read }) => stage === 'invitations' && read > 0).length > 2);
-    assert.deepEqual(result.saved, [['asha-verma', 'pending'], ['ben-okoro', 'pending']]);
+    assert.deepEqual(result.saved, [
+      ['asha-verma', 'pending'],
+      ['ben-okoro', 'pending'],
+    ]);
   });
 
   test('rule 20: Stop proves nobody gone, even when the dates already did', async () => {
@@ -331,7 +405,10 @@ describe('rules 19 and 20: saving and stopping', () => {
     fx.pages[CONNECTIONS] = listPage([rows], { bottom: '<button>Load more</button>' });
     const candidates = [person('asha-verma'), person('ben-okoro', { sentAt: daysAgo(80) })];
     const stopper = new AbortController();
-    const result = await sync(candidates, { signal: stopper.signal, onEvent: atReading(5, 'connections', () => stopper.abort()) });
+    const result = await sync(candidates, {
+      signal: stopper.signal,
+      onEvent: atReading(5, 'connections', () => stopper.abort()),
+    });
     assert.equal(result.stopReason, 'aborted');
     assertUnproven(result, 'asha-verma', 'ben-okoro');
 
@@ -362,13 +439,21 @@ describe('rules 19 and 20: saving and stopping', () => {
   }
 
   /** Page code that reports `what`, and holds the page until the report has been answered. */
-  const tell = (what) => `const request = new XMLHttpRequest(); request.open('GET', '/__hit?${what}', false); request.send();`;
+  const tell = (what) =>
+    `const request = new XMLHttpRequest(); request.open('GET', '/__hit?${what}', false); request.send();`;
   const freeze = `${tell('frozen')} while (true) {}`;
   const FROZEN = {
     'while it opens': html(`<ul>${sentRow('stranger-aa')}</ul>`, freeze),
     'while it is read': html(`<ul>${sentRow('stranger-aa')}</ul>`, `window.getComputedStyle = () => { ${freeze} };`),
-    'after a scroll': html(`<ul>${strangers(80).map((s) => sentRow(s)).join('')}</ul>`, `document.addEventListener('scroll', () => { ${freeze} }, true);`),
-    'by the click on Load more': html(`<ul>${sentRow('stranger-aa')}</ul><button onclick="${freeze}">Load more</button>`),
+    'after a scroll': html(
+      `<ul>${strangers(80)
+        .map((s) => sentRow(s))
+        .join('')}</ul>`,
+      `document.addEventListener('scroll', () => { ${freeze} }, true);`
+    ),
+    'by the click on Load more': html(
+      `<ul>${sentRow('stranger-aa')}</ul><button onclick="${freeze}">Load more</button>`
+    ),
   };
   for (const [when, body] of Object.entries(FROZEN)) {
     test(`rule 20: Stop ends the sync at once when the page froze ${when}`, async () => {
@@ -418,7 +503,10 @@ describe('rules 19 and 20: saving and stopping', () => {
     });
   }
 
-  for (const [when, reading] of [['while a page opens', 0], ['while it is read', 1]]) {
+  for (const [when, reading] of [
+    ['while a page opens', 0],
+    ['while it is read', 1],
+  ]) {
     test(`rule 20: a window closed ${when} keeps what was found and proves nothing`, async () => {
       const page = await fx.context.newPage();
       fx.pages[SENT] = listPage([[sentRow('asha-verma')]]);
@@ -476,7 +564,9 @@ describe('rules 19 and 20: saving and stopping', () => {
     const first = [connRow('stranger-aa', 1), connRow('stranger-ab', 2)];
     fx.pages[SENT] = NO_INVITATIONS;
     fx.pages['/login'] = '<main>Sign in</main>';
-    fx.pages[CONNECTIONS] = html(`<ul>${first.join('')}</ul><button onclick="location.href='/login'">Load more</button>`);
+    fx.pages[CONNECTIONS] = html(
+      `<ul>${first.join('')}</ul><button onclick="location.href='/login'">Load more</button>`
+    );
     const result = await sync(people('asha-verma', 'ben-okoro'), {
       onPause: signIn(CONNECTIONS, listPage([first, [connRow('asha-verma', 3)]])),
     });
@@ -493,13 +583,22 @@ describe('rules 19 and 20: saving and stopping', () => {
     [['still loading'], 'invitations', html(`${twoSent}<div role="progressbar">…</div>`)],
     [['more pages offered'], 'invitations', html(`${twoSent}<button disabled>Load more</button>`)],
     [['read 2 of 5'], 'invitations', html(`<button>People (5)</button>${twoSent}`)],
-    [['not at the bottom', 'step limit'], 'invitations', html(`${twoSent}<div style="height:3000px"></div>`), { maxSteps: 1 }],
+    [
+      ['not at the bottom', 'step limit'],
+      'invitations',
+      html(`${twoSent}<div style="height:3000px"></div>`),
+      { maxSteps: 1 },
+    ],
     [['step limit'], 'invitations', html(twoSent), { maxSteps: 2 }],
     [['no rows'], 'invitations', html('<p>We moved things around.</p>')],
     [['not the list page'], 'invitations', '<script>location.replace("/feed/")</script>'],
     [['not in English'], 'invitations', html(twoSent).replace('lang="en"', 'lang="fr"')],
     [['everybody found'], 'invitations', html(`<ul>${sentRow('ben-okoro')}</ul>`)],
-    [['past every invitation date'], 'connections', html(`<ul>${datedRows.join('')}</ul><button disabled>Load more</button>`)],
+    [
+      ['past every invitation date'],
+      'connections',
+      html(`<ul>${datedRows.join('')}</ul><button disabled>Load more</button>`),
+    ],
   ]) {
     test(`the log says why reading a list stopped (${reasons[0] ?? 'it ended'})`, async () => {
       fx.pages[SENT] = NO_INVITATIONS;

@@ -28,25 +28,10 @@ export const COMPANY_ID_MAP = {
 };
 
 export const SELECTORS = {
-  searchResultCards: [
-    '[role="listitem"]',
-    'li.reusable-search__result-container',
-    'div.entity-result',
-  ],
-  searchProfileLink: [
-    'p a[href*="/in/"]',
-    'a.app-aware-link[href*="/in/"]',
-    'a[href*="/in/"]',
-  ],
-  searchSnippet: [
-    '[componentkey^="SearchResultssnippet_"] p',
-    '.entity-result__summary',
-  ],
-  searchVerifiedBadge: [
-    '[aria-label="Verified"]',
-    'svg#verified-small',
-    'svg#verified-medium',
-  ],
+  searchResultCards: ['[role="listitem"]', 'li.reusable-search__result-container', 'div.entity-result'],
+  searchProfileLink: ['p a[href*="/in/"]', 'a.app-aware-link[href*="/in/"]', 'a[href*="/in/"]'],
+  searchSnippet: ['[componentkey^="SearchResultssnippet_"] p', '.entity-result__summary'],
+  searchVerifiedBadge: ['[aria-label="Verified"]', 'svg#verified-small', 'svg#verified-medium'],
   searchMutualList: ['ul[role="presentation"]', 'ul'],
   searchNextButton: [
     'button[data-testid="pagination-controls-next-button-visible"]:visible',
@@ -60,10 +45,7 @@ export const SELECTORS = {
     'button[aria-label*="Current companies" i]:visible',
     'button:has-text("Current company"):visible',
   ],
-  searchCompanyInput: [
-    'input[placeholder*="Add a company" i]:visible',
-    'input[aria-label*="Add a company" i]:visible',
-  ],
+  searchCompanyInput: ['input[placeholder*="Add a company" i]:visible', 'input[aria-label*="Add a company" i]:visible'],
   searchTypeaheadOption: [
     '[role="listbox"] [role="option"]:visible',
     '[role="option"]:visible',
@@ -77,7 +59,8 @@ export const SELECTORS = {
   // section around it; a page-wide match can belong to a "People you may know" stranger.
   profileHeading: ['main h1:visible', '[role="main"] h1:visible', '.pv-top-card h1:visible'],
   profileHeadingByName: ['main h2:visible', '[role="main"] h2:visible'],
-  closestSection: 'xpath=ancestor::*[self::section or contains(concat(" ", normalize-space(@class), " "), " pv-top-card ")][1]',
+  closestSection:
+    'xpath=ancestor::*[self::section or contains(concat(" ", normalize-space(@class), " "), " pv-top-card ")][1]',
   // The same boundary as CSS, for use with `Element.closest`.
   cardBoundary: 'section, .pv-top-card',
   inviteLink: ['a[href*="custom-invite"]:visible'],
@@ -123,10 +106,7 @@ export const SELECTORS = {
     ':text-is("Pending"):visible',
     ':text("Withdraw invitation"):visible',
   ],
-  menuRemoveConnection: [
-    ':text("Remove connection"):visible',
-    '[aria-label*="Remove your connection" i]:visible',
-  ],
+  menuRemoveConnection: [':text("Remove connection"):visible', '[aria-label*="Remove your connection" i]:visible'],
   inviteModal: [
     '[data-test-modal]:visible',
     'div.artdeco-modal--layer-default:visible',
@@ -160,11 +140,7 @@ export const SELECTORS = {
     'button[aria-label="Send"]:visible',
     'button:text-is("Send"):visible',
   ],
-  emailVerificationInput: [
-    'input[type="email"]:visible',
-    'input[name="email"]:visible',
-    '#email:visible',
-  ],
+  emailVerificationInput: ['input[type="email"]:visible', 'input[name="email"]:visible', '#email:visible'],
   modalDismiss: [
     'button[aria-label="Dismiss"]:visible',
     'button.artdeco-modal__dismiss:visible',
@@ -238,14 +214,12 @@ export const NEAR_LIMIT_RE = /\b(close to|near|nearing|approaching) (the |your )
 /** Reached. The look-behind leaves out what `NEAR_LIMIT_RE` finds. */
 export const LIMIT_RE =
   /\b((?<!\b(close to|near|nearing|approaching) (the |your )?(weekly )?)(weekly )?invitation limit|reached the [^.\n]{0,40}limit|too many invitations|limit reached|you've reached the limit)\b/i;
-export const PENDING_RE =
-  /\b(invitation (is |has been )?pending|already pending|withdraw invitation)\b/i;
+export const PENDING_RE = /\b(invitation (is |has been )?pending|already pending|withdraw invitation)\b/i;
 export const EMAIL_VERIFY_RE =
   /\b(how do you know|enter their email|verify this member knows you|email address to connect)\b/i;
 export const NOT_SENT_RE =
   /\b(invitation ((was|could) ?)?not (be )?sent|(unable|failed) to (send|connect)|(couldn|can|wasn)['’]t (be )?sen[dt]|something went wrong)\b/i;
-export const SENT_CONFIRMATION_RE =
-  /\b(invitation sent|your invitation has been sent|invitation is pending)\b/i;
+export const SENT_CONFIRMATION_RE = /\b(invitation sent|your invitation has been sent|invitation is pending)\b/i;
 
 /**
  * Connections sync (REQ-F21): the two list pages, and the words that give a row its meaning.
@@ -292,10 +266,54 @@ export const SYNC_WORDS = {
   nameless: ['view', 'profile', 'photo', 'picture', 'image', 'of', 's'],
   // Words of a button's label that are nobody's name either.
   labelWords: [
-    'withdraw', 'send', 'sent', 'message', 'pending', 'invitation', 'invitations', 'invite', 'request', 'connection',
-    'connect', 'a', 'an', 'the', 'this', 'your', 'to', 'for', 'from', 'with', 'and', 'member', 'person', 'ago', 'minute',
-    'minutes', 'hour', 'hours', 'day', 'days', 'week', 'weeks', 'month', 'months', 'year', 'years', 'in', 'on', 'open',
-    'opens', 'new', 'window', 'tab', 'dialog', 'menu', 'private', 'more', 'options',
+    'withdraw',
+    'send',
+    'sent',
+    'message',
+    'pending',
+    'invitation',
+    'invitations',
+    'invite',
+    'request',
+    'connection',
+    'connect',
+    'a',
+    'an',
+    'the',
+    'this',
+    'your',
+    'to',
+    'for',
+    'from',
+    'with',
+    'and',
+    'member',
+    'person',
+    'ago',
+    'minute',
+    'minutes',
+    'hour',
+    'hours',
+    'day',
+    'days',
+    'week',
+    'weeks',
+    'month',
+    'months',
+    'year',
+    'years',
+    'in',
+    'on',
+    'open',
+    'opens',
+    'new',
+    'window',
+    'tab',
+    'dialog',
+    'menu',
+    'private',
+    'more',
+    'options',
   ],
   // Outside the rows: more is coming, or failed to come.
   unfinished:

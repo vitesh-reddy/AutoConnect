@@ -20,9 +20,9 @@ const SECTIONS = [
     body: (
       <>
         <p>
-          On <Link to="/search">Search</Link>, fill in a company, a location, a role, or any mix of them. Then press Find
-          people. AutoConnect opens LinkedIn in its own window, reads the results and puts new people in Review. Nothing
-          is sent.
+          On <Link to="/search">Search</Link>, fill in a company, a location, a role, or any mix of them. Then press
+          Find people. AutoConnect opens LinkedIn in its own window, reads the results and puts new people in Review.
+          Nothing is sent.
         </p>
         <dl>
           <div>
@@ -80,16 +80,16 @@ const SECTIONS = [
     body: (
       <>
         <p>
-          AutoConnect opens each profile in the LinkedIn window and sends an invite without a note, one person at a time.
-          You can use the other pages while it works. <Link to="/activity">Activity</Link> shows how far it is.
+          AutoConnect opens each profile in the LinkedIn window and sends an invite without a note, one person at a
+          time. You can use the other pages while it works. <Link to="/activity">Activity</Link> shows how far it is.
         </p>
         <p>
           <b>If LinkedIn asks you to sign in or to confirm it is you,</b> the run pauses. Do what LinkedIn asks in its
           window, then press Resume here. AutoConnect never asks for your password.
         </p>
         <p>
-          <b>To end a run early,</b> press Stop run. Invites that already went out stay sent. Everyone else stays as they
-          were.
+          <b>To end a run early,</b> press Stop run. Invites that already went out stay sent. Everyone else stays as
+          they were.
         </p>
       </>
     ),
@@ -164,8 +164,8 @@ const SECTIONS = [
           <li>Stop for a while if LinkedIn shows you a warning.</li>
         </ul>
         <p>
-          LinkedIn also has a weekly invitation limit. When you reach it, the run stops by itself, and everyone invited so
-          far stays in History.
+          LinkedIn also has a weekly invitation limit. When you reach it, the run stops by itself, and everyone invited
+          so far stays in History.
         </p>
       </>
     ),
@@ -189,13 +189,15 @@ const SECTIONS = [
         <div>
           <dt>Why did a search find fewer new people than I asked for?</dt>
           <dd>
-            LinkedIn had no more results, or some of the people it showed were ones you already invited, saved or skipped.
-            Try a wider location or role.
+            LinkedIn had no more results, or some of the people it showed were ones you already invited, saved or
+            skipped. Try a wider location or role.
           </dd>
         </div>
         <div>
           <dt>Why can&apos;t I add a note to an invite?</dt>
-          <dd>LinkedIn limits how many personal notes a free account can send each month, so invites go out without one.</dd>
+          <dd>
+            LinkedIn limits how many personal notes a free account can send each month, so invites go out without one.
+          </dd>
         </div>
       </dl>
     ),

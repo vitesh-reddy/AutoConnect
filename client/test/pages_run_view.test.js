@@ -16,8 +16,14 @@ test('everyone in a batch keeps their place and gets the mark for where they sta
     sendProgress: { ...person(5), state: 'visiting', index: 4, total: 5 },
   });
   const rows = batchRows(sending);
-  assert.deepEqual(rows.map((row) => row.mark), ['sent', 'open', 'failed', 'connected', 'now', 'send']);
-  assert.deepEqual(rows.map((row) => row.name), batch.map((p) => p.name));
+  assert.deepEqual(
+    rows.map((row) => row.mark),
+    ['sent', 'open', 'failed', 'connected', 'now', 'send']
+  );
+  assert.deepEqual(
+    rows.map((row) => row.name),
+    batch.map((p) => p.name)
+  );
   assert.equal(rows[2].outcome.state, 'failed');
   assert.deepEqual(runShare(sending), { done: 3, total: 5 }, 'out of the people the server works through');
 });
@@ -29,7 +35,10 @@ test('between two invites the next person is the marked one', () => {
     sendProgress: { ...person(1), state: 'sent', index: 1, total: 6 },
     delayTick: { remainingSec: 1, nextProfileName: 'Fixture 2' },
   });
-  assert.deepEqual(batchRows(waiting).map((row) => row.mark), ['sent', 'now', 'send', 'send', 'send', 'send']);
+  assert.deepEqual(
+    batchRows(waiting).map((row) => row.mark),
+    ['sent', 'now', 'send', 'send', 'send', 'send']
+  );
   assert.deepEqual(runText(waiting), { title: 'Sending 6 invites.', detail: 'Next is Fixture 2, in 1 second.' });
 });
 
@@ -63,9 +72,13 @@ test('how far a run is follows the people settled, found or checked, whatever ki
   assert.deepEqual(share('send', { activeBatchProfiles: batch }), { done: 0, total: 6 }, 'before the server reports');
   assert.deepEqual(share('fetch', { fetchProgress: { collected: 0, target: 50 } }), { done: 0, total: 50 });
   assert.deepEqual(share('fetch', { fetchProgress: { collected: 7, target: 50 } }), { done: 7, total: 50 });
-  assert.deepEqual(share('sync', { syncProgress: { stage: 'invitations', read: 40, settled: 3, total: 8 } }), { done: 3, total: 8 });
+  assert.deepEqual(share('sync', { syncProgress: { stage: 'invitations', read: 40, settled: 3, total: 8 } }), {
+    done: 3,
+    total: 8,
+  });
 });
 
 test('a run that has reported nothing yet, and no run, have no share to show', () => {
-  for (const type of ['send', 'fetch', 'sync', null]) assert.deepEqual(runShare(run(type)), { done: 0, total: 0 }, String(type));
+  for (const type of ['send', 'fetch', 'sync', null])
+    assert.deepEqual(runShare(run(type)), { done: 0, total: 0 }, String(type));
 });

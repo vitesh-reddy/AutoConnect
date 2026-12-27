@@ -71,9 +71,7 @@ export function buildQueryPreview(query) {
     }
   }
 
-  const previewText = combineClauses(
-    activeFields.map((f) => ({ clause: quoteTerm(f.value), joinAfter: f.joinAfter }))
-  );
+  const previewText = combineClauses(activeFields.map((f) => ({ clause: quoteTerm(f.value), joinAfter: f.joinAfter })));
 
   const summaryParts = activeFields.map((f, idx) =>
     idx === activeFields.length - 1 ? f.label : `${f.label} ${f.joinAfter.toLowerCase()}`

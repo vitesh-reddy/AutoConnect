@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dropFromReview, hasStagedRows, hasUnsavedChoices, parseStagedQueue, toSearchDraft } from '../src/context/stagedQueue.js';
+import {
+  dropFromReview,
+  hasStagedRows,
+  hasUnsavedChoices,
+  parseStagedQueue,
+  toSearchDraft,
+} from '../src/context/stagedQueue.js';
 import { buildQueryPreview } from '../src/utils/queryPreview.js';
 
 const row = (n) => ({ profileUrl: `https://www.linkedin.com/in/fixture-${n}`, name: `Fixture ${n}` });
@@ -41,7 +47,10 @@ test('a restored search always previews', () => {
   for (const search of [null, 'abc', {}, { company: 3, companyLocationOp: 'maybe' }]) {
     assert.equal(buildQueryPreview(toSearchDraft(search)).hasAny, false);
   }
-  assert.equal(buildQueryPreview(toSearchDraft({ company: 'Acme', role: 'Engineer' })).previewText, '"Acme" AND "Engineer"');
+  assert.equal(
+    buildQueryPreview(toSearchDraft({ company: 'Acme', role: 'Engineer' })).previewText,
+    '"Acme" AND "Engineer"'
+  );
 });
 
 test('dropping handled rows keeps the others, and an emptied queue is gone', () => {

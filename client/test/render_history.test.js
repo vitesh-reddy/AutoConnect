@@ -97,7 +97,10 @@ async function openHistory(path = '/history', { people = PEOPLE, routes = {}, se
         ...ALL_COUNTS.map((name) => [name, inAnyStatus.filter((row) => row.status === name).length]),
       ]),
       facets: {
-        companies: [{ value: 'Acme', count: 5 }, { value: 'Globex', count: 1 }],
+        companies: [
+          { value: 'Acme', count: 5 },
+          { value: 'Globex', count: 1 },
+        ],
         locations: [{ value: 'Pune', count: 6 }],
         blankCompanyCount: 2,
       },
@@ -140,7 +143,8 @@ const press = (element, options) =>
   });
 const type = (element, value) => act(async () => fireEvent.change(element, { target: { value } }));
 /** The row is looked up again each time: its buttons are replaced while it asks for a confirmation. A faded row of the last list is out of reach. */
-const rowOf = (name) => [...document.querySelectorAll('tr, li')].find((row) => row.textContent.includes(name) && !row.closest('[inert]'));
+const rowOf = (name) =>
+  [...document.querySelectorAll('tr, li')].find((row) => row.textContent.includes(name) && !row.closest('[inert]'));
 const inRow = (name, button) => within(rowOf(name)).getByRole('button', { name: button });
 const button = (name) => screen.getByRole('button', { name });
 const checkbox = (name) => screen.getByRole('checkbox', { name });
@@ -162,7 +166,10 @@ test('sending one person goes out at once under the soft cap', async () => {
   const { sent } = await openHistory();
   await press(inRow('Asha Verma', WORDS.send));
   await waitFor(() => assert.equal(sent.length, 1));
-  assert.deepEqual(sent[0].selectedProfiles.map((row) => row.name), ['Asha Verma']);
+  assert.deepEqual(
+    sent[0].selectedProfiles.map((row) => row.name),
+    ['Asha Verma']
+  );
   await waitFor(() => assert.equal(runLabel(), 'Later: Asha Verma'));
 });
 
@@ -264,7 +271,13 @@ test('Remove asks in the row before it removes', async () => {
   await press(inRow('Ben Okafor', WORDS.confirmRemove));
   assert.deepEqual(changes, [{ remove: ['p2'] }]);
   await waitFor(() => assert.equal(rowOf('Ben Okafor'), undefined));
-  assert.match(screen.getAllByRole('status').map((el) => el.textContent).join(), /Removed 1 person/);
+  assert.match(
+    screen
+      .getAllByRole('status')
+      .map((el) => el.textContent)
+      .join(),
+    /Removed 1 person/
+  );
 });
 
 test('Undo skip asks first too, and Later does not', async () => {
@@ -341,7 +354,10 @@ test('Send for a selection sends exactly those people', async () => {
   for (const name of ['Asha Verma', 'Chitra Nair']) await press(checkbox(`Select ${name}`));
   await press(button(WORDS.bulkSend(2)));
   await waitFor(() => assert.equal(sent.length, 1));
-  assert.deepEqual(sent[0].selectedProfiles.map((row) => row._id), ['p1', 'p3']);
+  assert.deepEqual(
+    sent[0].selectedProfiles.map((row) => row._id),
+    ['p1', 'p3']
+  );
   await waitFor(() => assert.equal(runLabel(), 'Send 2 saved for later'));
 });
 
@@ -362,7 +378,10 @@ test('retrying a whole list sends the failed people', async () => {
   const { sent } = await openHistory('/history?status=failed');
   await press(button(WORDS.retryOne));
   await waitFor(() => assert.equal(sent.length, 1));
-  assert.deepEqual(sent[0].selectedProfiles.map((row) => row._id), ['p5']);
+  assert.deepEqual(
+    sent[0].selectedProfiles.map((row) => row._id),
+    ['p5']
+  );
   await waitFor(() => assert.equal(runLabel(), 'Retry failed queue'));
 });
 
@@ -460,7 +479,11 @@ test('a filter says on the page that it hides people, and each one can be taken 
   await type(screen.getByRole('combobox', { name: WORDS.company }), 'Globex');
   await waitFor(() => assert.deepEqual(names(), ['Ben Okafor']));
   assert.match(shownLine(), /^1 of 6 people filtered by/);
-  assert.match(statusFilter('All').textContent, /^All 1$/, 'the number on the chosen status is the number of people listed');
+  assert.match(
+    statusFilter('All').textContent,
+    /^All 1$/,
+    'the number on the chosen status is the number of people listed'
+  );
   assert.match(statusFilter('Failed').textContent, /^Failed 0$/);
 
   await type(screen.getByRole('searchbox', { name: WORDS.search }), 'zed');
@@ -571,7 +594,10 @@ function columnsInStyles(selector) {
   const css = fs.readFileSync(new URL('../src/styles/pages.css', import.meta.url), 'utf8');
   const start = css.indexOf(`\n${selector} {`);
   assert.ok(start >= 0, `pages.css has no rule for ${selector}`);
-  return css.slice(start, css.indexOf('}', start)).match(/grid-template: '([^']+)'/)[1].split(' ');
+  return css
+    .slice(start, css.indexOf('}', start))
+    .match(/grid-template: '([^']+)'/)[1]
+    .split(' ');
 }
 
 test('among everyone, every button has a column of its own, so the sending buttons stand in one column', async () => {

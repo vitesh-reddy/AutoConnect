@@ -3,7 +3,10 @@
  * can use nothing but its arguments.
  */
 export function nameWords(text, nameless) {
-  const plain = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const plain = text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
   return (plain.match(/\p{L}[\p{L}\p{M}\p{N}]*/gu) ?? []).filter((word) => !nameless.includes(word));
 }
 
@@ -69,7 +72,9 @@ export function scanPage(normalize, nameWords, list, controls, phrases) {
     while (around !== main && clean(around.textContent) === own) around = around.parentElement;
     if (!own) {
       // A picture says as much as the name beside it.
-      const name = [...around.querySelectorAll('a')].find((other) => clean(other.textContent) && personOf(other) === personOf(link));
+      const name = [...around.querySelectorAll('a')].find(
+        (other) => clean(other.textContent) && personOf(other) === personOf(link)
+      );
       if (name) return isMention(name);
     }
     const after = document.createRange();
@@ -102,7 +107,8 @@ export function scanPage(normalize, nameWords, list, controls, phrases) {
     let box = el;
     while (box !== main && !owner.has(box)) {
       // A list item beside somebody's row is a row of its own, even when it links to nobody.
-      if (box.matches(item) && owner.has(box.parentElement.closest('ul, ol, [role="list"]') ?? box.parentElement)) return null;
+      if (box.matches(item) && owner.has(box.parentElement.closest('ul, ol, [role="list"]') ?? box.parentElement))
+        return null;
       box = box.parentElement;
     }
     return box === main || owner.get(box) === MANY ? null : box;
@@ -118,7 +124,17 @@ export function scanPage(normalize, nameWords, list, controls, phrases) {
     if (!visible(link)) continue;
     const box = widest(link);
     if (!rows.has(box)) {
-      rows.set(box, { person, box, core: null, link, name: '', evidence: false, otherName: false, offer: false, date: null });
+      rows.set(box, {
+        person,
+        box,
+        core: null,
+        link,
+        name: '',
+        evidence: false,
+        otherName: false,
+        offer: false,
+        date: null,
+      });
     }
     const pictures = [...link.querySelectorAll('img')].map((img) => img.alt);
     rows.get(box).name = clean([rows.get(box).name, link.textContent, ...pictures].join(' '));
@@ -137,7 +153,9 @@ export function scanPage(normalize, nameWords, list, controls, phrases) {
 
   const shown = elements.filter(visible);
   const buttons = shown.filter((el) =>
-    el.matches('button, a, [role="button"], [role="link"], [role="menuitem"], input[type="button"], input[type="submit"]')
+    el.matches(
+      'button, a, [role="button"], [role="link"], [role="menuitem"], input[type="button"], input[type="submit"]'
+    )
   );
   const isButton = new Set(buttons);
   for (const el of shown) {
@@ -198,13 +216,17 @@ export function scanPage(normalize, nameWords, list, controls, phrases) {
 
   /** Asked again right before the click, so this reads the page as it is at that moment. */
   const clickable = (el) => {
-    if (!el.isConnected || !el.matches('button, [role="button"]') || !controls.pagination.test(clean(el.textContent))) return false;
-    if (el.matches(':disabled, [aria-disabled="true"], [aria-busy="true"]') || el.form || el.closest('a[href], form')) return false;
+    if (!el.isConnected || !el.matches('button, [role="button"]') || !controls.pagination.test(clean(el.textContent)))
+      return false;
+    if (el.matches(':disabled, [aria-disabled="true"], [aria-busy="true"]') || el.form || el.closest('a[href], form'))
+      return false;
     const describedBy = ['aria-labelledby', 'aria-describedby']
       .flatMap((name) => (el.getAttribute(name) || '').split(/\s+/))
       .map((id) => id && document.getElementById(id)?.textContent);
     const inside = [...el.querySelectorAll('*')].flatMap((child) => [...labelsOf(child), child.getAttribute('alt')]);
-    return ![el.textContent, ...labelsOf(el), ...describedBy, ...inside].some((word) => controls.neverClick.test(word || ''));
+    return ![el.textContent, ...labelsOf(el), ...describedBy, ...inside].some((word) =>
+      controls.neverClick.test(word || '')
+    );
   };
 
   let button = null;
@@ -212,12 +234,19 @@ export function scanPage(normalize, nameWords, list, controls, phrases) {
     const text = clean(el.textContent);
     const isPagination = controls.pagination.test(text);
     // A person can be called "Next …".
-    if (!isPagination && (profileLinks.has(el) || ![text, ...labelsOf(el)].some((word) => controls.otherPagination.test(word)))) continue;
+    if (
+      !isPagination &&
+      (profileLinks.has(el) || ![text, ...labelsOf(el)].some((word) => controls.otherPagination.test(word)))
+    )
+      continue;
 
     const row = rowOf(el);
-    const rowGoesOn = row && (row.core.contains(el) || listed.some(
-      (other) => other !== row && el.compareDocumentPosition(other.core) & Node.DOCUMENT_POSITION_FOLLOWING
-    ));
+    const rowGoesOn =
+      row &&
+      (row.core.contains(el) ||
+        listed.some(
+          (other) => other !== row && el.compareDocumentPosition(other.core) & Node.DOCUMENT_POSITION_FOLLOWING
+        ));
     // "Show more" is also how a row unfolds a long note.
     const isShowMore = !isPagination || /^show more$/i.test(text);
     if (rowGoesOn && isShowMore) continue;
@@ -234,7 +263,13 @@ export function scanPage(normalize, nameWords, list, controls, phrases) {
   }
 
   // Around the rows only an element's own words count, not those of the rows in it.
-  const ownText = (el) => clean([...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.data).join(' '));
+  const ownText = (el) =>
+    clean(
+      [...el.childNodes]
+        .filter((node) => node.nodeType === Node.TEXT_NODE)
+        .map((node) => node.data)
+        .join(' ')
+    );
   const outsideRows = shown.filter((el) => !inRow(el));
   const texts = outsideRows
     .map((el) => (allRows.some(({ core }) => el.contains(core)) ? ownText(el) : shortText(el)))

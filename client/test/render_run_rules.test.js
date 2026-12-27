@@ -35,7 +35,10 @@ const warnsOnClose = () => !window.dispatchEvent(new window.Event('beforeunload'
 const startsOf = (requests) => requests.filter((r) => /^POST \/api\/automation\/(fetch|send|sync)$/.test(r));
 
 test('a new search empties Review as soon as it has started, before it finds anybody', async () => {
-  const app = await openApp('/search', { session: QUEUE, routes: { 'POST /api/automation/fetch': { jobId: 'job_fixture_fetch' } } });
+  const app = await openApp('/search', {
+    session: QUEUE,
+    routes: { 'POST /api/automation/fetch': { jobId: 'job_fixture_fetch' } },
+  });
   await click('Find people');
   await click('Find people', within(screen.getByRole('dialog')));
 
@@ -122,7 +125,12 @@ test('a search from another tab does not replace the people and choices in this 
   });
   await decide(BRAM.name, 'Later');
   await app.emit('fetch_complete', found(DINA));
-  await app.emit('job_done', { type: 'fetch', status: 'completed', summary: { freshCount: 1 }, message: 'Fetched 1 profile.' });
+  await app.emit('job_done', {
+    type: 'fetch',
+    status: 'completed',
+    summary: { freshCount: 1 },
+    message: 'Fetched 1 profile.',
+  });
 
   assert.deepEqual(inReview(), [ASHA.name, BRAM.name, CHEN.name]);
   screen.getByRole('button', { name: 'Save 1 later' });

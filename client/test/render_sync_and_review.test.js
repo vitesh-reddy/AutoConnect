@@ -6,7 +6,11 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 
 const JOB = 'job_fixture_2';
 const QUEUE_KEY = 'autoconnect_staged_review_v1';
-const staged = (name) => ({ name, profileUrl: `https://www.linkedin.com/in/${name.toLowerCase().replace(' ', '-')}`, headline: 'Designer' });
+const staged = (name) => ({
+  name,
+  profileUrl: `https://www.linkedin.com/in/${name.toLowerCase().replace(' ', '-')}`,
+  headline: 'Designer',
+});
 const ASHA = staged('Asha Fixture');
 const BRAM = staged('Bram Fixture');
 const QUEUE = {
@@ -22,7 +26,8 @@ const QUEUE = {
 /** The browser asks before closing the page only while there is something to lose. */
 const wouldWarnOnClose = () => !window.dispatchEvent(new window.Event('beforeunload', { cancelable: true }));
 const marked = (name) =>
-  within(screen.getByRole('group', { name: WORDS.decisionFor(name) })).getByRole('button', { pressed: true }).textContent;
+  within(screen.getByRole('group', { name: WORDS.decisionFor(name) })).getByRole('button', { pressed: true })
+    .textContent;
 
 async function runSync({ routes } = {}) {
   const app = await openApp('/connections', {
@@ -55,7 +60,10 @@ test('finishing a sync does not do what finishing a send does', async () => {
   const { app, savedQueue, afterTheRun } = await runSync({
     routes: { 'GET /api/profiles': { items: [ASHA], total: 1, counts: { all: 1 } } },
   });
-  assert.deepEqual(afterTheRun().filter((request) => !request.startsWith('GET /api/connections')), []);
+  assert.deepEqual(
+    afterTheRun().filter((request) => !request.startsWith('GET /api/connections')),
+    []
+  );
   assert.equal(sessionStorage.getItem(QUEUE_KEY), savedQueue);
   await app.goTo('/review');
   assert.equal(marked(ASHA.name), 'Send');

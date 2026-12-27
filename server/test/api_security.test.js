@@ -16,7 +16,9 @@ function request(method, path, { host = `127.0.0.1:${port}`, origin, type = 'app
     const headers = { Host: host, ...(origin ? { Origin: origin } : {}), ...(body ? { 'Content-Type': type } : {}) };
     const req = http.request({ host: '127.0.0.1', port, method, path, headers, agent: false }, (res) => {
       let text = '';
-      res.on('data', (chunk) => { text += chunk; });
+      res.on('data', (chunk) => {
+        text += chunk;
+      });
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }));
     });
     req.on('error', reject);
@@ -32,7 +34,11 @@ test.before(async () => {
 });
 test.beforeEach(async () => {
   await clearTestDb();
-  await Profile.create({ profileUrl: 'https://www.linkedin.com/in/private-person', name: 'Private Person', status: 'later' });
+  await Profile.create({
+    profileUrl: 'https://www.linkedin.com/in/private-person',
+    name: 'Private Person',
+    status: 'later',
+  });
 });
 test.after(async () => {
   server.closeAllConnections();
@@ -72,7 +78,11 @@ test('the app works from whichever local address it was opened at', async () => 
     const host = `${name}:${port}`;
     const read = await request('GET', '/api/profiles', { host });
     assert.equal(read.status, 200, name);
-    const write = await request('PUT', '/api/settings', { host, origin: `http://${host}`, body: '{"dailySoftLimit":50}' });
+    const write = await request('PUT', '/api/settings', {
+      host,
+      origin: `http://${host}`,
+      body: '{"dailySoftLimit":50}',
+    });
     assert.equal(write.status, 200, `${name}: ${write.text}`);
   }
 });

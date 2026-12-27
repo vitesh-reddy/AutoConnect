@@ -14,8 +14,7 @@ export const WORDS = {
   peopleChecked: (settled, total) => `${settled} of ${total} people checked`,
   announceRunning: 'Sync is running.',
   announcePaused: (whatToDo) => `Sync paused. ${whatToDo}`,
-  lostContact:
-    'Lost contact with this sync. What it found is saved. If Connections shows no newer result, sync again.',
+  lostContact: 'Lost contact with this sync. What it found is saved. If Connections shows no newer result, sync again.',
   compareBoth: 'Compare these numbers with the ones LinkedIn shows.',
   couldNotStart: 'Could not start the sync',
   couldNotStop: 'Could not stop the sync',

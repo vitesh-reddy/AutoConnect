@@ -36,7 +36,14 @@ const person = (name, state, extra = {}) => ({
   state,
   ...extra,
 });
-const list = (items, lastSync = null) => ({ items, total: items.length, page: 1, totalPages: 1, counts: COUNTS, lastSync });
+const list = (items, lastSync = null) => ({
+  items,
+  total: items.length,
+  page: 1,
+  totalPages: 1,
+  counts: COUNTS,
+  lastSync,
+});
 const stored = (message, { status = 'completed', at = new Date().toISOString(), ...extra } = {}) => ({
   finishedAt: at,
   status,
@@ -207,7 +214,10 @@ test('keyboard focus follows the run, and each change is announced once', async 
   assertFocus(runningHeading(), 'the running sync');
   assert.equal(announced(), WORDS.announceRunning);
 
-  await app.emit('needs_attention', { reason: 'login_required', message: 'Sign in to LinkedIn in Chrome, then click Resume.' });
+  await app.emit('needs_attention', {
+    reason: 'login_required',
+    message: 'Sign in to LinkedIn in Chrome, then click Resume.',
+  });
   assert.equal(announced(), WORDS.announcePaused('Sign in to LinkedIn in Chrome, then click Resume.'));
   assertFocus(runningHeading(), 'the paused sync');
   assert.equal(runningHeading().textContent, 'The sync is paused');
@@ -326,12 +336,20 @@ test('an acceptance shows its date without a time, or says that the date is not 
 test('before the first answer nothing is claimed: no counts, no missing sync, no state of the app', async () => {
   const slow = deferred();
   const app = await openApp('/connections', {
-    routes: { [LIST]: () => slow.promise, 'GET /api/health': () => slow.promise.then(() => ({ db: 'connected', browserReady: true, activeJob: null })) },
+    routes: {
+      [LIST]: () => slow.promise,
+      'GET /api/health': () => slow.promise.then(() => ({ db: 'connected', browserReady: true, activeJob: null })),
+    },
   });
   screen.getByRole('heading', { name: 'Loading the last sync…' });
   screen.getByText('Loading people…');
   assert.ok(!screen.queryByText('No sync yet'));
-  assert.equal(filters().getAllByRole('button').filter((filter) => /\d/.test(filter.textContent)).length, 0);
+  assert.equal(
+    filters()
+      .getAllByRole('button')
+      .filter((filter) => /\d/.test(filter.textContent)).length,
+    0
+  );
   assert.equal(screen.getAllByText('Checking…').length, 2, 'the database and the browser');
   assert.ok(!screen.queryByText('0 of 60'));
 

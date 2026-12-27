@@ -96,7 +96,8 @@ const EARLY_ENDS = {
   },
   save_failed: {
     status: 'failed',
-    reason: "The sync stopped because results couldn't be saved to the database. Check your internet connection, then try again.",
+    reason:
+      "The sync stopped because results couldn't be saved to the database. Check your internet connection, then try again.",
   },
   layout_not_recognised: {
     status: 'failed',
@@ -119,8 +120,16 @@ function describeSync(summary, earlyEnd, newlyNotPending) {
   }
 
   const pages = [
-    { name: 'Connections', status: summary.connectionsList, read: plural(summary.connectionsRead, 'connection', 'connections') },
-    { name: 'Sent invitations', status: summary.invitationsList, read: plural(summary.invitationsRead, 'sent invitation', 'sent invitations') },
+    {
+      name: 'Connections',
+      status: summary.connectionsList,
+      read: plural(summary.connectionsRead, 'connection', 'connections'),
+    },
+    {
+      name: 'Sent invitations',
+      status: summary.invitationsList,
+      read: plural(summary.invitationsRead, 'sent invitation', 'sent invitations'),
+    },
   ];
   const read = pages.filter(({ status }) => status === 'complete' || status === 'partial').map((page) => page.read);
   const unreadable = pages.find(({ status }) => status === 'unreadable');

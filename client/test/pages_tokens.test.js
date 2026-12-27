@@ -94,14 +94,22 @@ for (const [theme, colours] of Object.entries(THEMES)) {
 }
 
 test('the focus ring on the yellow of the landing page is dark, and the usual one in the example on it', () => {
-  assert.match(pagesCss, /\.hero > :not\(\.pitch\) :focus-visible,\s*\.pitch > div :focus-visible \{\s*outline-color: var\(--on-mark\);/);
+  assert.match(
+    pagesCss,
+    /\.hero > :not\(\.pitch\) :focus-visible,\s*\.pitch > div :focus-visible \{\s*outline-color: var\(--on-mark\);/
+  );
 });
 
 test('both themes define the same tokens', () => {
   // The font and the widths have no theme, and text on yellow is dark in both.
   const sameInBoth = ['ui', 'side', 'page', 'on-mark'];
   const expected = Object.keys(light).filter((name) => !sameInBoth.includes(name));
-  assert.deepEqual(Object.keys(darkOnly).filter((name) => !sameInBoth.includes(name)).sort(), expected.sort());
+  assert.deepEqual(
+    Object.keys(darkOnly)
+      .filter((name) => !sameInBoth.includes(name))
+      .sort(),
+    expected.sort()
+  );
 });
 
 /** What follows `className=` or `look=` (the kind of a chip): a quoted string, or everything up to the closing brace. */
@@ -120,13 +128,15 @@ function classValues(source) {
 
 /** Class names written out in the JSX. One that arrives in a variable, like the status of a chip, is not seen here. */
 function classNames(source) {
-  return classValues(source).flatMap(({ text, code }) => {
-    if (text !== undefined) return text.split(/\s+/);
-    const withoutComparisons = code.replace(/[!=]==\s*'[^']*'/g, '');
-    const quoted = [...withoutComparisons.matchAll(/'([^']*)'/g)].map((m) => m[1]);
-    const template = withoutComparisons.match(/^\s*`([\s\S]*)`\s*$/)?.[1].replace(/\$\{[^}]*\}/g, ' ') ?? '';
-    return [...quoted, template].join(' ').split(/\s+/);
-  }).filter(Boolean);
+  return classValues(source)
+    .flatMap(({ text, code }) => {
+      if (text !== undefined) return text.split(/\s+/);
+      const withoutComparisons = code.replace(/[!=]==\s*'[^']*'/g, '');
+      const quoted = [...withoutComparisons.matchAll(/'([^']*)'/g)].map((m) => m[1]);
+      const template = withoutComparisons.match(/^\s*`([\s\S]*)`\s*$/)?.[1].replace(/\$\{[^}]*\}/g, ' ') ?? '';
+      return [...quoted, template].join(' ').split(/\s+/);
+    })
+    .filter(Boolean);
 }
 
 test('class names are found in plain, computed and template values', () => {
@@ -170,7 +180,8 @@ test('every class name written in the JSX exists in the style sheets', () => {
 
 test('a class that nothing uses is found, and one that arrives in a variable is not reported', () => {
   const sheet = '.one .two:hover { color: red } @media (x) { .left-over { margin: 0.5em } } .sent.three { }';
-  const code = "const LOOK = { a: 'sent' }; <a className=\"one two\" /> <b className={`three ${LOOK.a}`} /> left-over 'a left-over'";
+  const code =
+    "const LOOK = { a: 'sent' }; <a className=\"one two\" /> <b className={`three ${LOOK.a}`} /> left-over 'a left-over'";
   assert.deepEqual(unusedClasses(sheet, code), ['left-over']);
 });
 
@@ -186,5 +197,10 @@ test('on a small screen, pressing the same spot twice in History changes nothing
   assert.match(pagesCss, /\.desk \.foot \.b\.keep-right \{[^}]*margin-left: auto;/);
   // Cancel is as wide as the Remove button that it replaces: one of four, three or two in the row.
   assert.match(pagesCss, /\.desk \.asking \.b:last-child \{\s*flex: none;\s*width: var\(--cancel/);
-  for (const [gaps, buttons] of [[12, 4], [8, 3], [4, 2]]) assert.ok(pagesCss.includes(`--cancel: calc((100% - ${gaps}px) / ${buttons});`));
+  for (const [gaps, buttons] of [
+    [12, 4],
+    [8, 3],
+    [4, 2],
+  ])
+    assert.ok(pagesCss.includes(`--cancel: calc((100% - ${gaps}px) / ${buttons});`));
 });

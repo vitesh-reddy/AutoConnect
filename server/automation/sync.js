@@ -1,4 +1,11 @@
-import { SYNC_CONTROLS, SYNC_PAGES, SYNC_WORDS, isBrowserClosedError, isIdStyleSlug, isWindowGone } from './selectors.js';
+import {
+  SYNC_CONTROLS,
+  SYNC_PAGES,
+  SYNC_WORDS,
+  isBrowserClosedError,
+  isIdStyleSlug,
+  isWindowGone,
+} from './selectors.js';
 import { ensureAuthenticated } from './checkpoint.js';
 import { clickButton, drawOnce, nameWords, scanPage, scrollOn } from './syncPage.js';
 import { createAbortError, interruptibleDelay, randomIntInclusive, untilAborted } from './delay.js';
@@ -18,16 +25,22 @@ const MAX_DETOURS = 5;
 // A handful of rows can look newest-first by chance, for example when the list is sorted by name.
 const MIN_ROWS_FOR_DATE_ORDER = 10;
 const MONTHS = [
-  'january', 'february', 'march', 'april', 'may', 'june',
-  'july', 'august', 'september', 'october', 'november', 'december',
+  'january',
+  'february',
+  'march',
+  'april',
+  'may',
+  'june',
+  'july',
+  'august',
+  'september',
+  'october',
+  'november',
+  'december',
 ];
 
 const toSource = (value) =>
-  Array.isArray(value)
-    ? `[${value.map(toSource)}]`
-    : value instanceof RegExp
-      ? String(value)
-      : JSON.stringify(value);
+  Array.isArray(value) ? `[${value.map(toSource)}]` : value instanceof RegExp ? String(value) : JSON.stringify(value);
 const toObjectSource = (object) => `{${Object.entries(object).map(([key, value]) => `${key}: ${toSource(value)}`)}}`;
 
 // Sent as source text because LinkedIn's content security policy forbids building functions in the page.
@@ -41,7 +54,9 @@ const scanSource = (stage) => {
  * than `now`. Null for anything else.
  */
 export function parseConnectedOn(text, now = new Date()) {
-  const clean = String(text ?? '').replace(/\s+/g, ' ').trim();
+  const clean = String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
   const monthFirst = clean.match(/^([a-z]{3,9})\.? (\d{1,2}),? (\d{4})$/i);
   const dayFirst = clean.match(/^(\d{1,2}) ([a-z]{3,9})\.?,? (\d{4})$/i);
   if (!monthFirst && !dayFirst) return null;
@@ -357,9 +372,14 @@ export async function runConnectionSync(
   const open = stillOpen();
   const notPendingIds = stopReason
     ? []
-    : [...bySlug].filter(([, c]) => open.includes(c)).filter(isGone).map(([, { id }]) => id);
+    : [...bySlug]
+        .filter(([, c]) => open.includes(c))
+        .filter(isGone)
+        .map(([, { id }]) => id);
   const uncheckedIds = candidates
-    .filter(({ id, settled }) => (found.has(id) ? found.get(id) === 'changed' : !settled && !notPendingIds.includes(id)))
+    .filter(({ id, settled }) =>
+      found.has(id) ? found.get(id) === 'changed' : !settled && !notPendingIds.includes(id)
+    )
     .map(({ id }) => id);
 
   log.info('Connections sync finished', {

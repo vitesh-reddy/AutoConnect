@@ -20,9 +20,19 @@ import { JobManager } from '../services/jobManager.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const daysAgo = (days) => new Date(Date.now() - days * DAY_MS);
 const url = (slug) => `https://www.linkedin.com/in/${slug}`;
-const nameOf = (slug) => slug.split('-').map((part) => part[0].toUpperCase() + part.slice(1)).join(' ');
+const nameOf = (slug) =>
+  slug
+    .split('-')
+    .map((part) => part[0].toUpperCase() + part.slice(1))
+    .join(' ');
 const seed = (slug, status = 'sent', extra = {}) =>
-  Profile.create({ profileUrl: url(slug), name: nameOf(slug), status, sentAt: status === 'sent' ? daysAgo(5) : null, ...extra });
+  Profile.create({
+    profileUrl: url(slug),
+    name: nameOf(slug),
+    status,
+    sentAt: status === 'sent' ? daysAgo(5) : null,
+    ...extra,
+  });
 const stored = (slug) => Profile.findOne({ profileUrl: url(slug) }).lean();
 const only = (events, name) => events.filter((e) => e.event === name).map((e) => e.data);
 const states = (events) => only(events, 'sync_result').map((r) => [r.profileUrl.split('/in/')[1], r.state]);
@@ -151,8 +161,10 @@ describe('with the real reader', () => {
   const CONNECTIONS = '/mynetwork/invite-connect/connections/';
   const html = (body) => `<!doctype html><title>LinkedIn</title><main>${body}</main>`;
   const row = (slug, controls) => `<li><a href="/in/${slug}/">${nameOf(slug)}</a><div>${controls}</div></li>`;
-  const sentRow = (slug) => row(slug, `<button aria-label="Withdraw invitation sent to ${nameOf(slug)}">Withdraw</button>`);
-  const connRow = (slug, date) => row(slug, `<p>Connected on ${date}</p><button aria-label="Message ${nameOf(slug)}">Message</button>`);
+  const sentRow = (slug) =>
+    row(slug, `<button aria-label="Withdraw invitation sent to ${nameOf(slug)}">Withdraw</button>`);
+  const connRow = (slug, date) =>
+    row(slug, `<p>Connected on ${date}</p><button aria-label="Message ${nameOf(slug)}">Message</button>`);
   const rows = (...items) => html(`<ul>${items.join('')}</ul>`);
   const NO_CONNECTIONS = html('<h2>You don’t have any connections yet</h2>');
   const LOGIN = '<script>location.replace("/login")</script>';
@@ -177,7 +189,10 @@ describe('with the real reader', () => {
     await seed('acoaab1234567890'); // An ID-style link never matches a list, so nothing can be said.
     await seed('secret-later', 'later');
     fx.pages[SENT] = rows(sentRow('secret-invitee'), sentRow('ben-okoro'));
-    fx.pages[CONNECTIONS] = rows(connRow('secret-friend', 'December 2, 2025'), connRow('asha-verma', 'December 1, 2025'));
+    fx.pages[CONNECTIONS] = rows(
+      connRow('secret-friend', 'December 2, 2025'),
+      connRow('asha-verma', 'December 1, 2025')
+    );
 
     const doneAtClose = [];
     const { api, calls, jobs } = await startApp({
@@ -187,8 +202,15 @@ describe('with the real reader', () => {
     const { events, done } = await app.sync();
 
     const summary = {
-      totalCount: 5, acceptedCount: 1, pendingCount: 1, notPendingCount: 2, uncheckedCount: 1,
-      invitationsRead: 2, connectionsRead: 2, invitationsList: 'complete', connectionsList: 'complete',
+      totalCount: 5,
+      acceptedCount: 1,
+      pendingCount: 1,
+      notPendingCount: 2,
+      uncheckedCount: 1,
+      invitationsRead: 2,
+      connectionsRead: 2,
+      invitationsList: 'complete',
+      connectionsList: 'complete',
     };
     assert.deepEqual(done, {
       type: 'sync',
@@ -201,9 +223,27 @@ describe('with the real reader', () => {
 
     const accepted = await stored('asha-verma');
     assert.deepEqual(only(events, 'sync_result'), [
-      { profileId: String((await stored('ben-okoro'))._id), profileUrl: url('ben-okoro'), name: 'Ben Okoro', state: 'pending', acceptedAt: null },
-      { profileId: String(accepted._id), profileUrl: url('asha-verma'), name: 'Asha Verma', state: 'accepted', acceptedAt: new Date(2025, 11, 1, 12).toISOString() },
-      { profileId: String((await stored('carla-diaz'))._id), profileUrl: url('carla-diaz'), name: 'Carla Diaz', state: 'not_pending', acceptedAt: null },
+      {
+        profileId: String((await stored('ben-okoro'))._id),
+        profileUrl: url('ben-okoro'),
+        name: 'Ben Okoro',
+        state: 'pending',
+        acceptedAt: null,
+      },
+      {
+        profileId: String(accepted._id),
+        profileUrl: url('asha-verma'),
+        name: 'Asha Verma',
+        state: 'accepted',
+        acceptedAt: new Date(2025, 11, 1, 12).toISOString(),
+      },
+      {
+        profileId: String((await stored('carla-diaz'))._id),
+        profileUrl: url('carla-diaz'),
+        name: 'Carla Diaz',
+        state: 'not_pending',
+        acceptedAt: null,
+      },
     ]);
     assert.deepEqual(only(events, 'sync_progress').at(-1), { stage: 'connections', read: 2, settled: 2, total: 5 });
 
@@ -211,10 +251,18 @@ describe('with the real reader', () => {
       [accepted.status, accepted.acceptedAt, accepted.inviteState, accepted.errorReason],
       ['accepted', new Date(2025, 11, 1, 12), null, null]
     );
-    const [ben, carla, dev, odd] = await Promise.all(['ben-okoro', 'carla-diaz', 'dev-hale', 'acoaab1234567890'].map(stored));
-    assert.deepEqual([ben, carla, dev, odd].map((p) => [p.status, p.inviteState]), [
-      ['sent', 'pending'], ['sent', 'not_pending'], ['sent', 'not_pending'], ['sent', null],
-    ]);
+    const [ben, carla, dev, odd] = await Promise.all(
+      ['ben-okoro', 'carla-diaz', 'dev-hale', 'acoaab1234567890'].map(stored)
+    );
+    assert.deepEqual(
+      [ben, carla, dev, odd].map((p) => [p.status, p.inviteState]),
+      [
+        ['sent', 'pending'],
+        ['sent', 'not_pending'],
+        ['sent', 'not_pending'],
+        ['sent', null],
+      ]
+    );
     for (const p of [accepted, ben, carla]) assert.ok(Date.now() - p.inviteCheckedAt < 60_000, p.name);
     assert.equal(odd.inviteCheckedAt, null);
     assert.ok(Date.now() - dev.inviteCheckedAt > DAY_MS, 'not seen, so not rewritten');
@@ -234,7 +282,10 @@ describe('with the real reader', () => {
 
   test('rule 11: someone whose name stands beside another link is left as they were', async () => {
     await Promise.all(['asha-verma', 'ben-okoro'].map((slug) => seed(slug)));
-    fx.pages[SENT] = rows(sentRow('secret-invitee'), sentRow('asha-verma').replace('/in/asha-verma/', '/in/secret-new-link/'));
+    fx.pages[SENT] = rows(
+      sentRow('secret-invitee'),
+      sentRow('asha-verma').replace('/in/asha-verma/', '/in/secret-new-link/')
+    );
     fx.pages[CONNECTIONS] = NO_CONNECTIONS;
     await startApp({ openBrowser });
     const { done } = await app.sync();
@@ -266,7 +317,10 @@ describe('with the real reader', () => {
     fx.pages[CONNECTIONS] = NO_CONNECTIONS;
     await startApp({ openBrowser });
     await app.sync();
-    assert.deepEqual(fx.requests.map((r) => new URL(r).pathname), [SENT, CONNECTIONS]);
+    assert.deepEqual(
+      fx.requests.map((r) => new URL(r).pathname),
+      [SENT, CONNECTIONS]
+    );
   });
 
   test('rule 20: Stop keeps what was found and never says "no longer pending"', async () => {
@@ -279,7 +333,10 @@ describe('with the real reader', () => {
     assert.equal((await api('POST', `/api/automation/abort/${jobId}`)).status, 200);
 
     const done = (await app.events(jobId)).at(-1).data;
-    assert.deepEqual([done.status, done.message], ['aborted', 'Sync stopped. Saved so far: 0 newly accepted, 1 still pending.']);
+    assert.deepEqual(
+      [done.status, done.message],
+      ['aborted', 'Sync stopped. Saved so far: 0 newly accepted, 1 still pending.']
+    );
     assert.deepEqual([done.summary.pendingCount, done.summary.notPendingCount, done.summary.uncheckedCount], [1, 0, 1]);
     assert.equal((await stored('asha-verma')).inviteState, 'pending');
     assert.equal((await stored('ben-okoro')).inviteCheckedAt, null);
@@ -327,7 +384,10 @@ describe('with the real reader', () => {
     await page.close();
     const done = (await app.events(jobId)).at(-1).data;
     assert.equal(done.status, 'aborted');
-    assert.match(done.message, /^The browser window was closed before the sync finished\. Saved so far: 0 newly accepted, 1 still pending\.$/);
+    assert.match(
+      done.message,
+      /^The browser window was closed before the sync finished\. Saved so far: 0 newly accepted, 1 still pending\.$/
+    );
     assert.equal((await stored('ben-okoro')).inviteState, null);
     assert.equal((await app.lastSync()).status, 'aborted');
   });
@@ -344,7 +404,10 @@ describe('with the real reader', () => {
     assert.deepEqual(only(events, 'sync_result'), []);
     assert.deepEqual(await stored('asha-verma'), before);
     const last = await app.lastSync();
-    assert.deepEqual([last.status, last.invitationsList, last.connectionsList, last.uncheckedCount], ['failed', 'unreadable', 'unreadable', 1]);
+    assert.deepEqual(
+      [last.status, last.invitationsList, last.connectionsList, last.uncheckedCount],
+      ['failed', 'unreadable', 'unreadable', 1]
+    );
     assert.equal(calls.closed, 0);
   });
 });
@@ -373,10 +436,11 @@ describe('starting', () => {
       },
     });
     await app.sync();
-    assert.deepEqual(
-      seen.map(({ slug, sentAt, settled }) => [slug, sentAt instanceof Date, settled]).sort(),
-      [['asha-verma', true, false], ['ben-okoro', false, false], ['dev-hale', true, true]]
-    );
+    assert.deepEqual(seen.map(({ slug, sentAt, settled }) => [slug, sentAt instanceof Date, settled]).sort(), [
+      ['asha-verma', true, false],
+      ['ben-okoro', false, false],
+      ['dev-hale', true, true],
+    ]);
   });
 
   test('without Chromium it answers 500', async () => {
@@ -406,9 +470,16 @@ describe('starting', () => {
     const start = {
       sync: () => api('POST', '/api/automation/sync'),
       fetch: () => api('POST', '/api/automation/fetch', { company: 'TestCo' }),
-      send: () => api('POST', '/api/automation/send', { selectedProfiles: [{ profileUrl: url('ed-frost'), name: 'Ed Frost' }] }),
+      send: () =>
+        api('POST', '/api/automation/send', { selectedProfiles: [{ profileUrl: url('ed-frost'), name: 'Ed Frost' }] }),
     };
-    for (const [running, blocked] of [['sync', 'fetch'], ['sync', 'send'], ['sync', 'sync'], ['fetch', 'sync'], ['send', 'sync']]) {
+    for (const [running, blocked] of [
+      ['sync', 'fetch'],
+      ['sync', 'send'],
+      ['sync', 'sync'],
+      ['fetch', 'sync'],
+      ['send', 'sync'],
+    ]) {
       assert.equal((await start[running]()).status, 202, running);
       const second = await start[blocked]();
       assert.deepEqual([second.status, second.json.code], [409, 'JOB_CONFLICT'], `${blocked} during ${running}`);
@@ -434,7 +505,10 @@ describe('starting', () => {
       },
     });
     const { done } = await app.sync();
-    assert.deepEqual([done.type, done.status, done.code, done.message], ['sync', 'failed', 'BROWSER_LAUNCH_FAILED', message]);
+    assert.deepEqual(
+      [done.type, done.status, done.code, done.message],
+      ['sync', 'failed', 'BROWSER_LAUNCH_FAILED', message]
+    );
     assert.equal(calls.reads, 0);
     assert.equal(await app.lastSync(), null);
     assert.equal(jobs.getActiveJobSummary(), null);
@@ -457,7 +531,10 @@ describe('saving', () => {
       },
     });
     const { events } = await app.sync();
-    assert.deepEqual(seen, [['pending', 1], ['accepted', 2]]);
+    assert.deepEqual(seen, [
+      ['pending', 1],
+      ['accepted', 2],
+    ]);
     assert.equal(only(events, 'sync_result')[1].acceptedAt, null, 'no date on LinkedIn means no date here');
     assert.equal((await stored('ben-okoro')).acceptedAt, null);
   });
@@ -472,7 +549,10 @@ describe('saving', () => {
       },
     });
     const { events, done } = await app.sync();
-    assert.deepEqual(states(events), [['asha-verma', 'pending'], ['asha-verma', 'accepted']]);
+    assert.deepEqual(states(events), [
+      ['asha-verma', 'pending'],
+      ['asha-verma', 'accepted'],
+    ]);
     assert.deepEqual([done.summary.acceptedCount, done.summary.pendingCount, done.summary.totalCount], [1, 0, 1]);
     const { status, inviteState } = await stored('asha-verma');
     assert.deepEqual([status, inviteState], ['accepted', null]);
@@ -487,7 +567,10 @@ describe('saving', () => {
       read: async ({ candidates }, { onPending, onAccepted }) => {
         const [asha, ben, carla, dev] = slugs.map((slug) => bySlug(candidates, slug));
         await onPending(dev);
-        await Profile.updateMany({ profileUrl: { $ne: url('ben-okoro') } }, { $set: { status: 'accepted', acceptedAt, inviteState: null } });
+        await Profile.updateMany(
+          { profileUrl: { $ne: url('ben-okoro') } },
+          { $set: { status: 'accepted', acceptedAt, inviteState: null } }
+        );
         await Profile.deleteOne({ profileUrl: url('ben-okoro') });
         results.push(await onPending(asha), await onAccepted(ben, null), await onAccepted(dev, null));
         return reading({ notPendingIds: [carla.id], uncheckedIds: [asha.id, ben.id, dev.id] });
@@ -571,15 +654,25 @@ describe('saving', () => {
 
 describe('ending', () => {
   /** Asha is saved as pending, then the run ends the given way. */
-  const endWith = (end) => async ({ candidates }, { onPending }) => {
-    await onPending(bySlug(candidates, 'asha-verma'));
-    return reading({ connections: list('partial', 40), ...end });
-  };
+  const endWith =
+    (end) =>
+    async ({ candidates }, { onPending }) => {
+      await onPending(bySlug(candidates, 'asha-verma'));
+      return reading({ connections: list('partial', 40), ...end });
+    };
 
   const endings = [
     ['aborted', 'aborted', 'Sync stopped. Saved so far: 0 newly accepted, 1 still pending.'],
-    ['window_closed', 'aborted', 'The browser window was closed before the sync finished. Saved so far: 0 newly accepted, 1 still pending.'],
-    ['interrupted', 'failed', 'The sync stopped early because of a problem on LinkedIn. Please try again. Saved so far: 0 newly accepted, 1 still pending.'],
+    [
+      'window_closed',
+      'aborted',
+      'The browser window was closed before the sync finished. Saved so far: 0 newly accepted, 1 still pending.',
+    ],
+    [
+      'interrupted',
+      'failed',
+      'The sync stopped early because of a problem on LinkedIn. Please try again. Saved so far: 0 newly accepted, 1 still pending.',
+    ],
   ];
   for (const [stopReason, status, message] of endings) {
     test(`rules 20 and 22: ${stopReason} is stored as ${status} and leaves the browser open`, async () => {
@@ -588,7 +681,10 @@ describe('ending', () => {
       const { done } = await app.sync();
       assert.deepEqual([done.status, done.message, done.code], [status, message, undefined]);
       const last = await app.lastSync();
-      assert.deepEqual([last.status, last.message, last.pendingCount, last.uncheckedCount, last.connectionsList], [status, message, 1, 1, 'partial']);
+      assert.deepEqual(
+        [last.status, last.message, last.pendingCount, last.uncheckedCount, last.connectionsList],
+        [status, message, 1, 1, 'partial']
+      );
       assert.equal((await stored('ben-okoro')).inviteCheckedAt, null);
       assert.equal(calls.closed, 0);
     });
@@ -623,7 +719,10 @@ describe('ending', () => {
     assert.match(done.message, /couldn't be saved to the database.*Saved so far: 0 newly accepted, 1 still pending\.$/);
     assert.deepEqual(states(events), [['asha-verma', 'pending']]);
     const last = await app.lastSync();
-    assert.deepEqual([last.status, last.message, last.pendingCount, last.uncheckedCount], ['failed', done.message, 1, 1]);
+    assert.deepEqual(
+      [last.status, last.message, last.pendingCount, last.uncheckedCount],
+      ['failed', done.message, 1, 1]
+    );
     assert.match(fs.readFileSync(env.logFile, 'utf8'), /connection to the database has been closed/);
     assert.equal(calls.closed, 0);
   });
@@ -679,7 +778,12 @@ describe('ending', () => {
     await app.sync();
     const raw = await mongoose.connection.db.collection('settings').findOne({ key: 'global' });
     assert.deepEqual([raw.defaultMaxFetch, raw.dailySoftLimit, raw.lastSync.totalCount], [50, 60, 1]);
-    assert.deepEqual((await api('GET', '/api/settings')).json, { defaultMaxFetch: 50, minDelaySec: 15, maxDelaySec: 45, dailySoftLimit: 60 });
+    assert.deepEqual((await api('GET', '/api/settings')).json, {
+      defaultMaxFetch: 50,
+      minDelaySec: 15,
+      maxDelaySec: 45,
+      dailySoftLimit: 60,
+    });
   });
 
   test('rule 24: the message mentions only what applies, in plain words', async () => {
@@ -697,10 +801,7 @@ describe('ending', () => {
       await messageFor({ invitations: list('complete', 1), connections: list('complete', 1) }),
       `${counts} Read 1 connection and 1 sent invitation. ${tail}`
     );
-    assert.equal(
-      await messageFor({ connections: list('skipped', 0) }),
-      `${counts} Read 13 sent invitations. ${tail}`
-    );
+    assert.equal(await messageFor({ connections: list('skipped', 0) }), `${counts} Read 13 sent invitations. ${tail}`);
     assert.equal(
       await messageFor({ invitations: list('unreadable', 0) }),
       `${counts} Read 40 connections. LinkedIn's Sent invitations page couldn't be read. Check that LinkedIn is set to English, then sync again. ${tail}`
@@ -720,7 +821,8 @@ test('rule 24: a page opened late gets only the latest progress, but every resul
     read: async ({ candidates }, { signal, emit, onPending }) => {
       for (const [i, candidate] of candidates.entries()) {
         await onPending(candidate);
-        for (let n = 1; n <= 200; n++) emit('sync_progress', { stage: 'invitations', read: i * 200 + n, settled: i + 1, total: 2 });
+        for (let n = 1; n <= 200; n++)
+          emit('sync_progress', { stage: 'invitations', read: i * 200 + n, settled: i + 1, total: 2 });
       }
       sent.release();
       await held.wait(signal);

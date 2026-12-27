@@ -126,8 +126,14 @@ test('search helpers cover aliases, quotes, between-field AND/OR, and card compa
 test('JobManager covers error handling, 404/409 guards, SSE replay, and close cleanup', async () => {
   const manager = new JobManager();
 
-  assert.throws(() => manager.resumeJob('nope'), (e) => e.status === 404);
-  assert.throws(() => manager.abortJob('nope'), (e) => e.status === 404);
+  assert.throws(
+    () => manager.resumeJob('nope'),
+    (e) => e.status === 404
+  );
+  assert.throws(
+    () => manager.abortJob('nope'),
+    (e) => e.status === 404
+  );
 
   const { jobId } = manager.startJob({
     type: 'fetch',
@@ -143,11 +149,17 @@ test('JobManager covers error handling, 404/409 guards, SSE replay, and close cl
   // Replay buffer caps at 250 events and ends with job_done failed
   const written = [];
   let closeCb;
-  const mockReq = { on: (evt, cb) => { if (evt === 'close') closeCb = cb; } };
+  const mockReq = {
+    on: (evt, cb) => {
+      if (evt === 'close') closeCb = cb;
+    },
+  };
   const mockRes = {
     setHeader() {},
     flushHeaders() {},
-    write(chunk) { written.push(chunk); },
+    write(chunk) {
+      written.push(chunk);
+    },
   };
   manager.subscribe(jobId, mockReq, mockRes);
   assert.equal(written.length, 250);
@@ -159,8 +171,14 @@ test('JobManager covers error handling, 404/409 guards, SSE replay, and close cl
   let statusCode = 200;
   let body;
   manager.subscribe('missing', mockReq, {
-    status(c) { statusCode = c; return this; },
-    json(b) { body = b; return this; },
+    status(c) {
+      statusCode = c;
+      return this;
+    },
+    json(b) {
+      body = b;
+      return this;
+    },
   });
   assert.equal(statusCode, 404);
   assert.equal(body.code, 'JOB_NOT_FOUND');
@@ -172,7 +190,10 @@ test('JobManager covers error handling, 404/409 guards, SSE replay, and close cl
       await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
     },
   });
-  assert.throws(() => manager.resumeJob(active.jobId), (e) => e.status === 409 && e.code === 'JOB_NOT_PAUSED');
+  assert.throws(
+    () => manager.resumeJob(active.jobId),
+    (e) => e.status === 409 && e.code === 'JOB_NOT_PAUSED'
+  );
   assert.equal(manager.abortJob(active.jobId).status, 'aborting');
   await manager.abortActiveJob();
   assert.equal(manager.abortJob(active.jobId).status, 'idle');

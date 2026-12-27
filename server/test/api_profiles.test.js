@@ -82,12 +82,15 @@ test('save-decisions and skip-batch never replace an invitation, and count only 
   assert.deepEqual(skipped.json, { savedCount: 0 });
 
   const rows = await Profile.find().sort({ profileUrl: 1 }).lean();
-  assert.deepEqual(rows.map((r) => [r.profileUrl, r.status]), [
-    [url('connected'), 'accepted'],
-    [url('invited'), 'sent'],
-    [url('later'), 'later'],
-    [url('skipped'), 'skipped'],
-  ]);
+  assert.deepEqual(
+    rows.map((r) => [r.profileUrl, r.status]),
+    [
+      [url('connected'), 'accepted'],
+      [url('invited'), 'sent'],
+      [url('later'), 'later'],
+      [url('skipped'), 'skipped'],
+    ]
+  );
 });
 
 test('unusable entries in saved decisions are ignored instead of crashing the request', async () => {
@@ -137,7 +140,10 @@ test('paging through rows with the same date shows every row exactly once', asyn
     }))
   );
   for (const sort of ['newest', 'oldest', 'name_asc', 'company_asc']) {
-    for (const [status, total] of [['all', 130], ['later', 65]]) {
+    for (const [status, total] of [
+      ['all', 130],
+      ['later', 65],
+    ]) {
       const seen = [];
       for (let page = 1; page <= Math.ceil(total / 25); page++) {
         const res = await api('GET', `/api/profiles?sort=${sort}&status=${status}&page=${page}`);
@@ -156,7 +162,13 @@ test('sorting and the date filter use the date History shows for each status', a
   const rows = [
     { ...person('sent-old'), status: 'sent', sentAt: daysAgo(40), updatedAt: daysAgo(0) },
     { ...person('sent-recent'), status: 'sent', sentAt: daysAgo(2), updatedAt: daysAgo(0) },
-    { ...person('accepted-recent'), status: 'accepted', sentAt: daysAgo(50), acceptedAt: daysAgo(1), updatedAt: daysAgo(0) },
+    {
+      ...person('accepted-recent'),
+      status: 'accepted',
+      sentAt: daysAgo(50),
+      acceptedAt: daysAgo(1),
+      updatedAt: daysAgo(0),
+    },
     { ...person('accepted-undated'), status: 'accepted', sentAt: daysAgo(50), acceptedAt: null, updatedAt: daysAgo(4) },
     { ...person('later'), status: 'later', sentAt: null, updatedAt: daysAgo(3) },
   ];
@@ -171,7 +183,11 @@ test('sorting and the date filter use the date History shows for each status', a
   const week = (await api('GET', '/api/profiles?range=7d')).json;
   assert.equal(week.total, 4);
   assert.deepEqual(await slugs('range=7d'), newest.slice(0, 4));
-  assert.equal(Object.keys(week.items[0]).some((key) => key.startsWith('shown')), false, 'no helper field is returned');
+  assert.equal(
+    Object.keys(week.items[0]).some((key) => key.startsWith('shown')),
+    false,
+    'no helper field is returned'
+  );
 });
 
 test('odd paging and sorting values fall back to something usable', async () => {

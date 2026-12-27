@@ -15,16 +15,26 @@ const ASHA = person('Asha Fixture', 'Designer');
 const BRAM = person('Bram Fixture', 'Engineer');
 const CHEN = person('Chen Fixture', 'Recruiter');
 const PEOPLE = [ASHA, BRAM, CHEN];
-const SEARCH = { company: 'Acme', location: 'Pune', role: 'Designer', maxFetch: 50, queryPreview: 'Acme AND Pune AND Designer' };
+const SEARCH = {
+  company: 'Acme',
+  location: 'Pune',
+  role: 'Designer',
+  maxFetch: 50,
+  queryPreview: 'Acme AND Pune AND Designer',
+};
 const queueOf = (freshProfiles, unsaved = false) => ({
   reviewData: { freshProfiles, previouslyLater: [], previouslySkipped: [] },
   activeQuery: SEARCH,
-  decisions: Object.fromEntries(freshProfiles.map((p) => [p.profileUrl, { status: unsaved ? 'later' : 'send', note: '', saved: false }])),
+  decisions: Object.fromEntries(
+    freshProfiles.map((p) => [p.profileUrl, { status: unsaved ? 'later' : 'send', note: '', saved: false }])
+  ),
   savedNotice: '',
 });
 const RESUME = `/api/automation/resume/${JOB}`;
 const STOP = `/api/automation/abort/${JOB}`;
-const activeJob = (type) => ({ 'GET /api/health': { db: 'connected', browserReady: true, activeJob: { jobId: JOB, type } } });
+const activeJob = (type) => ({
+  'GET /api/health': { db: 'connected', browserReady: true, activeJob: { jobId: JOB, type } },
+});
 
 const RUN = { name: 'Current run' };
 /** The run on its own page: what happens now, how far it is and Stop. */
@@ -35,11 +45,20 @@ const pausedBar = () => within(screen.getByRole('region', { name: 'Paused run' }
 const heading = (name) => screen.getByRole('heading', { level: 2, name });
 const rowOf = ({ name }) => within(screen.getByRole('link', { name }).closest('li'));
 const peopleLists = () => screen.queryAllByRole('list', { name: /^People in (this|your last) run$/ });
-const names = () => peopleLists().flatMap((list) => within(list).queryAllByRole('link').map((link) => link.textContent));
+const names = () =>
+  peopleLists().flatMap((list) =>
+    within(list)
+      .queryAllByRole('link')
+      .map((link) => link.textContent)
+  );
 /** What each row says about its person, without the time and the reason. */
-const standings = () => peopleLists().flatMap((list) => [...list.querySelectorAll('.chip')].map((chip) => chip.textContent));
+const standings = () =>
+  peopleLists().flatMap((list) => [...list.querySelectorAll('.chip')].map((chip) => chip.textContent));
 /** The progress bar is only for the eye, so it has no role to find it by. */
-const progress = () => Math.round(parseFloat(within(screen.getByRole('main')).getByRole('region', RUN).querySelector('.used i').style.width));
+const progress = () =>
+  Math.round(
+    parseFloat(within(screen.getByRole('main')).getByRole('region', RUN).querySelector('.used i').style.width)
+  );
 const LIVE = '[aria-live], [role="status"], [role="alert"], [role="timer"]';
 const status = () => screen.getByRole('status').textContent;
 const click = (name, inside = screen) => act(async () => fireEvent.click(inside.getByRole('button', { name })));
@@ -49,7 +68,15 @@ async function openSend({ people = PEOPLE, routes, unknownRuns } = {}) {
   const app = await openApp('/activity', {
     session: {
       [QUEUE_KEY]: queueOf(people),
-      [JOB_KEY]: { jobId: JOB, type: 'send', label: '', search: null, fromReview: true, batch: people, startedAt: Date.now() },
+      [JOB_KEY]: {
+        jobId: JOB,
+        type: 'send',
+        label: '',
+        search: null,
+        fromReview: true,
+        batch: people,
+        startedAt: Date.now(),
+      },
     },
     routes: { [`POST ${RESUME}`]: { ok: true }, [`POST ${STOP}`]: { ok: true }, ...routes },
     unknownRuns,
@@ -66,8 +93,10 @@ async function openSend({ people = PEOPLE, routes, unknownRuns } = {}) {
       await report(target, 'visiting');
       await report(target, state, errorReason);
     },
-    wait: (remainingSec, next) => app.emit('delay_tick', { remainingSec, totalDelaySec: 40, nextProfileName: next.name }),
-    finish: (message, extra) => app.emit('job_done', { type: 'send', status: 'completed', summary: {}, message, ...extra }),
+    wait: (remainingSec, next) =>
+      app.emit('delay_tick', { remainingSec, totalDelaySec: 40, nextProfileName: next.name }),
+    finish: (message, extra) =>
+      app.emit('job_done', { type: 'send', status: 'completed', summary: {}, message, ...extra }),
   };
 }
 
@@ -93,7 +122,10 @@ async function openFinishedSearch({ status: outcome = 'completed', message, foun
 test('a send shows who is being invited, then who is next and in how many seconds', async () => {
   const send = await openSend();
   heading('Sending 3 invites');
-  assert.deepEqual(names(), PEOPLE.map((p) => p.name));
+  assert.deepEqual(
+    names(),
+    PEOPLE.map((p) => p.name)
+  );
   rowOf(BRAM).getByText('Engineer');
 
   await send.visit(ASHA);
@@ -115,7 +147,12 @@ test('a send shows who is being invited, then who is next and in how many second
 });
 
 for (const { what, from, start, title } of [
-  { what: 'a send started from Review', from: '/review', start: () => click('Send 3 invites'), title: 'Sending 3 invites' },
+  {
+    what: 'a send started from Review',
+    from: '/review',
+    start: () => click('Send 3 invites'),
+    title: 'Sending 3 invites',
+  },
   {
     what: 'a search started from Search',
     from: '/search',
@@ -309,7 +346,11 @@ test('a failed search says why and can be started again with the same words', as
 });
 
 test('New search and Retry search ask before they clear people out of Review', async () => {
-  const app = await openFinishedSearch({ status: 'failed', message: 'LinkedIn did not load.', queue: queueOf([ASHA, BRAM], true) });
+  const app = await openFinishedSearch({
+    status: 'failed',
+    message: 'LinkedIn did not load.',
+    queue: queueOf([ASHA, BRAM], true),
+  });
   const saved = sessionStorage.getItem(QUEUE_KEY);
 
   await click('Retry search');

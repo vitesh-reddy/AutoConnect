@@ -58,7 +58,8 @@ function fetchSentence({ collected, target, page }) {
 
 function runSentence(run) {
   if (run.job.type === 'fetch') return fetchSentence(run.fetchProgress);
-  if (run.job.type === 'sync') return run.syncProgress ? syncProgressView(run.syncProgress).people : 'Opening the browser.';
+  if (run.job.type === 'sync')
+    return run.syncProgress ? syncProgressView(run.syncProgress).people : 'Opening the browser.';
   return sendTally(run);
 }
 
@@ -177,7 +178,8 @@ export default function ActivityPage() {
 
   const renderRunning = () => {
     const checking = syncProgress && syncProgressView(syncProgress);
-    const isFromReview = job.type === 'send' && run.activeBatchProfiles.some((person) => inReview.has(person.profileUrl));
+    const isFromReview =
+      job.type === 'send' && run.activeBatchProfiles.some((person) => inReview.has(person.profileUrl));
     return (
       <>
         <RunPanel
@@ -254,7 +256,9 @@ export default function ActivityPage() {
             <h2 ref={titleRef} tabIndex={-1}>
               {title}
             </h2>
-            <p>{hasStagedProfiles ? waitingText : 'Find people to invite, choose who gets one in Review, then send.'}</p>
+            <p>
+              {hasStagedProfiles ? waitingText : 'Find people to invite, choose who gets one in Review, then send.'}
+            </p>
           </div>
           <div className="line">
             <Link to={hasStagedProfiles ? '/review' : '/search'} className="b main">

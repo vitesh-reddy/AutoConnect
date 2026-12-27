@@ -9,9 +9,7 @@ export function normalizeLinkedInUrl(rawUrl) {
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
 
-  const candidate = trimmed.startsWith('/')
-    ? `https://www.linkedin.com${trimmed}`
-    : trimmed;
+  const candidate = trimmed.startsWith('/') ? `https://www.linkedin.com${trimmed}` : trimmed;
 
   let parsed;
   try {

@@ -44,7 +44,8 @@ const inviteDialog = (extra = '', onSend = `hit('SEND'); this.closest('[role=dia
     <button aria-label="Dismiss" onclick="hit('DISMISS'); this.closest('[role=dialog]').remove()">x</button></div>`;
 
 /** Connect button that opens the hidden dialog passed alongside it. */
-const connectButton = (name, onclick = `hit('CONNECT'); show('dlg')`) => button('Connect', onclick, `Invite ${name} to connect`);
+const connectButton = (name, onclick = `hit('CONNECT'); show('dlg')`) =>
+  button('Connect', onclick, `Invite ${name} to connect`);
 const hidden = (markup, id = 'dlg') => `<div id="${id}" hidden>${markup}</div>`;
 const moreMenu = (items) => ({
   trigger: button('More', `hit('MORE'); show('menu')`, 'More actions'),
@@ -56,7 +57,8 @@ const item = (label, what = label, aria = '') =>
 
 const hits = () =>
   fx.requests.filter((r) => r.includes('/__hit?')).map((r) => decodeURIComponent(r.split('/__hit?')[1]));
-const visits = () => fx.requests.filter((r) => !r.includes('/__hit?')).map((r) => decodeURIComponent(r.replace(ORIGIN, '')));
+const visits = () =>
+  fx.requests.filter((r) => !r.includes('/__hit?')).map((r) => decodeURIComponent(r.replace(ORIGIN, '')));
 
 const person = (slug, name = 'Asha Verma') => ({ profileUrl: `${ORIGIN}/in/${slug}`, name });
 
@@ -106,7 +108,9 @@ const UNAVAILABLE = failed('Connect button unavailable');
 
 describe('REQ-F09 profile states', () => {
   test('direct Connect button sends without a note', async () => {
-    const { row, result } = await sendOne(`<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden(inviteDialog())}`);
+    const { row, result } = await sendOne(
+      `<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden(inviteDialog())}`
+    );
     assert.deepEqual(row, SENT);
     assert.deepEqual(hits(), ['CONNECT', 'SEND']);
     assert.deepEqual(result, { status: 'completed', abortReason: null, sentCount: 1, failedCount: 0 });
@@ -121,15 +125,21 @@ describe('REQ-F09 profile states', () => {
 
   test('invite link opens the invite page and sends from there', async () => {
     fx.pages[INVITE_PATH] = html(`<main>${inviteDialog()}</main>`);
-    const { row } = await sendOne(`<main>${card('Asha Verma', `<a href="${INVITE_PATH}?vanityName=asha-verma"><span>Connect</span></a>`)}</main>`);
+    const { row } = await sendOne(
+      `<main>${card('Asha Verma', `<a href="${INVITE_PATH}?vanityName=asha-verma"><span>Connect</span></a>`)}</main>`
+    );
     assert.deepEqual(row, SENT);
     assert.deepEqual(hits(), ['SEND']);
     assert.deepEqual(visits(), ['/in/asha-verma', `${INVITE_PATH}?vanityName=asha-verma`]);
   });
 
   test('an invite page without a dialog around its buttons still sends', async () => {
-    fx.pages[INVITE_PATH] = html(`<main><p>Add a note?</p>${button('Send without a note', `hit('SEND'); this.remove()`)}</main>`);
-    const { row } = await sendOne(`<main>${card('Asha Verma', `<a href="${INVITE_PATH}?vanityName=asha-verma">Connect</a>`)}</main>`);
+    fx.pages[INVITE_PATH] = html(
+      `<main><p>Add a note?</p>${button('Send without a note', `hit('SEND'); this.remove()`)}</main>`
+    );
+    const { row } = await sendOne(
+      `<main>${card('Asha Verma', `<a href="${INVITE_PATH}?vanityName=asha-verma">Connect</a>`)}</main>`
+    );
     assert.deepEqual(row, SENT);
     assert.deepEqual(hits(), ['SEND']);
   });
@@ -202,7 +212,9 @@ describe('REQ-F09 profile states', () => {
   });
 
   test('an email demand is dismissed and recorded as failed', async () => {
-    const demand = inviteDialog('<p>To verify this member knows you, please enter their email to connect.</p><input type="email">');
+    const demand = inviteDialog(
+      '<p>To verify this member knows you, please enter their email to connect.</p><input type="email">'
+    );
     const { row } = await sendOne(`<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden(demand)}`);
     assert.deepEqual(row, failed('Email verification required'));
     assert.deepEqual(hits(), ['CONNECT', 'DISMISS']);
@@ -224,14 +236,28 @@ describe('REQ-F09 profile states', () => {
   });
 
   for (const [when, body] of [
-    ['on opening the profile', `<main>${card('Asha Verma', '')}</main><div role="dialog">You've reached the weekly invitation limit</div>`],
-    ['instead of the invite dialog', `<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden('<div role="dialog">You’ve reached the weekly invitation limit</div>')}`],
-    ['as a toast after Send', `<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden(inviteDialog('', `hit('SEND'); this.closest('[role=dialog]').remove(); setTimeout(() => add('<div role=alert>Weekly invitation limit reached</div>'), 20)`))}`],
+    [
+      'on opening the profile',
+      `<main>${card('Asha Verma', '')}</main><div role="dialog">You've reached the weekly invitation limit</div>`,
+    ],
+    [
+      'instead of the invite dialog',
+      `<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden('<div role="dialog">You’ve reached the weekly invitation limit</div>')}`,
+    ],
+    [
+      'as a toast after Send',
+      `<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden(inviteDialog('', `hit('SEND'); this.closest('[role=dialog]').remove(); setTimeout(() => add('<div role=alert>Weekly invitation limit reached</div>'), 20)`))}`,
+    ],
   ]) {
     test(`a weekly limit ${when} halts the run and leaves the profile unsent`, async () => {
       fx.pages['/in/asha-verma'] = html(body);
       const { result, saved, events } = await send([person('asha-verma'), person('ravi-iyer', 'Ravi Iyer')]);
-      assert.deepEqual(result, { status: 'rate_limited', abortReason: 'Weekly invitation limit reached', sentCount: 0, failedCount: 0 });
+      assert.deepEqual(result, {
+        status: 'rate_limited',
+        abortReason: 'Weekly invitation limit reached',
+        sentCount: 0,
+        failedCount: 0,
+      });
       assert.deepEqual(saved, []);
       assert.ok(!visits().includes('/in/ravi-iyer'));
       assert.equal(events.at(-1).state, 'failed');
@@ -239,23 +265,52 @@ describe('REQ-F09 profile states', () => {
   }
 
   // It covers the page, so nothing under it can be clicked until it is closed.
-  const nearLimit = (then = '', close = `<button aria-label="Dismiss" onclick="hit('DISMISS'); this.closest('[role=dialog]').remove(); ${then}">x</button>`) =>
+  const nearLimit = (
+    then = '',
+    close = `<button aria-label="Dismiss" onclick="hit('DISMISS'); this.closest('[role=dialog]').remove(); ${then}">x</button>`
+  ) =>
     `<div role="dialog" id="near" style="position:fixed;inset:0;background:#fff"><h2>You’re close to the weekly invitation limit</h2>${close}</div>`;
   const gotIt = button('Got it', `hit('DISMISS'); this.closest('[role=dialog]').remove()`);
   const openBoth = `hit('CONNECT'); show('dlg'); show('warn')`;
   const flip = `hit('CONNECT'); this.outerHTML = '<button>Pending</button>'; show('warn')`;
   for (const [when, body, expected] of [
-    ['on opening the profile', (name) => `<main>${card(name, connectButton(name))}</main>${nearLimit()}${hidden(inviteDialog())}`, ['DISMISS', 'CONNECT', 'SEND']],
-    ['before the invite dialog', (name) => `<main>${card(name, connectButton(name, `hit('CONNECT'); show('warn')`))}</main>${hidden(nearLimit(`show('dlg')`), 'warn')}${hidden(inviteDialog())}`, ['CONNECT', 'DISMISS', 'SEND']],
-    ['over the invite dialog', (name) => `<main>${card(name, connectButton(name, openBoth))}</main>${hidden(inviteDialog())}${hidden(nearLimit(), 'warn')}`, ['CONNECT', 'DISMISS', 'SEND']],
-    ['with only a "Got it" button', (name) => `<main>${card(name, connectButton(name, openBoth))}</main>${hidden(inviteDialog())}${hidden(nearLimit('', gotIt), 'warn')}`, ['CONNECT', 'DISMISS', 'SEND']],
-    ['after a Connect that sent directly', (name) => `<main>${card(name, connectButton(name, flip))}</main>${hidden(nearLimit(), 'warn')}`, ['CONNECT', 'DISMISS']],
+    [
+      'on opening the profile',
+      (name) => `<main>${card(name, connectButton(name))}</main>${nearLimit()}${hidden(inviteDialog())}`,
+      ['DISMISS', 'CONNECT', 'SEND'],
+    ],
+    [
+      'before the invite dialog',
+      (name) =>
+        `<main>${card(name, connectButton(name, `hit('CONNECT'); show('warn')`))}</main>${hidden(nearLimit(`show('dlg')`), 'warn')}${hidden(inviteDialog())}`,
+      ['CONNECT', 'DISMISS', 'SEND'],
+    ],
+    [
+      'over the invite dialog',
+      (name) =>
+        `<main>${card(name, connectButton(name, openBoth))}</main>${hidden(inviteDialog())}${hidden(nearLimit(), 'warn')}`,
+      ['CONNECT', 'DISMISS', 'SEND'],
+    ],
+    [
+      'with only a "Got it" button',
+      (name) =>
+        `<main>${card(name, connectButton(name, openBoth))}</main>${hidden(inviteDialog())}${hidden(nearLimit('', gotIt), 'warn')}`,
+      ['CONNECT', 'DISMISS', 'SEND'],
+    ],
+    [
+      'after a Connect that sent directly',
+      (name) => `<main>${card(name, connectButton(name, flip))}</main>${hidden(nearLimit(), 'warn')}`,
+      ['CONNECT', 'DISMISS'],
+    ],
   ]) {
     test(`a warning ${when} that the limit is near is closed, and everyone is still invited`, async () => {
       fx.pages['/in/asha-verma'] = html(body('Asha Verma'));
       fx.pages['/in/ravi-iyer'] = html(body('Ravi Iyer'));
       const { result, saved } = await send([person('asha-verma'), person('ravi-iyer', 'Ravi Iyer')]);
-      assert.deepEqual(saved, [{ slug: 'asha-verma', ...SENT }, { slug: 'ravi-iyer', ...SENT }]);
+      assert.deepEqual(saved, [
+        { slug: 'asha-verma', ...SENT },
+        { slug: 'ravi-iyer', ...SENT },
+      ]);
       assert.deepEqual(hits(), [...expected, ...expected]);
       assert.deepEqual(result, { status: 'completed', abortReason: null, sentCount: 2, failedCount: 0 });
     });
@@ -279,8 +334,12 @@ describe('REQ-F09 profile states', () => {
   });
 
   test('a weekly limit shown as the whole invite page halts the run', async () => {
-    fx.pages[INVITE_PATH] = html('<main><section><h1>You have reached the weekly invitation limit</h1></section></main>');
-    const { result, saved } = await sendOne(`<main>${card('Asha Verma', `<a href="${INVITE_PATH}?vanityName=asha-verma">Connect</a>`)}</main>`);
+    fx.pages[INVITE_PATH] = html(
+      '<main><section><h1>You have reached the weekly invitation limit</h1></section></main>'
+    );
+    const { result, saved } = await sendOne(
+      `<main>${card('Asha Verma', `<a href="${INVITE_PATH}?vanityName=asha-verma">Connect</a>`)}</main>`
+    );
     assert.equal(result.status, 'rate_limited');
     assert.deepEqual(saved, []);
   });
@@ -293,11 +352,20 @@ describe('only the target can be invited', () => {
 
   for (const [what, body] of [
     ['invite link in another section', `<main>${own}${stranger(strangerLink)}</main>`],
-    ['labelled button in another section', `<main>${own}${stranger(connectButton('Nila Rao', `hit('STRANGER')`))}</main>`],
+    [
+      'labelled button in another section',
+      `<main>${own}${stranger(connectButton('Nila Rao', `hit('STRANGER')`))}</main>`,
+    ],
     ['unlabelled button in another section', `<main>${own}${stranger(button('Connect', `hit('STRANGER')`))}</main>`],
-    ['button in a section nested in the top card', `<main><section><h1>Asha Verma</h1>${button('Follow')}${stranger(button('Connect', `hit('STRANGER')`))}</section></main>`],
+    [
+      'button in a section nested in the top card',
+      `<main><section><h1>Asha Verma</h1>${button('Follow')}${stranger(button('Connect', `hit('STRANGER')`))}</section></main>`,
+    ],
     ['button when the page has no top card', `<main>${stranger(button('Connect', `hit('STRANGER')`))}</main>`],
-    ['slug that merely starts with the target slug', `<main>${own}${stranger(`<a href="${INVITE_PATH}?vanityName=asha-verma-2">Connect</a>`)}</main>`],
+    [
+      'slug that merely starts with the target slug',
+      `<main>${own}${stranger(`<a href="${INVITE_PATH}?vanityName=asha-verma-2">Connect</a>`)}</main>`,
+    ],
   ]) {
     test(`a stranger's ${what} is never used`, async () => {
       fx.pages[INVITE_PATH] = html(`<main>${inviteDialog()}</main>`);
@@ -321,7 +389,9 @@ describe('only the target can be invited', () => {
 
   test('the vanityName comparison ignores case and percent-encoding', async () => {
     fx.pages[INVITE_PATH] = html(`<main>${inviteDialog()}</main>`);
-    fx.pages['/in/zoë-lind'] = html(`<main>${card('Zoë Lind', `<a href="${INVITE_PATH}?vanityName=Zo%C3%AB-Lind">Connect</a>`)}</main>`);
+    fx.pages['/in/zoë-lind'] = html(
+      `<main>${card('Zoë Lind', `<a href="${INVITE_PATH}?vanityName=Zo%C3%AB-Lind">Connect</a>`)}</main>`
+    );
     const { saved } = await send([person('zoë-lind', 'Zoë Lind')]);
     assert.deepEqual(saved, [{ slug: 'zoë-lind', ...SENT }]);
     assert.equal(visits().filter((v) => v.startsWith('/in/')).length, 1, 'non-ASCII profiles load once');
@@ -358,7 +428,9 @@ describe('only the target can be invited', () => {
 describe('what counts as evidence', () => {
   test('Message without a connection (Open Profile, InMail) is not a connection', async () => {
     const more = moreMenu(item('Report / Block'));
-    const { row } = await sendOne(`<main>${card('Asha Verma', button('Message', '', 'Message Asha Verma') + more.trigger)}</main>${more.menu}`);
+    const { row } = await sendOne(
+      `<main>${card('Asha Verma', button('Message', '', 'Message Asha Verma') + more.trigger)}</main>${more.menu}`
+    );
     assert.deepEqual(row, UNAVAILABLE);
   });
 
@@ -366,7 +438,9 @@ describe('what counts as evidence', () => {
     <div class="msg-overlay-conversation-bubble" role="dialog">I reached the weekly invitation limit, lol ${button('Send', `hit('CHAT SEND')`)}</div>`;
 
   test('words in posts and chats neither halt the run nor fail the profile', async () => {
-    const { row, result } = await sendOne(`<main>${card('Asha Verma', connectButton('Asha Verma'))}${posts}</main>${hidden(inviteDialog())}`);
+    const { row, result } = await sendOne(
+      `<main>${card('Asha Verma', connectButton('Asha Verma'))}${posts}</main>${hidden(inviteDialog())}`
+    );
     assert.deepEqual(row, SENT);
     assert.equal(result.status, 'completed');
     assert.deepEqual(hits(), ['CONNECT', 'SEND']);
@@ -374,7 +448,9 @@ describe('what counts as evidence', () => {
 
   test('posts behind the invite page and a chat Send button are ignored', async () => {
     fx.pages[INVITE_PATH] = html(`<main>${card('Asha Verma', '')}${posts}</main>`);
-    const { row, result } = await sendOne(`<main>${card('Asha Verma', `<a href="${INVITE_PATH}?vanityName=asha-verma">Connect</a>`)}</main>`);
+    const { row, result } = await sendOne(
+      `<main>${card('Asha Verma', `<a href="${INVITE_PATH}?vanityName=asha-verma">Connect</a>`)}</main>`
+    );
     assert.equal(result.status, 'completed');
     assert.deepEqual(row, failed('Invitation modal did not appear'));
     assert.deepEqual(hits(), []);
@@ -382,7 +458,9 @@ describe('what counts as evidence', () => {
 
   test('a dialog that was already open is not taken for the invite dialog', async () => {
     const share = `<div role="dialog">Share this profile ${button('Send', `hit('SHARE SEND')`)}</div>`;
-    const { row } = await sendOne(`${share}<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden(inviteDialog())}`);
+    const { row } = await sendOne(
+      `${share}<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden(inviteDialog())}`
+    );
     assert.deepEqual(row, SENT);
     assert.deepEqual(hits(), ['CONNECT', 'SEND']);
   });
@@ -390,21 +468,45 @@ describe('what counts as evidence', () => {
   test('an invite link that ends up elsewhere is a failure', async () => {
     fx.pages[INVITE_PATH] = html(`<script>location.replace('/feed/')</script>`);
     fx.pages['/feed/'] = html(`<main>${button('Send', `hit('FEED SEND')`)}</main>`);
-    const { row } = await sendOne(`<main>${card('Asha Verma', `<a href="${INVITE_PATH}?vanityName=asha-verma">Connect</a>`)}</main>`);
+    const { row } = await sendOne(
+      `<main>${card('Asha Verma', `<a href="${INVITE_PATH}?vanityName=asha-verma">Connect</a>`)}</main>`
+    );
     assert.deepEqual(row, failed('LinkedIn did not open the invitation page'));
     assert.deepEqual(hits(), []);
   });
 
   for (const [what, onSend, expected] of [
-    ['an error toast', `hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=alert>Something went wrong. Please try again.</div>')`, failed('LinkedIn could not send the invitation')],
-    ['a "not sent" toast', `hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=alert>Invitation not sent to Asha Verma. You can resend an invitation 3 weeks after withdrawing it.</div>')`, failed('LinkedIn could not send the invitation')],
-    ['an email demand', `hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=dialog>Please enter their email to connect</div>')`, failed('Email verification required')],
+    [
+      'an error toast',
+      `hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=alert>Something went wrong. Please try again.</div>')`,
+      failed('LinkedIn could not send the invitation'),
+    ],
+    [
+      'a "not sent" toast',
+      `hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=alert>Invitation not sent to Asha Verma. You can resend an invitation 3 weeks after withdrawing it.</div>')`,
+      failed('LinkedIn could not send the invitation'),
+    ],
+    [
+      'an email demand',
+      `hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=dialog>Please enter their email to connect</div>')`,
+      failed('Email verification required'),
+    ],
     ['a dialog that never closes', `hit('SEND')`, MAYBE_SENT],
-    ['a warning that the limit is near', `hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=alert>You’re approaching the weekly invitation limit.</div>')`, SENT],
-    ['a confirmation toast while the dialog stays', `hit('SEND'); add('<div role=alert>Your invitation has been sent</div>')`, SENT],
+    [
+      'a warning that the limit is near',
+      `hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=alert>You’re approaching the weekly invitation limit.</div>')`,
+      SENT,
+    ],
+    [
+      'a confirmation toast while the dialog stays',
+      `hit('SEND'); add('<div role=alert>Your invitation has been sent</div>')`,
+      SENT,
+    ],
   ]) {
     test(`after Send, ${what} is recorded as ${expected.state}`, async () => {
-      const { row } = await sendOne(`<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden(inviteDialog('', onSend))}`);
+      const { row } = await sendOne(
+        `<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden(inviteDialog('', onSend))}`
+      );
       assert.deepEqual(row, expected);
     });
   }
@@ -418,14 +520,20 @@ describe('interruptions', () => {
     ['browser exits', (own) => own.browser.close()],
   ]) {
     test(`when the ${what} mid-run, untried profiles are not recorded as failed`, async () => {
-      const own = await launchFixtureBrowser({ '/in/asha-verma': ready('Asha Verma'), '/in/ravi-iyer': ready('Ravi Iyer') });
+      const own = await launchFixtureBrowser({
+        '/in/asha-verma': ready('Asha Verma'),
+        '/in/ravi-iyer': ready('Ravi Iyer'),
+      });
       try {
-        const { result, saved } = await send([person('asha-verma'), person('ravi-iyer', 'Ravi Iyer'), person('nila-rao', 'Nila Rao')], {
-          page: own.page,
-          onEmit: (name, data) => {
-            if (data.name === 'Ravi Iyer' && data.state === 'visiting') close(own);
-          },
-        });
+        const { result, saved } = await send(
+          [person('asha-verma'), person('ravi-iyer', 'Ravi Iyer'), person('nila-rao', 'Nila Rao')],
+          {
+            page: own.page,
+            onEmit: (name, data) => {
+              if (data.name === 'Ravi Iyer' && data.state === 'visiting') close(own);
+            },
+          }
+        );
         assert.deepEqual(result, {
           status: 'aborted',
           abortReason: 'The browser window was closed before the run finished',
@@ -448,7 +556,9 @@ describe('interruptions', () => {
     fx.pages['/in/asha-verma'] = () =>
       challenged
         ? ready('Asha Verma')
-        : html(`<main>${card('Asha Verma', connectButton('Asha Verma', `location.href='/checkpoint/challenge/'`))}</main>`);
+        : html(
+            `<main>${card('Asha Verma', connectButton('Asha Verma', `location.href='/checkpoint/challenge/'`))}</main>`
+          );
     const { saved, pauses } = await send([person('asha-verma')], {
       onPause: async () => {
         challenged = true;
@@ -466,7 +576,9 @@ describe('interruptions', () => {
     fx.pages['/in/asha-verma'] = () =>
       sent
         ? html(`<main>${card('Asha Verma', button('Pending'))}</main>`)
-        : html(`<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden(inviteDialog('', `location.href='/checkpoint/challenge/'`))}`);
+        : html(
+            `<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden(inviteDialog('', `location.href='/checkpoint/challenge/'`))}`
+          );
     const { saved, result } = await send([person('asha-verma')], {
       onPause: async () => {
         sent = true;
@@ -480,7 +592,8 @@ describe('interruptions', () => {
   describe('a run that breaks off after Send was clicked (ADR-007)', () => {
     const TWO = [person('asha-verma'), person('ravi-iyer', 'Ravi Iyer')];
     const TO_CHECKPOINT = `hit('SEND'); location.href='/checkpoint/challenge/'`;
-    const afterSend = (onSend) => html(`<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden(inviteDialog('', onSend))}`);
+    const afterSend = (onSend) =>
+      html(`<main>${card('Asha Verma', connectButton('Asha Verma'))}</main>${hidden(inviteDialog('', onSend))}`);
     const abortError = () => Object.assign(new Error('Aborted'), { name: 'AbortError' });
     const stopAtPause = (stop) => async () => {
       stop.abort();
@@ -494,7 +607,10 @@ describe('interruptions', () => {
     test('Stop during a checkpoint saves the invite as possibly sent, and nobody else', async () => {
       const stop = new AbortController();
       fx.pages['/in/asha-verma'] = afterSend(TO_CHECKPOINT);
-      const { result, saved, unconfirmed, events } = await send(TWO, { signal: stop.signal, onPause: stopAtPause(stop) });
+      const { result, saved, unconfirmed, events } = await send(TWO, {
+        signal: stop.signal,
+        onPause: stopAtPause(stop),
+      });
       assert.deepEqual(hits(), ['CONNECT', 'SEND']);
       assert.deepEqual(saved, [{ slug: 'asha-verma', ...MAYBE_SENT }]);
       assert.deepEqual(unconfirmed, ['Asha Verma']);
@@ -521,7 +637,10 @@ describe('interruptions', () => {
         const { result, saved, unconfirmed } = await run;
         assert.deepEqual(saved, [{ slug: 'asha-verma', ...MAYBE_SENT }]);
         assert.deepEqual(unconfirmed, ['Asha Verma']);
-        assert.deepEqual([result.status, result.abortReason], ['aborted', 'The browser window was closed before the run finished']);
+        assert.deepEqual(
+          [result.status, result.abortReason],
+          ['aborted', 'The browser window was closed before the run finished']
+        );
       } finally {
         await own.close();
       }
@@ -530,7 +649,8 @@ describe('interruptions', () => {
     test('a window closed while the Send button is still covered saves nobody', async () => {
       const cover = '<div style="position:fixed;inset:0"></div>';
       const own = await launchFixtureBrowser({
-        '/in/asha-verma': html(`<main>${card('Asha Verma', connectButton('Asha Verma', `hit('CONNECT'); show('dlg'); show('cover')`))}</main>
+        '/in/asha-verma':
+          html(`<main>${card('Asha Verma', connectButton('Asha Verma', `hit('CONNECT'); show('dlg'); show('cover')`))}</main>
           ${hidden(inviteDialog())}${hidden(cover, 'cover')}`),
       });
       try {
@@ -564,7 +684,10 @@ describe('interruptions', () => {
             },
             onSave: ({ state }) => state === 'failed' && !second && fx.page.waitForURL(/^chrome-error:/),
           });
-          assert.deepEqual(saved, [{ slug: 'asha-verma', ...MAYBE_SENT }, { slug: 'ravi-iyer', ...SENT }]);
+          assert.deepEqual(saved, [
+            { slug: 'asha-verma', ...MAYBE_SENT },
+            { slug: 'ravi-iyer', ...SENT },
+          ]);
           assert.deepEqual(unconfirmed, ['Asha Verma']);
           assert.deepEqual(result, { status: 'completed', abortReason: null, sentCount: 1, failedCount: 1 });
         } finally {
@@ -628,7 +751,9 @@ describe('interruptions', () => {
       fx.pages['/in/asha-verma'] = afterSend(TO_CHECKPOINT);
       const { saved, unconfirmed } = await send([person('asha-verma')], {
         onPause: async () => {
-          fx.pages['/in/asha-verma'] = afterSend(`hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=alert>Invitation not sent</div>')`);
+          fx.pages['/in/asha-verma'] = afterSend(
+            `hit('SEND'); this.closest('[role=dialog]').remove(); add('<div role=alert>Invitation not sent</div>')`
+          );
           await fx.page.goto(`${ORIGIN}/feed/`);
         },
       });
@@ -640,7 +765,8 @@ describe('interruptions', () => {
   test('signing in when a profile is opened leads back to that profile', async () => {
     let signedIn = false;
     Object.assign(fx.pages, { '/login': html('<main>Sign in</main>'), '/feed/': html('<main>Feed</main>') });
-    fx.pages['/in/asha-verma'] = () => (signedIn ? ready('Asha Verma') : html(`<script>location.replace('/login')</script>`));
+    fx.pages['/in/asha-verma'] = () =>
+      signedIn ? ready('Asha Verma') : html(`<script>location.replace('/login')</script>`);
     const { saved, pauses } = await send([person('asha-verma')], {
       onPause: async () => {
         signedIn = true;
@@ -699,7 +825,10 @@ describe('interruptions', () => {
     );
     const waits = events.filter((e) => e.name === 'delay_tick');
     const before = (name) => waits.filter((e) => e.nextProfileName === name);
-    assert.deepEqual(before('Ravi Iyer').map((e) => e.remainingSec), [7, 6, 5, 4, 3, 2, 1]);
+    assert.deepEqual(
+      before('Ravi Iyer').map((e) => e.remainingSec),
+      [7, 6, 5, 4, 3, 2, 1]
+    );
     const [short] = before('Nila Rao');
     assert.ok(short.totalDelaySec >= 2 && short.totalDelaySec <= 4, `waited ${short.totalDelaySec}s`);
   });
@@ -707,11 +836,14 @@ describe('interruptions', () => {
   test('if an outcome cannot be saved the run stops and keeps its counts', async () => {
     fx.pages['/in/asha-verma'] = ready('Asha Verma');
     fx.pages['/in/ravi-iyer'] = ready('Ravi Iyer');
-    const { result } = await send([person('asha-verma'), person('ravi-iyer', 'Ravi Iyer'), person('nila-rao', 'Nila Rao')], {
-      onSave: async ({ profile }) => {
-        if (profile.name === 'Ravi Iyer') throw new Error('connection lost');
-      },
-    });
+    const { result } = await send(
+      [person('asha-verma'), person('ravi-iyer', 'Ravi Iyer'), person('nila-rao', 'Nila Rao')],
+      {
+        onSave: async ({ profile }) => {
+          if (profile.name === 'Ravi Iyer') throw new Error('connection lost');
+        },
+      }
+    );
     assert.equal(result.status, 'failed');
     assert.match(result.abortReason, /Ravi Iyer.*could not be saved: connection lost/);
     assert.equal(result.sentCount, 2);

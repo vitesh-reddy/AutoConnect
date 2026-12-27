@@ -13,7 +13,10 @@ import { api } from '../src/api/client.js';
 
 const person = (n) => `https://www.linkedin.com/in/fixture-${n}`;
 const progress = (stage, read, settled, total = 5) => ['sync_progress', { stage, read, settled, total }];
-const result = (n, state) => ['sync_result', { profileId: `id-${n}`, profileUrl: person(n), name: `Fixture ${n}`, state, acceptedAt: null }];
+const result = (n, state) => [
+  'sync_result',
+  { profileId: `id-${n}`, profileUrl: person(n), name: `Fixture ${n}`, state, acceptedAt: null },
+];
 const DONE = ['job_done', { type: 'sync', status: 'completed', summary: { totalCount: 5 }, message: 'Sync finished.' }];
 const play = (events, view = EMPTY_JOB_VIEW) =>
   events.reduce((acc, [name, payload]) => reduceJobEvent(acc, name, payload), view);
@@ -117,7 +120,10 @@ test('the client starts a sync and asks for a list page in the way the server ex
   const calls = [];
   globalThis.fetch = async (url, options = {}) => {
     calls.push([options.method || 'GET', url]);
-    return new Response(JSON.stringify({ jobId: 'job_9' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ jobId: 'job_9' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
   };
   await api.startSync();
   await api.listConnections();

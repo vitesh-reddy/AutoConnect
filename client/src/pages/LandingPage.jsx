@@ -40,7 +40,10 @@ function nextStep({ job, reviewData }) {
     return {
       path: '/review',
       label: 'Continue review',
-      why: count > 0 ? `${countOf(count, 'person is', 'people are')} waiting for your choice.` : 'Your last search is still open.',
+      why:
+        count > 0
+          ? `${countOf(count, 'person is', 'people are')} waiting for your choice.`
+          : 'Your last search is still open.',
     };
   }
   return { path: '/search', label: 'Find people' };
@@ -51,7 +54,8 @@ export default function LandingPage() {
   const { isMenuOpen, openMenu } = useOutletContext();
   const { dailyCount, isCountKnown, dark, toggleTheme, runConfig } = workbench;
   const next = nextStep(workbench);
-  const other = next.path === '/search' ? { path: '/guide', label: 'Read the guide' } : { path: '/search', label: 'Find people' };
+  const other =
+    next.path === '/search' ? { path: '/guide', label: 'Read the guide' } : { path: '/search', label: 'Find people' };
 
   return (
     <>
@@ -76,8 +80,8 @@ export default function LandingPage() {
           <div>
             <h1>You choose who to invite. AutoConnect does the clicking.</h1>
             <p className="lead">
-              Find people on LinkedIn by company, location and role. Mark the ones you want to know, and their invites go
-              out one at a time in a browser window you can watch.
+              Find people on LinkedIn by company, location and role. Mark the ones you want to know, and their invites
+              go out one at a time in a browser window you can watch.
             </p>
             <div className="line">
               <Link className="b main big" to={next.path}>
@@ -119,7 +123,10 @@ export default function LandingPage() {
         <dl>
           <div>
             <dt>Nothing goes out by itself</dt>
-            <dd>Review shows you everyone first. Invites go out only when you press Send, and only to the people you left on Send.</dd>
+            <dd>
+              Review shows you everyone first. Invites go out only when you press Send, and only to the people you left
+              on Send.
+            </dd>
           </div>
           <div>
             <dt>Only invites</dt>
@@ -128,8 +135,8 @@ export default function LandingPage() {
           <div>
             <dt>A daily limit you set</dt>
             <dd>
-              The app asks you before it goes over {countOf(dailyCount.dailySoftLimit, 'invite')} in 24 hours. LinkedIn does
-              not allow automated tools and can restrict an account, so keep the number low.
+              The app asks you before it goes over {countOf(dailyCount.dailySoftLimit, 'invite')} in 24 hours. LinkedIn
+              does not allow automated tools and can restrict an account, so keep the number low.
             </dd>
           </div>
           <div>

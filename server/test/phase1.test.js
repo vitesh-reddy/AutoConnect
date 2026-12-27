@@ -14,10 +14,7 @@ test('normalizeLinkedInUrl canonicalizes valid profiles and rejects non-profiles
     normalizeLinkedInUrl('https://in.linkedin.com/in/Jane-Doe-123/?miniProfileUrn=urn%3Ali'),
     'https://www.linkedin.com/in/jane-doe-123'
   );
-  assert.equal(
-    normalizeLinkedInUrl('/in/john-smith/overlay/contact-info/'),
-    'https://www.linkedin.com/in/john-smith'
-  );
+  assert.equal(normalizeLinkedInUrl('/in/john-smith/overlay/contact-info/'), 'https://www.linkedin.com/in/john-smith');
   assert.equal(
     normalizeLinkedInUrl('https://www.linkedin.com/in/alice%2Dbob/#section'),
     'https://www.linkedin.com/in/alice-bob'
@@ -26,7 +23,10 @@ test('normalizeLinkedInUrl canonicalizes valid profiles and rejects non-profiles
   assert.equal(normalizeLinkedInUrl('https://www.linkedin.com/company/google/'), null);
   assert.equal(normalizeLinkedInUrl('https://example.com/in/someone'), null);
   assert.equal(normalizeLinkedInUrl('ftp://www.linkedin.com/in/someone'), null);
-  assert.equal(normalizeLinkedInUrl('https://www.linkedin.com/in/bad%E0%A4%A'), 'https://www.linkedin.com/in/bad%e0%a4%a');
+  assert.equal(
+    normalizeLinkedInUrl('https://www.linkedin.com/in/bad%E0%A4%A'),
+    'https://www.linkedin.com/in/bad%e0%a4%a'
+  );
   assert.equal(normalizeLinkedInUrl(''), null);
   assert.equal(normalizeLinkedInUrl(null), null);
 });
@@ -72,11 +72,18 @@ test('parseLegacySentProfiles imports only Live Request Sent rows and handles ed
 });
 
 test('a legacy row with no readable date is imported without one, so it does not count as sent today', () => {
-  const row = (slug, date) => `| ${slug} | Dev | N/A | [Profile](https://www.linkedin.com/in/${slug}) | Live Request Sent | ${date} |`;
-  const records = parseLegacySentProfiles([row('dated', '2026-12-01T10:00:00.000Z'), row('undated', 'yesterday-ish'), row('blank', '')].join('\n'));
+  const row = (slug, date) =>
+    `| ${slug} | Dev | N/A | [Profile](https://www.linkedin.com/in/${slug}) | Live Request Sent | ${date} |`;
+  const records = parseLegacySentProfiles(
+    [row('dated', '2026-12-01T10:00:00.000Z'), row('undated', 'yesterday-ish'), row('blank', '')].join('\n')
+  );
   assert.deepEqual(
     records.map((r) => [r.name, r.status, r.sentAt]),
-    [['dated', 'sent', new Date('2026-12-01T10:00:00.000Z')], ['undated', 'sent', null], ['blank', 'sent', null]]
+    [
+      ['dated', 'sent', new Date('2026-12-01T10:00:00.000Z')],
+      ['undated', 'sent', null],
+      ['blank', 'sent', null],
+    ]
   );
 });
 

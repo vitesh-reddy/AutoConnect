@@ -95,10 +95,10 @@ export default function SearchPage() {
 
   const settingsDirty = Boolean(
     settings &&
-      (Number(runConfig.maxFetch) !== settings.defaultMaxFetch ||
-        Number(runConfig.minDelaySec) !== settings.minDelaySec ||
-        Number(runConfig.maxDelaySec) !== settings.maxDelaySec ||
-        Number(runConfig.dailySoftLimit) !== settings.dailySoftLimit)
+    (Number(runConfig.maxFetch) !== settings.defaultMaxFetch ||
+      Number(runConfig.minDelaySec) !== settings.minDelaySec ||
+      Number(runConfig.maxDelaySec) !== settings.maxDelaySec ||
+      Number(runConfig.dailySoftLimit) !== settings.dailySoftLimit)
   );
 
   const recentUniqueSearches = useMemo(() => {
@@ -118,9 +118,7 @@ export default function SearchPage() {
   const executeFetch = async () => {
     setConfirmReplaceOpen(false);
     const maxFetchNum = Number(runConfig.maxFetch);
-    const activeCount = [searchDraft.company, searchDraft.location, searchDraft.role].filter((v) =>
-      v.trim()
-    ).length;
+    const activeCount = [searchDraft.company, searchDraft.location, searchDraft.role].filter((v) => v.trim()).length;
     const derivedMode =
       activeCount <= 1
         ? 'AND'
@@ -221,7 +219,8 @@ export default function SearchPage() {
     const check = () =>
       setSettingsError(maxFetchError(runConfigRef.current.maxFetch) || sendSettingsError(runConfigRef.current));
     // A press elsewhere is finished first, or the message would move the pressed button away from under the pointer.
-    if (document.querySelector(':active')) window.addEventListener('pointerup', () => setTimeout(check), { once: true });
+    if (document.querySelector(':active'))
+      window.addEventListener('pointerup', () => setTimeout(check), { once: true });
     else check();
   };
   const setSetting = (field) => (e) => setRunConfig((prev) => ({ ...prev, [field]: e.target.value }));

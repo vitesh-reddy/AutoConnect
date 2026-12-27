@@ -21,7 +21,11 @@ test('every contents link leads to the section that it names', async () => {
     assert.equal(flat(first), flat(link));
   }
   const listed = links.map(flat);
-  assert.deepEqual(headings.map(flat).filter((title) => !listed.includes(title)), [], 'every section is listed in the contents');
+  assert.deepEqual(
+    headings.map(flat).filter((title) => !listed.includes(title)),
+    [],
+    'every section is listed in the contents'
+  );
 });
 
 test('the text links to the pages that it explains', async () => {
@@ -52,7 +56,8 @@ test('the Guide says that a sync changes nothing on LinkedIn, and that it still 
 test('the Guide is about using the app, not about setting it up', async () => {
   await openApp('/guide');
   const text = flat(screen.getByRole('main'));
-  for (const word of [/\bnpm\b/i, /\.env\b/i, /\bNode(\.?js)?\b/i, /\bAtlas\b/i, /\bMongoDB\b/i]) assert.doesNotMatch(text, word);
+  for (const word of [/\bnpm\b/i, /\.env\b/i, /\bNode(\.?js)?\b/i, /\bAtlas\b/i, /\bMongoDB\b/i])
+    assert.doesNotMatch(text, word);
 });
 
 test('every option that the Guide explains has the same name on Search', async () => {

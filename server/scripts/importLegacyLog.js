@@ -49,7 +49,10 @@ export function parseLegacySentProfiles(content) {
   const byUrl = new Map();
 
   for (const row of rows) {
-    const cols = row.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim());
+    const cols = row
+      .split(/(?<!\\)\|/)
+      .slice(1, -1)
+      .map((c) => c.trim());
     if (cols.length < 6) continue;
 
     const [nameRaw, headlineRaw, locationRaw, profileCell, status, timestampRaw] = cols;

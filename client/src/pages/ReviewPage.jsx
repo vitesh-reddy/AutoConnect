@@ -20,7 +20,12 @@ const DECISIONS = [
   { value: 'later', label: 'Later' },
   { value: 'skip', label: 'Skip' },
 ];
-const NOBODY = { all: 'Nobody here', send: 'Nobody is set to Send', later: 'Nobody is set to Later', skip: 'Nobody is set to Skip' };
+const NOBODY = {
+  all: 'Nobody here',
+  send: 'Nobody is set to Send',
+  later: 'Nobody is set to Later',
+  skip: 'Nobody is set to Skip',
+};
 
 const NO_PEOPLE = [];
 
@@ -353,7 +358,11 @@ export default function ReviewPage() {
             Number.isFinite(sendingMinutes) &&
             `Sending takes about ${countOf(sendingMinutes, 'minute')}.`}
           {hiddenSends > 0 && (
-            <b> {hiddenSends === 1 ? '1 of these invites goes' : `${hiddenSends} of these invites go`} to people your filter hides.</b>
+            <b>
+              {' '}
+              {hiddenSends === 1 ? '1 of these invites goes' : `${hiddenSends} of these invites go`} to people your
+              filter hides.
+            </b>
           )}
         </p>
       </div>
@@ -400,10 +409,20 @@ export default function ReviewPage() {
             onChange={(e) => setSearchText(e.target.value)}
           />
           <div className="line push" style={{ '--gap': '8px' }}>
-            <button type="button" className="b" disabled={startingSend || notSkipped === 0} onClick={() => bulkSet('send')}>
+            <button
+              type="button"
+              className="b"
+              disabled={startingSend || notSkipped === 0}
+              onClick={() => bulkSet('send')}
+            >
               {bulkLabel(notSkipped, 'Send')}
             </button>
-            <button type="button" className="b" disabled={startingSend || rows.length === 0} onClick={() => bulkSet('later')}>
+            <button
+              type="button"
+              className="b"
+              disabled={startingSend || rows.length === 0}
+              onClick={() => bulkSet('later')}
+            >
               {bulkLabel(rows.length, 'Later')}
             </button>
           </div>
@@ -441,7 +460,9 @@ export default function ReviewPage() {
                 ? `${rows.length} of ${countOf(allPool.length, 'person', 'people')}`
                 : countOf(rows.length, 'person', 'people')
             }
-            filters={searchText.trim() ? [{ label: 'Search', value: `“${searchText.trim()}”`, onRemove: clearSearch }] : []}
+            filters={
+              searchText.trim() ? [{ label: 'Search', value: `“${searchText.trim()}”`, onRemove: clearSearch }] : []
+            }
             onClear={clearSearch}
           />
         )}

@@ -51,7 +51,13 @@ async function startGate(uri) {
   });
   await new Promise((resolve) => gate.listen(0, '127.0.0.1', resolve));
   target.port = String(gate.address().port);
-  return { uri: target.href, open: () => { state.open = true; }, close: () => gate.close() };
+  return {
+    uri: target.href,
+    open: () => {
+      state.open = true;
+    },
+    close: () => gate.close(),
+  };
 }
 
 test('a failed first connection never shows the password, and Retry recovers once the database is up', async (t) => {
@@ -88,7 +94,14 @@ test('runs a crash left "running" are closed, but recent and new ones are left a
   const minutesAgo = (n) => new Date(Date.now() - n * 60_000);
   const addRun = async (status, startedAt, updatedAt) => {
     const { insertedId } = await Run.collection.insertOne({
-      status, startedAt, updatedAt, createdAt: startedAt, completedAt: null, abortReason: null, sentCount: 3, failedCount: 1,
+      status,
+      startedAt,
+      updatedAt,
+      createdAt: startedAt,
+      completedAt: null,
+      abortReason: null,
+      sentCount: 3,
+      failedCount: 1,
     });
     return insertedId;
   };

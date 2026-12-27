@@ -63,7 +63,9 @@ function InvitedPerson({ item }) {
       <Who person={item} />
       <Place person={item} />
       <div className="state">
-        <span className={`chip ${STATE_LOOK[item.state] ?? ''}`}>{STATE_LABEL[item.state] ?? STATE_LABEL.unchecked}</span>{' '}
+        <span className={`chip ${STATE_LOOK[item.state] ?? ''}`}>
+          {STATE_LABEL[item.state] ?? STATE_LABEL.unchecked}
+        </span>{' '}
         {accepted && <span className="when">{accepted}</span>}
       </div>
       <div className="why">
@@ -255,12 +257,12 @@ export default function ConnectionsPage() {
               <h2 ref={blockHeadingRef} tabIndex={-1}>
                 {result ? 'Last sync' : isLoaded || loadError ? 'No sync yet' : 'Loading the last sync…'}
               </h2>
-              {result?.message && (
-                <p className={runStatus(result.status).isProblem ? 'error' : ''}>{result.message}</p>
-              )}
+              {result?.message && <p className={runStatus(result.status).isProblem ? 'error' : ''}>{result.message}</p>}
               {result ? (
                 <p className="hint">
-                  {[formatDateTime(result.finishedAt), ...counts.map(({ label, text }) => `${label}: ${text}`)].join('. ')}
+                  {[formatDateTime(result.finishedAt), ...counts.map(({ label, text }) => `${label}: ${text}`)].join(
+                    '. '
+                  )}
                   . {comparison}
                 </p>
               ) : (
@@ -305,8 +307,8 @@ export default function ConnectionsPage() {
         )}
         {isExplained && (
           <p className="hint">
-            <b>{STATE_LABEL.not_pending}</b> means the invite is no longer in your Sent list and the person is not in your
-            Connections. It may have been turned down or withdrawn, or it expired. LinkedIn does not say which.
+            <b>{STATE_LABEL.not_pending}</b> means the invite is no longer in your Sent list and the person is not in
+            your Connections. It may have been turned down or withdrawn, or it expired. LinkedIn does not say which.
           </p>
         )}
 

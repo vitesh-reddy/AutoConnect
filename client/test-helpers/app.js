@@ -52,7 +52,8 @@ export async function openApp(path, { routes = {}, session = {}, unknownRuns = [
     const { pathname, searchParams } = new URL(url, window.location.origin);
     server.requests.push(`${method} ${url}`);
     const route = server.routes[`${method} ${pathname}`];
-    if (route === undefined) return Response.json({ error: `No fake answer for ${method} ${pathname}` }, { status: 404 });
+    if (route === undefined)
+      return Response.json({ error: `No fake answer for ${method} ${pathname}` }, { status: 404 });
     try {
       return Response.json(await (typeof route === 'function' ? route(searchParams, body && JSON.parse(body)) : route));
     } catch (err) {
@@ -70,8 +71,7 @@ export async function openApp(path, { routes = {}, session = {}, unknownRuns = [
     requests: server.requests,
     routes: server.routes,
     /** Sends one event of the run the page is following. */
-    emit: (name, payload) =>
-      act(async () => server.streams.at(-1).listeners[name]({ data: JSON.stringify(payload) })),
+    emit: (name, payload) => act(async () => server.streams.at(-1).listeners[name]({ data: JSON.stringify(payload) })),
     goTo: (nextPath) =>
       act(async () => {
         window.history.pushState(null, '', nextPath);
@@ -83,7 +83,10 @@ export async function openApp(path, { routes = {}, session = {}, unknownRuns = [
 /** Compares elements without assert.equal, which prints both when they differ: for a DOM node, the whole page. */
 export function assertFocus(element, where) {
   const active = document.activeElement;
-  assert.ok(active === element, `focus should be on ${where}, but is on <${active.tagName}> ${active.textContent.slice(0, 60)}`);
+  assert.ok(
+    active === element,
+    `focus should be on ${where}, but is on <${active.tagName}> ${active.textContent.slice(0, 60)}`
+  );
 }
 
 afterEach(() => {

@@ -141,13 +141,7 @@ export function createProfilesRouter() {
       if (q) {
         const re = new RegExp(escapeRegex(q), 'i');
         clauses.q = {
-          $or: [
-            { name: re },
-            { headline: re },
-            { company: re },
-            { location: re },
-            { skipNote: re },
-          ],
+          $or: [{ name: re }, { headline: re }, { company: re }, { location: re }, { skipNote: re }],
         };
       }
 
@@ -168,32 +162,36 @@ export function createProfilesRouter() {
 
       // Every count follows the other filters, and ignores upper and lower case as they do. A number beside a choice is how many people that choice would list, so
       // "All 221" can never stand above 15 people because a location is still chosen.
-      const [items, total, groupedCounts, companyFacet, locationFacet, blankCompanyCount, blankLocationCount] = await Promise.all([
-        Profile.aggregate([
-          { $match: filter },
-          { $addFields: { shownDate: SHOWN_DATE } },
-          { $sort: sortSpec },
-          { $skip: (page - 1) * limit },
-          { $limit: limit },
-          { $unset: 'shownDate' },
-        ]),
-        Profile.countDocuments(filter),
-        Profile.aggregate([{ $match: matching({ except: 'status' }) }, { $group: { _id: '$status', count: { $sum: 1 } } }]),
-        Profile.aggregate([
-          { $match: { $and: [matching({ except: 'company' }), { company: { $nin: ['', null] } }] } },
-          { $group: { _id: { $toLower: '$company' }, value: { $max: '$company' }, count: { $sum: 1 } } },
-          { $sort: { count: -1, _id: 1 } },
-          { $limit: 50 },
-        ]),
-        Profile.aggregate([
-          { $match: { $and: [matching({ except: 'location' }), { location: { $nin: ['', null] } }] } },
-          { $group: { _id: { $toLower: '$location' }, value: { $max: '$location' }, count: { $sum: 1 } } },
-          { $sort: { count: -1, _id: 1 } },
-          { $limit: 50 },
-        ]),
-        Profile.countDocuments({ $and: [matching({ except: 'company' }), NO_COMPANY] }),
-        Profile.countDocuments({ $and: [matching({ except: 'location' }), NO_LOCATION] }),
-      ]);
+      const [items, total, groupedCounts, companyFacet, locationFacet, blankCompanyCount, blankLocationCount] =
+        await Promise.all([
+          Profile.aggregate([
+            { $match: filter },
+            { $addFields: { shownDate: SHOWN_DATE } },
+            { $sort: sortSpec },
+            { $skip: (page - 1) * limit },
+            { $limit: limit },
+            { $unset: 'shownDate' },
+          ]),
+          Profile.countDocuments(filter),
+          Profile.aggregate([
+            { $match: matching({ except: 'status' }) },
+            { $group: { _id: '$status', count: { $sum: 1 } } },
+          ]),
+          Profile.aggregate([
+            { $match: { $and: [matching({ except: 'company' }), { company: { $nin: ['', null] } }] } },
+            { $group: { _id: { $toLower: '$company' }, value: { $max: '$company' }, count: { $sum: 1 } } },
+            { $sort: { count: -1, _id: 1 } },
+            { $limit: 50 },
+          ]),
+          Profile.aggregate([
+            { $match: { $and: [matching({ except: 'location' }), { location: { $nin: ['', null] } }] } },
+            { $group: { _id: { $toLower: '$location' }, value: { $max: '$location' }, count: { $sum: 1 } } },
+            { $sort: { count: -1, _id: 1 } },
+            { $limit: 50 },
+          ]),
+          Profile.countDocuments({ $and: [matching({ except: 'company' }), NO_COMPANY] }),
+          Profile.countDocuments({ $and: [matching({ except: 'location' }), NO_LOCATION] }),
+        ]);
 
       const counts = { all: 0, sent: 0, later: 0, skipped: 0, failed: 0, accepted: 0 };
       for (const row of groupedCounts) {
@@ -253,7 +251,11 @@ export function createProfilesRouter() {
         { _id: { $in: parsed.ids }, status: { $in: ACTIONABLE_STATUSES } },
         { $set: setFields }
       );
-      log.info('Bulk updated profiles', { status: body.status, requested: parsed.ids.length, updatedCount: result.modifiedCount ?? 0 });
+      log.info('Bulk updated profiles', {
+        status: body.status,
+        requested: parsed.ids.length,
+        updatedCount: result.modifiedCount ?? 0,
+      });
       res.json({
         matchedCount: result.matchedCount ?? 0,
         updatedCount: result.modifiedCount ?? 0,

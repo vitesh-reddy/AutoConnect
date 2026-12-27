@@ -159,7 +159,12 @@ test('a send that finishes empties Review, also of the people who were not invit
   await click('Send 2 invites');
   await app.emit('send_progress', { index: 1, total: 2, ...ASHA, state: 'sent' });
   await app.emit('send_progress', { index: 2, total: 2, ...BRAM, state: 'failed', errorReason: 'No Connect button' });
-  await app.emit('job_done', { type: 'send', status: 'completed', summary: { sentCount: 1, failedCount: 1 }, message: '' });
+  await app.emit('job_done', {
+    type: 'send',
+    status: 'completed',
+    summary: { sentCount: 1, failedCount: 1 },
+    message: '',
+  });
 
   await app.goTo('/review');
   screen.getByRole('heading', { name: 'Nobody to review yet' });
@@ -245,7 +250,11 @@ for (const [why, health] of [
   ['the browser is not installed', { db: 'connected', browserReady: false, activeJob: null }],
   [
     'another run is active',
-    { db: 'connected', browserReady: true, activeJob: { jobId: 'job_fixture_fetch', type: 'fetch', status: 'running' } },
+    {
+      db: 'connected',
+      browserReady: true,
+      activeJob: { jobId: 'job_fixture_fetch', type: 'fetch', status: 'running' },
+    },
   ],
 ]) {
   test(`nothing can be sent when ${why}`, async () => {

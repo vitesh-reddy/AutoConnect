@@ -6,9 +6,34 @@ import '../test-helpers/testEnv.js';
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SENT, CONNECTIONS, fx, longDate, noon, html, clicks, row, withdraw, sentRow, message, connected, connRow,
-  suggestion, listPage, anonRow, scrollPage, NO_INVITATIONS, NO_CONNECTIONS, strangers, person, people, ids, sync,
-  assertUnproven, afterReading, link, list,
+  SENT,
+  CONNECTIONS,
+  fx,
+  longDate,
+  noon,
+  html,
+  clicks,
+  row,
+  withdraw,
+  sentRow,
+  message,
+  connected,
+  connRow,
+  suggestion,
+  listPage,
+  anonRow,
+  scrollPage,
+  NO_INVITATIONS,
+  NO_CONNECTIONS,
+  strangers,
+  person,
+  people,
+  ids,
+  sync,
+  assertUnproven,
+  afterReading,
+  link,
+  list,
 } from '../test-helpers/syncPages.js';
 
 describe('rule 7: whose row it is', () => {
@@ -25,26 +50,43 @@ describe('rule 7: whose row it is', () => {
 
   const mutual = `<p>${link('asha-verma')} and 3 other mutual connections</p>`;
   for (const [what, page, body] of [
-    ['A1: next to Message', CONNECTIONS, `<ul>${li(
-      div(link('stranger-aa'), '<p>Engineer</p>', dated()),
-      div(`<p>${link('asha-verma')} is a mutual connection</p>`, messageTo('Message Stranger Aa'))
-    )}${connRow('stranger-ab')}</ul>`],
-    ['A3: next to Withdraw', SENT, `<ul>${li(
-      div(link('stranger-aa'), '<p>Engineer</p>'),
-      div(mutual, withdraw('stranger-aa'))
-    )}${sentRow('stranger-ab')}</ul>`],
-    ['A4: next to the name', SENT, `<ul>${li(
-      div(link('stranger-aa'), mutual),
-      div(withdraw('stranger-aa'))
-    )}${sentRow('stranger-ab')}</ul>`],
-    ['a link that holds the whole sentence', SENT, `<ul>${li(
-      div(link('stranger-aa')),
-      div(`<p>${link('asha-verma', 'Asha Verma is a mutual connection')}</p>`, withdraw('stranger-aa'))
-    )}${sentRow('stranger-ab')}</ul>`],
-    ['two names', SENT, `<ul>${li(
-      div(link('stranger-aa')),
-      div(`<p>${link('asha-verma')} and ${link('ben-okoro')} are mutual connections</p>`, withdraw('stranger-aa'))
-    )}${sentRow('stranger-ab')}</ul>`],
+    [
+      'A1: next to Message',
+      CONNECTIONS,
+      `<ul>${li(
+        div(link('stranger-aa'), '<p>Engineer</p>', dated()),
+        div(`<p>${link('asha-verma')} is a mutual connection</p>`, messageTo('Message Stranger Aa'))
+      )}${connRow('stranger-ab')}</ul>`,
+    ],
+    [
+      'A3: next to Withdraw',
+      SENT,
+      `<ul>${li(
+        div(link('stranger-aa'), '<p>Engineer</p>'),
+        div(mutual, withdraw('stranger-aa'))
+      )}${sentRow('stranger-ab')}</ul>`,
+    ],
+    [
+      'A4: next to the name',
+      SENT,
+      `<ul>${li(div(link('stranger-aa'), mutual), div(withdraw('stranger-aa')))}${sentRow('stranger-ab')}</ul>`,
+    ],
+    [
+      'a link that holds the whole sentence',
+      SENT,
+      `<ul>${li(
+        div(link('stranger-aa')),
+        div(`<p>${link('asha-verma', 'Asha Verma is a mutual connection')}</p>`, withdraw('stranger-aa'))
+      )}${sentRow('stranger-ab')}</ul>`,
+    ],
+    [
+      'two names',
+      SENT,
+      `<ul>${li(
+        div(link('stranger-aa')),
+        div(`<p>${link('asha-verma')} and ${link('ben-okoro')} are mutual connections</p>`, withdraw('stranger-aa'))
+      )}${sentRow('stranger-ab')}</ul>`,
+    ],
   ]) {
     test(`a mutual connection named in somebody’s row is not that row’s person (${what})`, async () => {
       fx.pages[SENT] = NO_INVITATIONS;
@@ -69,10 +111,12 @@ describe('rule 7: whose row it is', () => {
   ]) {
     test(`the first name in "${sentence.replace(/<img.*?>/, '(picture)').replace(/<.*?>/g, '')}" is not the row’s person`, async () => {
       fx.pages[SENT] = list(
-        li(div(link('stranger-aa')), div(`<p>${sentence}</p>`, '<button>Withdraw</button>')), sentRow('stranger-ab')
+        li(div(link('stranger-aa')), div(`<p>${sentence}</p>`, '<button>Withdraw</button>')),
+        sentRow('stranger-ab')
       );
       fx.pages[CONNECTIONS] = list(
-        li('<span>LinkedIn Member</span>', `<p>${sentence}</p>`, dated(), '<button>Message</button>'), connRow('stranger-ac')
+        li('<span>LinkedIn Member</span>', `<p>${sentence}</p>`, dated(), '<button>Message</button>'),
+        connRow('stranger-ac')
       );
       const result = await sync(people('zoe-quill', 'chitra-rao'));
       assert.deepEqual(result.saved, []);
@@ -82,10 +126,22 @@ describe('rule 7: whose row it is', () => {
     });
   }
 
-  for (const [what, others] of [['one other row', 1], ['many other rows', 4]]) {
+  for (const [what, others] of [
+    ['one other row', 1],
+    ['many other rows', 4],
+  ]) {
     test(`A2: a mutual connection in the row of a member without a link (${what})`, async () => {
-      const hidden = li('<div><span>LinkedIn Member</span></div>', `<p>${link('asha-verma')} and 3 others you know</p>`, dated(), '<button>Message</button>');
-      const result = await readConnections(`<ul>${hidden}${strangers(others).map((s) => connRow(s)).join('')}</ul>`);
+      const hidden = li(
+        '<div><span>LinkedIn Member</span></div>',
+        `<p>${link('asha-verma')} and 3 others you know</p>`,
+        dated(),
+        '<button>Message</button>'
+      );
+      const result = await readConnections(
+        `<ul>${hidden}${strangers(others)
+          .map((s) => connRow(s))
+          .join('')}</ul>`
+      );
       assert.deepEqual(result.saved, []);
       assert.deepEqual(result.connections, { status: 'partial', read: others });
       assertUnproven(result, 'asha-verma', 'ben-okoro');
@@ -110,13 +166,18 @@ describe('rule 7: whose row it is', () => {
   }
 
   test('a list inside each row belongs to that row', async () => {
-    const card = (slug, ...parts) => li(div(link(slug)), `<ul>${li('Engineer')}${parts.map((part) => li(part)).join('')}</ul>`);
+    const card = (slug, ...parts) =>
+      li(div(link(slug)), `<ul>${li('Engineer')}${parts.map((part) => li(part)).join('')}</ul>`);
     fx.pages[SENT] = list(card('asha-verma', withdraw('asha-verma')), card('stranger-aa', withdraw('stranger-aa')));
     fx.pages[CONNECTIONS] = list(
-      card('ben-okoro', dated(2), message('ben-okoro')), card('stranger-ab', dated(3), message('stranger-ab'))
+      card('ben-okoro', dated(2), message('ben-okoro')),
+      card('stranger-ab', dated(3), message('stranger-ab'))
     );
     const result = await sync(people('asha-verma', 'ben-okoro', 'chitra-rao'));
-    assert.deepEqual(result.saved, [['asha-verma', 'pending'], ['ben-okoro', 'accepted', noon(2)]]);
+    assert.deepEqual(result.saved, [
+      ['asha-verma', 'pending'],
+      ['ben-okoro', 'accepted', noon(2)],
+    ]);
     assert.deepEqual(result.notPendingIds, ids('chitra-rao'), 'every row was readable');
   });
 
@@ -128,8 +189,10 @@ describe('rule 7: whose row it is', () => {
   });
 
   const outer = (...sections) => `<ul>${sections.map((rows) => li('<h2>All</h2>', `<ul>${rows}</ul>`)).join('')}</ul>`;
-  const roles = (body) => body.replace(/<(\/?)(ul|li)\b/g, (_, end, tag) =>
-    end ? '</div' : `<div role="${tag === 'ul' ? 'list' : 'listitem'}"`);
+  const roles = (body) =>
+    body.replace(/<(\/?)(ul|li)\b/g, (_, end, tag) =>
+      end ? '</div' : `<div role="${tag === 'ul' ? 'list' : 'listitem'}"`
+    );
   const wrapped = (...rows) => roles(`<ul>${rows.map((one) => div(one)).join('')}</ul>`);
   const memberRow = li(div('<span>LinkedIn Member</span>'), dated(), messageTo('Message'));
   for (const [what, body] of [
@@ -191,17 +254,27 @@ describe('rule 7: whose row it is', () => {
     });
   }
 
-  for (const label of ['Withdraw', 'Withdraw invitation', 'Withdraw your pending invitation', 'Withdraw invitation sent to Asha Verma']) {
+  for (const label of [
+    'Withdraw',
+    'Withdraw invitation',
+    'Withdraw your pending invitation',
+    'Withdraw invitation sent to Asha Verma',
+  ]) {
     test(`"${label}" is evidence on the Sent page`, async () => {
-      fx.pages[SENT] = list(li(link('asha-verma'), `<button aria-label="${label}">Withdraw</button>`), sentRow('stranger-aa'));
+      fx.pages[SENT] = list(
+        li(link('asha-verma'), `<button aria-label="${label}">Withdraw</button>`),
+        sentRow('stranger-aa')
+      );
       assert.deepEqual((await sync(people('asha-verma'))).saved, [['asha-verma', 'pending']]);
     });
   }
 
   test('words about time and windows in a button’s label are nobody’s name', async () => {
-    const labelled = (slug, label, ...parts) => li(link(slug), ...parts, `<button aria-label="${label}">${label.split(' ')[0]}</button>`);
+    const labelled = (slug, label, ...parts) =>
+      li(link(slug), ...parts, `<button aria-label="${label}">${label.split(' ')[0]}</button>`);
     fx.pages[SENT] = list(
-      labelled('asha-verma', 'Withdraw invitation sent 3 days ago'), labelled('ben-okoro', 'Withdraw invitation, opens dialog')
+      labelled('asha-verma', 'Withdraw invitation sent 3 days ago'),
+      labelled('ben-okoro', 'Withdraw invitation, opens dialog')
     );
     fx.pages[CONNECTIONS] = list(
       labelled('chitra-rao', 'Message (opens in new window)', dated(2)),
@@ -209,13 +282,19 @@ describe('rule 7: whose row it is', () => {
     );
     const result = await sync(people('asha-verma', 'ben-okoro', 'chitra-rao', 'dev-menon', 'zoe-quill'));
     assert.deepEqual(result.states, {
-      'asha-verma': 'pending', 'ben-okoro': 'pending', 'chitra-rao': 'accepted', 'dev-menon': 'accepted',
+      'asha-verma': 'pending',
+      'ben-okoro': 'pending',
+      'chitra-rao': 'accepted',
+      'dev-menon': 'accepted',
     });
     assert.deepEqual(result.notPendingIds, ids('zoe-quill'), 'every row was readable');
   });
 
   const shared = `<section><h2>Start a conversation</h2><div>${link('asha-verma')}<button>Message</button></div></section>`;
-  for (const [what, days] of [['dated', 1], ['undated', null]]) {
+  for (const [what, days] of [
+    ['dated', 1],
+    ['undated', null],
+  ]) {
     test(`A6: a Message card outside the ${what} list is not a connection`, async () => {
       const result = await readConnections(
         `<ul>${connRow('stranger-ab', days)}${connRow('stranger-ac', days)}</ul>${shared}`
@@ -242,22 +321,29 @@ describe('rule 7: whose row it is', () => {
   test('people in a list without dates that only keeps nearby rows are read before it moves on', async () => {
     fx.pages[SENT] = NO_INVITATIONS;
     const slugs = ['asha-verma', ...strangers(17)];
-    fx.pages[CONNECTIONS] = scrollPage(slugs.map((slug) => anonRow(slug, '<div><a href="/messaging/compose/?to=1"><div>Message</div></a></div>')));
+    fx.pages[CONNECTIONS] = scrollPage(
+      slugs.map((slug) => anonRow(slug, '<div><a href="/messaging/compose/?to=1"><div>Message</div></a></div>'))
+    );
     const result = await sync(people('asha-verma', 'ben-okoro'));
     assert.deepEqual(result.saved, [['asha-verma', 'accepted', null]]);
     assert.deepEqual([result.connections, result.notPendingIds], [{ status: 'complete', read: 18 }, ids('ben-okoro')]);
   });
 
   test('two equally long lists without dates prove nothing: either may be the suggestions', async () => {
-    const cards = ['asha-verma', 'stranger-ac'].map((slug) => row(slug, '<button>Message</button><button>Suivre</button>'));
-    const result = await readConnections(`<ul>${connRow('stranger-aa', null)}${connRow('stranger-ab', null)}</ul><ul>${cards.join('')}</ul>`);
+    const cards = ['asha-verma', 'stranger-ac'].map((slug) =>
+      row(slug, '<button>Message</button><button>Suivre</button>')
+    );
+    const result = await readConnections(
+      `<ul>${connRow('stranger-aa', null)}${connRow('stranger-ab', null)}</ul><ul>${cards.join('')}</ul>`
+    );
     assert.deepEqual(result.saved, []);
     assertUnproven(result, 'asha-verma', 'ben-okoro');
   });
 
   test('in a row without a written name, the picture says whose it is', async () => {
     const photo = `<a href="/in/asha-verma/"><img alt="Photo of Asha Verma"></a>`;
-    const readRow = (label) => readConnections(list(`<li>${photo}${dated()}${messageTo(label)}</li>`, connRow('stranger-aa')));
+    const readRow = (label) =>
+      readConnections(list(`<li>${photo}${dated()}${messageTo(label)}</li>`, connRow('stranger-aa')));
     assert.deepEqual((await readRow('Message Asha Verma')).saved, [['asha-verma', 'accepted', noon(1)]]);
     const result = await readRow('Message Chitra Rao');
     assert.deepEqual(result.saved, []);
@@ -266,9 +352,19 @@ describe('rule 7: whose row it is', () => {
 
   test('F1: a date that is drawn after the row is not lost', async () => {
     fx.pages[SENT] = NO_INVITATIONS;
-    fx.pages[CONNECTIONS] = list(connRow('stranger-aa'), row('asha-verma', `<span id="d"></span>${message('asha-verma')}`));
+    fx.pages[CONNECTIONS] = list(
+      connRow('stranger-aa'),
+      row('asha-verma', `<span id="d"></span>${message('asha-verma')}`)
+    );
     const result = await sync(people('asha-verma', 'ben-okoro'), {
-      onEvent: afterReading(1, 'connections', (text) => { document.getElementById('d').textContent = text; }, `Connected on ${longDate(2)}`),
+      onEvent: afterReading(
+        1,
+        'connections',
+        (text) => {
+          document.getElementById('d').textContent = text;
+        },
+        `Connected on ${longDate(2)}`
+      ),
     });
     assert.deepEqual(result.saved, [['asha-verma', 'accepted', noon(2)]]);
     assert.deepEqual(result.notPendingIds, ids('ben-okoro'));
@@ -277,7 +373,8 @@ describe('rule 7: whose row it is', () => {
   test('a row without a date is unreadable when a later row shows one', async () => {
     fx.pages[SENT] = NO_INVITATIONS;
     fx.pages[CONNECTIONS] = listPage([
-      [connRow('stranger-aa', null), connRow('stranger-ab', null)], [connRow('stranger-ac', 3), connRow('stranger-ad', 4)],
+      [connRow('stranger-aa', null), connRow('stranger-ab', null)],
+      [connRow('stranger-ac', 3), connRow('stranger-ad', 4)],
     ]);
     const result = await sync(people('ben-okoro'));
     assert.equal(result.connections.status, 'partial');
@@ -300,15 +397,26 @@ describe('rule 7: whose row it is', () => {
   }
 
   test('N1: pages in French prove nothing', async () => {
-    fx.pages[SENT] = withoutLanguage(html(`<h1>Personnes (2)</h1><ul>${row('asha-verma', '<button>Retirer</button>')}${row('stranger-aa', '<button>Retirer</button>')}</ul>`));
-    fx.pages[CONNECTIONS] = withoutLanguage(html(`<ul>${row('stranger-ab', '<p>En relation depuis le 2 décembre 2026</p><button aria-label="Envoyer un message à Stranger Ab">Message</button>')}</ul>`));
+    fx.pages[SENT] = withoutLanguage(
+      html(
+        `<h1>Personnes (2)</h1><ul>${row('asha-verma', '<button>Retirer</button>')}${row('stranger-aa', '<button>Retirer</button>')}</ul>`
+      )
+    );
+    fx.pages[CONNECTIONS] = withoutLanguage(
+      html(
+        `<ul>${row('stranger-ab', '<p>En relation depuis le 2 décembre 2026</p><button aria-label="Envoyer un message à Stranger Ab">Message</button>')}</ul>`
+      )
+    );
     const result = await sync(people('asha-verma', 'ben-okoro'));
     assert.deepEqual(result.saved, []);
     assertUnproven(result, 'asha-verma', 'ben-okoro');
   });
 
   const cardOf = (slug) => row(slug, `${message(slug)}<button>Suivre</button>`);
-  for (const [what, cards] of [['one card', ['asha-verma']], ['two cards', ['asha-verma', 'stranger-ac']]]) {
+  for (const [what, cards] of [
+    ['one card', ['asha-verma']],
+    ['two cards', ['asha-verma', 'stranger-ac']],
+  ]) {
     test(`rule 7: beside a single undated connection, ${what} on a page without a language marks nobody`, async () => {
       const page = html(`<ul>${row('stranger-ab', message('stranger-ab'))}</ul><ul>${cards.map(cardOf).join('')}</ul>`);
       const result = await readConnections(withoutLanguage(page));
@@ -318,7 +426,10 @@ describe('rule 7: whose row it is', () => {
   }
 
   const undated = list(...['asha-verma', 'stranger-aa', 'stranger-ab'].map((slug) => row(slug, message(slug))));
-  for (const [what, page] of [['no language', withoutLanguage(undated)], ['an empty language', inLanguage(undated, '')]]) {
+  for (const [what, page] of [
+    ['no language', withoutLanguage(undated)],
+    ['an empty language', inLanguage(undated, '')],
+  ]) {
     test(`rule 7: rows without a date on a page with ${what} mark nobody`, async () => {
       const result = await readConnections(page);
       assert.deepEqual(result.saved, []);
@@ -342,8 +453,11 @@ describe('rule 7: whose row it is', () => {
   });
 
   for (const [lang, status, saved] of [
-    ['fr', 'unreadable', []], ['de-DE', 'unreadable', []],
-    ['en', 'complete', ['asha-verma']], ['EN-us', 'complete', ['asha-verma']], ['', 'complete', ['asha-verma']],
+    ['fr', 'unreadable', []],
+    ['de-DE', 'unreadable', []],
+    ['en', 'complete', ['asha-verma']],
+    ['EN-us', 'complete', ['asha-verma']],
+    ['', 'complete', ['asha-verma']],
   ]) {
     test(`rule 18: a page with lang="${lang}" is ${status}`, async () => {
       const result = await readConnections(inLanguage(list(connRow('asha-verma'), connRow('stranger-aa')), lang));
@@ -356,7 +470,11 @@ describe('rule 7: whose row it is', () => {
 describe('rules 6 and 11: people whose link changed', () => {
   const sentAs = (slug, name) => `<li>${link(slug, name)}<button>Withdraw</button></li>`;
 
-  for (const [what, name] of [['the same name', 'Asha Verma'], ['a title added', 'Asha Verma, PhD'], ['other accents', 'ASHA VERMÁ']]) {
+  for (const [what, name] of [
+    ['the same name', 'Asha Verma'],
+    ['a title added', 'Asha Verma, PhD'],
+    ['other accents', 'ASHA VERMÁ'],
+  ]) {
     test(`R1: a row with ${what} but another link withholds "no longer pending" for that person only`, async () => {
       fx.pages[SENT] = list(sentAs('asha-verma-phd', name), sentRow('stranger-aa'));
       fx.pages[CONNECTIONS] = NO_CONNECTIONS;
@@ -367,7 +485,10 @@ describe('rules 6 and 11: people whose link changed', () => {
   }
 
   for (const [stored, shown] of [
-    ['Asha More', 'Asha More, PhD'], ['Asha Day', 'Asha Day MBA'], ['Asha An', 'Asha An Lee'], ['Asha New', 'Dr. Asha New'],
+    ['Asha More', 'Asha More, PhD'],
+    ['Asha Day', 'Asha Day MBA'],
+    ['Asha An', 'Asha An Lee'],
+    ['Asha New', 'Dr. Asha New'],
   ]) {
     test(`a surname that is also a word on buttons counts: "${stored}" is "${shown}"`, async () => {
       fx.pages[SENT] = list(sentAs('new-link-77', shown), sentRow('stranger-aa'));
@@ -379,7 +500,10 @@ describe('rules 6 and 11: people whose link changed', () => {
 
   test('a namesake among the connections withholds it too', async () => {
     fx.pages[SENT] = NO_INVITATIONS;
-    fx.pages[CONNECTIONS] = list(connRow('stranger-aa'), `<li>${link('verma-9b1', 'Asha Verma')}${connected(2)}${message('asha-verma')}</li>`);
+    fx.pages[CONNECTIONS] = list(
+      connRow('stranger-aa'),
+      `<li>${link('verma-9b1', 'Asha Verma')}${connected(2)}${message('asha-verma')}</li>`
+    );
     const result = await sync(people('asha-verma', 'ben-okoro'));
     assert.deepEqual([result.notPendingIds, result.uncheckedIds], [ids('ben-okoro'), ids('asha-verma')]);
   });
@@ -399,7 +523,10 @@ describe('rules 6 and 11: people whose link changed', () => {
 
   test('U1: accents match however the link writes them', async () => {
     const [composed, decomposed] = ['NFC', 'NFD'].map((form) => 'jos\u00e9-diaz'.normalize(form));
-    for (const [stored, shown] of [[composed, decomposed], [decomposed, composed]]) {
+    for (const [stored, shown] of [
+      [composed, decomposed],
+      [decomposed, composed],
+    ]) {
       fx.pages[SENT] = list(sentRow('jose', `/in/${encodeURIComponent(shown)}/`), sentRow('stranger-aa'));
       const result = await sync([person('jose', { slug: stored })]);
       assert.deepEqual(result.saved, [['jose', 'pending']]);
@@ -433,7 +560,13 @@ describe('rule 7: evidence must be in the person’s own row', () => {
     fx.pages[CONNECTIONS] = listPage([[connRow('stranger-ab')]], { bottom: suggestion('asha-verma') });
     const result = await sync(people('asha-verma'));
     assert.deepEqual(result.saved, []);
-    assert.deepEqual([result.invitations, result.connections], [{ status: 'complete', read: 1 }, { status: 'complete', read: 1 }]);
+    assert.deepEqual(
+      [result.invitations, result.connections],
+      [
+        { status: 'complete', read: 1 },
+        { status: 'complete', read: 1 },
+      ]
+    );
     assert.deepEqual(result.notPendingIds, ids('asha-verma'));
     assert.deepEqual(clicks(), []);
   });
@@ -460,7 +593,10 @@ describe('rule 7: only what the page shows, and only its main list', () => {
   const two = `${connRow('stranger-aa')}${connRow('stranger-ab')}`;
 
   test('a hidden control is no evidence', async () => {
-    fx.pages[SENT] = list(sentRow('stranger-aa'), row('asha-verma', `<div style="display:none">${withdraw('asha-verma')}</div>`));
+    fx.pages[SENT] = list(
+      sentRow('stranger-aa'),
+      row('asha-verma', `<div style="display:none">${withdraw('asha-verma')}</div>`)
+    );
     const result = await sync(people('asha-verma'));
     assert.deepEqual(result.saved, []);
     assertUnproven(result, 'asha-verma');
@@ -481,7 +617,9 @@ describe('rule 7: only what the page shows, and only its main list', () => {
 
   test('a hidden row does not exist', async () => {
     fx.pages[SENT] = NO_INVITATIONS;
-    fx.pages[CONNECTIONS] = html(`<ul>${two}</ul><ul style="display:none">${row('ghost-row', '<p>Hello</p>')}${connRow('asha-verma')}</ul>`);
+    fx.pages[CONNECTIONS] = html(
+      `<ul>${two}</ul><ul style="display:none">${row('ghost-row', '<p>Hello</p>')}${connRow('asha-verma')}</ul>`
+    );
     const result = await sync(people('asha-verma'));
     assert.deepEqual(result.saved, []);
     assert.deepEqual([result.connections, result.notPendingIds], [{ status: 'complete', read: 2 }, ids('asha-verma')]);
@@ -510,7 +648,9 @@ describe('rule 8: unreadable rows', () => {
   const ID_LINK = '/in/ACoAABcd1234567890abcdefghijklmnopqrstu/';
 
   test('ID-style links on the Sent page leave only Connections to go by', async () => {
-    fx.pages[SENT] = listPage([[sentRow('stranger-aa', ID_LINK), sentRow('stranger-ab', ID_LINK.replace('Bcd', 'Xyz'))]]);
+    fx.pages[SENT] = listPage([
+      [sentRow('stranger-aa', ID_LINK), sentRow('stranger-ab', ID_LINK.replace('Bcd', 'Xyz'))],
+    ]);
     fx.pages[CONNECTIONS] = listPage([[connRow('asha-verma', 2), connRow('stranger-ac', 3)]]);
     const result = await sync(people('asha-verma', 'ben-okoro'));
     assert.deepEqual(result.states, { 'asha-verma': 'accepted' });
@@ -527,7 +667,9 @@ describe('rule 8: unreadable rows', () => {
   ]) {
     test(`one connection row with ${what} blocks "no longer pending"`, async () => {
       fx.pages[SENT] = NO_INVITATIONS;
-      fx.pages[CONNECTIONS] = listPage([[connRow('asha-verma', 1), bad, connRow('stranger-ac', 3), connRow('stranger-ad', 4)]]);
+      fx.pages[CONNECTIONS] = listPage([
+        [connRow('asha-verma', 1), bad, connRow('stranger-ac', 3), connRow('stranger-ad', 4)],
+      ]);
       const result = await sync(people('asha-verma', 'ben-okoro'));
       assert.deepEqual(result.states, { 'asha-verma': 'accepted' });
       assertUnproven(result, 'ben-okoro');
@@ -537,7 +679,13 @@ describe('rule 8: unreadable rows', () => {
   test('a suggestion card whose link cannot be read does not hide an unreadable row', async () => {
     fx.pages[SENT] = NO_INVITATIONS;
     fx.pages[CONNECTIONS] = listPage(
-      [[connRow('stranger-aa'), `<li><span>LinkedIn Member</span>${message('stranger-ab')}</li>`, connRow('stranger-ac')]],
+      [
+        [
+          connRow('stranger-aa'),
+          `<li><span>LinkedIn Member</span>${message('stranger-ab')}</li>`,
+          connRow('stranger-ac'),
+        ],
+      ],
       { bottom: `<div class="w3"><a href="/in/">Someone</a><button>Connect</button></div>` }
     );
     assertUnproven(await sync(people('ben-okoro')), 'ben-okoro');
@@ -547,8 +695,12 @@ describe('rule 8: unreadable rows', () => {
     const unreadable = (button) => `<li><a href="/in/">LinkedIn Member</a><button>${button}</button></li>`;
     fx.pages[SENT] = NO_INVITATIONS;
     fx.pages[CONNECTIONS] = list(connRow('stranger-aa'), unreadable('Message'), connRow('stranger-ac'));
-    const replace = (card) => { document.querySelectorAll('li')[1].outerHTML = card; };
-    const result = await sync(people('ben-okoro'), { onEvent: afterReading(1, 'connections', replace, unreadable('Connect')) });
+    const replace = (card) => {
+      document.querySelectorAll('li')[1].outerHTML = card;
+    };
+    const result = await sync(people('ben-okoro'), {
+      onEvent: afterReading(1, 'connections', replace, unreadable('Connect')),
+    });
     assert.deepEqual(result.connections, { status: 'partial', read: 2 });
     assertUnproven(result, 'ben-okoro');
   });

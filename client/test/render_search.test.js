@@ -13,7 +13,11 @@ const waiting = () => screen.queryByRole('region', { name: 'People waiting in Re
 const pressed = (group) =>
   within(screen.getByRole('group', { name: group })).getByRole('button', { pressed: true }).textContent;
 
-const run = (searchParams, extra) => ({ jobId: `job_${searchParams.company || searchParams.role}`, searchParams, ...extra });
+const run = (searchParams, extra) => ({
+  jobId: `job_${searchParams.company || searchParams.role}`,
+  searchParams,
+  ...extra,
+});
 const PAST_RUNS = [
   run(
     { company: 'Acme', companyLocationOp: 'OR', location: 'Pune', locationRoleOp: 'AND', role: 'Designer' },
@@ -34,7 +38,14 @@ const STAGED = {
       previouslyLater: [],
       previouslySkipped: [],
     },
-    activeQuery: { company: 'Acme', location: '', role: '', companyLocationOp: 'AND', locationRoleOp: 'AND', maxFetch: 50 },
+    activeQuery: {
+      company: 'Acme',
+      location: '',
+      role: '',
+      companyLocationOp: 'AND',
+      locationRoleOp: 'AND',
+      maxFetch: 50,
+    },
     decisions: {},
     savedNotice: '',
   },
@@ -105,7 +116,9 @@ test('And and Or are two buttons with the chosen one pressed, and what is presse
   type(field('Role'), 'Designer');
   const groups = ['Between company and location', 'Between location and role'];
   for (const name of groups) {
-    const names = within(screen.getByRole('group', { name })).getAllByRole('button').map((button) => button.textContent);
+    const names = within(screen.getByRole('group', { name }))
+      .getAllByRole('button')
+      .map((button) => button.textContent);
     assert.deepEqual(names, ['And', 'Or']);
     assert.equal(pressed(name), 'And');
   }
@@ -134,7 +147,10 @@ test('with no location, the first And / Or joins company and role, and the secon
   const [first, second] = ['Between company and location', 'Between location and role'].map((name) =>
     within(screen.getByRole('group', { name })).getAllByRole('button')
   );
-  assert.deepEqual([...first, ...second].map((button) => button.disabled), [false, false, true, true]);
+  assert.deepEqual(
+    [...first, ...second].map((button) => button.disabled),
+    [false, false, true, true]
+  );
   screen.getByText(/With no location, the first And \/ Or joins company and role\./);
   await act(async () => fireEvent.click(first[1]));
   await click('Find people');
@@ -144,9 +160,24 @@ test('with no location, the first And / Or joins company and role, and the secon
 const health = (extra) => ({ 'GET /api/health': { db: 'connected', browserReady: true, activeJob: null, ...extra } });
 const BLOCKED = [
   ['nothing is filled in', {}, '', 'Fill in a company, a location or a role first.'],
-  ['the database is not connected', health({ db: 'disconnected' }), 'Acme', 'The database is not connected. You can search when it is.'],
-  ['the browser is missing', health({ browserReady: false }), 'Acme', 'The browser for LinkedIn is not installed. The bar below says how to install it.'],
-  ['a run is active', health({ activeJob: { jobId: 'job_fixture_sync', type: 'sync' } }), 'Acme', 'A run is active. You can search when it ends.'],
+  [
+    'the database is not connected',
+    health({ db: 'disconnected' }),
+    'Acme',
+    'The database is not connected. You can search when it is.',
+  ],
+  [
+    'the browser is missing',
+    health({ browserReady: false }),
+    'Acme',
+    'The browser for LinkedIn is not installed. The bar below says how to install it.',
+  ],
+  [
+    'a run is active',
+    health({ activeJob: { jobId: 'job_fixture_sync', type: 'sync' } }),
+    'Acme',
+    'A run is active. You can search when it ends.',
+  ],
 ];
 for (const [situation, routes, company, reason] of BLOCKED) {
   test(`when ${situation}, the page says why it cannot search`, async () => {
@@ -194,7 +225,10 @@ test('settings that make no sense are not saved, and Undo changes brings the def
   type(setting('Longest wait, in seconds'), '5');
   await click('Save as default');
   assert.match(screen.getByRole('alert').textContent, /^Wait between invites: the second number must be/);
-  assert.deepEqual(app.requests.filter((request) => request.startsWith('PUT')), []);
+  assert.deepEqual(
+    app.requests.filter((request) => request.startsWith('PUT')),
+    []
+  );
 
   await click('Undo changes');
   assert.equal(setting('Longest wait, in seconds').value, '40');
@@ -218,7 +252,11 @@ test('an impossible wait is reported when the focus leaves the numbers, and no l
   type(longest, '90');
   await focus(field('Company'));
   assert.equal(reported(), '');
-  assert.deepEqual(app.requests.filter((request) => request.startsWith('PUT')), [], 'leaving the numbers saves nothing');
+  assert.deepEqual(
+    app.requests.filter((request) => request.startsWith('PUT')),
+    [],
+    'leaving the numbers saves nothing'
+  );
 });
 
 test('a new search asks before it replaces the people who are waiting in Review', async () => {

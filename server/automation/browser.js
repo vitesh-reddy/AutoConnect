@@ -74,7 +74,10 @@ async function openPage() {
   }
 
   fs.mkdirSync(env.userDataDir, { recursive: true });
-  log.info('Launching persistent Chromium context', { userDataDir: env.userDataDir, executablePath: status.executablePath });
+  log.info('Launching persistent Chromium context', {
+    userDataDir: env.userDataDir,
+    executablePath: status.executablePath,
+  });
 
   let context;
   try {

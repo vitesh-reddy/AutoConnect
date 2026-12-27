@@ -26,7 +26,8 @@ beforeEach(() => {
 });
 
 export const daysAgo = (days) => new Date(Date.now() - days * DAY_MS);
-export const longDate = (days) => daysAgo(days).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+export const longDate = (days) =>
+  daysAgo(days).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 /** 12:00 on that day, which is what the app stores; never later than now. */
 export const noon = (days) => {
   const d = daysAgo(days);
@@ -52,17 +53,29 @@ export const visits = () => fx.requests.map((r) => new URL(r).pathname).filter((
 const links = (slug, href = `/in/${slug}/`) => `
   <a class="q7x" href="${href}?miniProfileUrn=1"><img alt="${nameOf(slug)}"></a>
   <div class="b2k"><a class="q7y" href="https://www.linkedin.com${href}"><span>${nameOf(slug)}</span></a><p>Engineer</p></div>`;
-export const row = (slug, controls, href) => `<li class="zk1"><div class="m0">${links(slug, href)}</div><div class="m1">${controls}</div></li>`;
-export const withdraw = (slug) => `<button class="t9" aria-label="Withdraw invitation sent to ${nameOf(slug)}"><span>Withdraw</span></button>`;
+export const row = (slug, controls, href) =>
+  `<li class="zk1"><div class="m0">${links(slug, href)}</div><div class="m1">${controls}</div></li>`;
+export const withdraw = (slug) =>
+  `<button class="t9" aria-label="Withdraw invitation sent to ${nameOf(slug)}"><span>Withdraw</span></button>`;
 export const sentRow = (slug, href) => row(slug, `<span>Sent 3 days ago</span>${withdraw(slug)}`, href);
-export const message = (slug) => `<button class="t9" aria-label="Message ${nameOf(slug)}"><span>Message</span></button>`;
+export const message = (slug) =>
+  `<button class="t9" aria-label="Message ${nameOf(slug)}"><span>Message</span></button>`;
 export const connected = (days) => `<p class="d4">Connected on ${typeof days === 'number' ? longDate(days) : days}</p>`;
 export const connRow = (slug, days = 1, href) =>
-  row(slug, `${days === null ? '' : connected(days)}${message(slug)}<button aria-label="Show more actions"><svg></svg></button>`, href);
-export const suggestion = (slug, control = `<button aria-label="Invite ${nameOf(slug)} to connect"><span>Connect</span></button>`) =>
-  `<div class="w3"><div>${links(slug)}</div><div>${control}</div></div>`;
+  row(
+    slug,
+    `${days === null ? '' : connected(days)}${message(slug)}<button aria-label="Show more actions"><svg></svg></button>`,
+    href
+  );
+export const suggestion = (
+  slug,
+  control = `<button aria-label="Invite ${nameOf(slug)} to connect"><span>Connect</span></button>`
+) => `<div class="w3"><div>${links(slug)}</div><div>${control}</div></div>`;
 
-export const listPage = (batches, { top = '', bottom = '', more = '<button id="more" class="t9">Load more</button>' } = {}) =>
+export const listPage = (
+  batches,
+  { top = '', bottom = '', more = '<button id="more" class="t9">Load more</button>' } = {}
+) =>
   html(
     `<div class="r5"><header>${top}</header><ul id="list" class="r6">${(batches[0] || []).join('')}</ul>${
       batches.length > 1 ? more : ''
@@ -82,7 +95,10 @@ export const anonRow = (slug, evidence) => `
   <div><div><a href="/in/${slug}/"><div>${nameOf(slug)}</div></a></div><div>Engineer</div>${evidence}</div></div></div>`;
 export const anonSent = (slug) => anonRow(slug, `<div><div role="button" tabindex="0"><div>Withdraw</div></div></div>`);
 export const anonConn = (slug, days) =>
-  anonRow(slug, `<div><span>Connected on</span><span>${longDate(days)}</span></div><div><a href="/messaging/compose/?to=1"><div>Message</div></a></div>`);
+  anonRow(
+    slug,
+    `<div><span>Connected on</span><span>${longDate(days)}</span></div><div><a href="/messaging/compose/?to=1"><div>Message</div></a></div>`
+  );
 
 /** 60px rows in a 240px window: rows outside it are taken out of the DOM, and more arrive at the bottom. */
 export const scrollPage = (rows, { top = '', batch = 6 } = {}) =>
@@ -111,8 +127,18 @@ export const NO_CONNECTIONS = html('<div class="r5"><h2>You don’t have any con
 export const CHANGED = html('<div class="r5"><h1>Something new</h1><p>We moved things around.</p></div>');
 
 export const strangers = (count, prefix = 'stranger') =>
-  Array.from({ length: count }, (_, i) => `${prefix}-${String.fromCharCode(97 + Math.floor(i / 26))}${String.fromCharCode(97 + (i % 26))}`);
-export const person = (slug, extra = {}) => ({ id: `id-${slug}`, slug, name: nameOf(slug), sentAt: daysAgo(5), settled: false, ...extra });
+  Array.from(
+    { length: count },
+    (_, i) => `${prefix}-${String.fromCharCode(97 + Math.floor(i / 26))}${String.fromCharCode(97 + (i % 26))}`
+  );
+export const person = (slug, extra = {}) => ({
+  id: `id-${slug}`,
+  slug,
+  name: nameOf(slug),
+  sentAt: daysAgo(5),
+  settled: false,
+  ...extra,
+});
 export const people = (...slugs) => slugs.map((slug) => person(slug));
 export const ids = (...slugs) => slugs.map((slug) => `id-${slug}`);
 
