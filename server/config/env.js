@@ -2,13 +2,9 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-export const REPO_ROOT = path.resolve(__dirname, '..', '..');
-
-// Node's test runner sets NODE_TEST_CONTEXT. Tests must never pick up the real .env, because it
-// points at the user's Atlas data.
+// Tests must never read the real .env, which points at the user's data. Node's test runner sets NODE_TEST_CONTEXT.
 if (!process.env.NODE_TEST_CONTEXT) {
   dotenv.config({ path: path.join(REPO_ROOT, '.env'), quiet: true });
 }

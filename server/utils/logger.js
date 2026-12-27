@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { env } from '../config/env.js';
 
-const MAX_LOG_BYTES = 5 * 1024 * 1024; // 5 MB active + 1 rotated backup (.1.log)
+const MAX_LOG_BYTES = 5 * 1024 * 1024; // One older file is kept, as app.1.log.
 const SECRET_KEY_RE = /uri|password|passwd|secret|token|cookie|authorization/i;
 const MONGO_URI_RE = /mongodb(?:\+srv)?:\/\/[^\s"'`]+/gi;
 
@@ -49,7 +49,7 @@ function rotateIfNeeded(filePath, maxBytes) {
     const backupPath = filePath.replace(/\.log$/i, '') + '.1.log';
     fs.renameSync(filePath, backupPath);
   } catch {
-    // Never let rotation issues interrupt automation.
+    // A log file that cannot be moved must not stop a run.
   }
 }
 
@@ -73,7 +73,7 @@ export function appendLogLine(line, { filePath = env.logFile, maxBytes = MAX_LOG
     rotateIfNeeded(filePath, maxBytes);
     fs.appendFileSync(filePath, line, 'utf8');
   } catch {
-    // Swallow filesystem failures so logging cannot crash the app.
+    // A full or read-only disk must not stop the app.
   }
 }
 

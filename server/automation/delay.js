@@ -4,10 +4,7 @@ export function createAbortError(message = 'Job aborted by user.') {
   return err;
 }
 
-/**
- * Runs `work`, but stops waiting for it when `signal` fires: Playwright cannot take back a call into a
- * page that is frozen.
- */
+/** Runs `work`, but stops waiting for it when `signal` fires. Playwright cannot take back a call into a frozen page. */
 export async function untilAborted(signal, work) {
   if (signal?.aborted) throw createAbortError();
   if (!signal) return work();
@@ -30,12 +27,8 @@ export function randomIntInclusive(min, max) {
 }
 
 /**
- * Sleeps for `seconds` in 1-second ticks, emitting remaining seconds and aborting
- * immediately when `signal` fires.
- * @param {number} seconds
- * @param {AbortSignal} [signal]
- * @param {(remainingSec: number, totalDelaySec: number) => void} [onTick]
- * @param {number} [tickMs] Real length of one tick; only tests shorten it.
+ * Waits, calls `onTick(remainingSec, totalDelaySec)` every second and ends at once when `signal` fires. Only tests
+ * shorten `tickMs`, the real length of one second.
  */
 export async function interruptibleDelay(seconds, signal, onTick, tickMs = 1000) {
   const totalDelaySec = Math.max(0, Math.round(seconds));

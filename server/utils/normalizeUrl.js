@@ -1,7 +1,6 @@
 /**
- * Normalizes any LinkedIn profile URL (full, regional subdomain, relative /in/ path,
- * or overlay subpath) to canonical `https://www.linkedin.com/in/<slug>`.
- * Returns null for non-profile or malformed URLs.
+ * Turns every form of a LinkedIn profile link into `https://www.linkedin.com/in/<slug>`, or null when it is none. Also
+ * runs inside the LinkedIn page during a sync, so it can only use its argument.
  */
 export function normalizeLinkedInUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
@@ -34,7 +33,7 @@ export function normalizeLinkedInUrl(rawUrl) {
   try {
     slug = decodeURIComponent(slug);
   } catch {
-    // Keep original segment if malformed percent-encoding.
+    // Badly encoded: keep it as it is.
   }
 
   slug = slug.trim().replace(/\/+$/, '').toLowerCase();

@@ -26,12 +26,7 @@ function pageKind(rawUrl) {
   }
 }
 
-/**
- * Inspects the active page for login walls, 2FA checkpoints, or visible CAPTCHA frames.
- * @param {import('playwright').Page} page
- * @param {number} [waitScale] Multiplies waits; only tests lower it.
- * @returns {Promise<{reason: string, message: string}|null>}
- */
+/** What LinkedIn wants from the user before it goes on: a login, a security check or a captcha. Null when nothing. */
 export async function detectCheckpoint(page, waitScale = 1) {
   const url = page.url();
   if (isAuthGateUrl(url)) {
@@ -56,10 +51,8 @@ export async function detectCheckpoint(page, waitScale = 1) {
 }
 
 /**
- * Suspends the automation loop until the user clears login/2FA/CAPTCHA in Chromium
- * and clicks Resume, or aborts immediately on Stop Run.
- * @returns {Promise<boolean>} Whether it paused. The user may have left the browser on any page
- *   while signing in, so after a pause the caller must go back to where it was (REQ-F16).
+ * Pauses the run until the user has dealt with a login or a security check and pressed Resume. Returns whether it
+ * paused: the user may have left the browser on any page, so the caller must then go back to where it was.
  */
 export async function ensureAuthenticated(page, { signal, requestManualAttention, waitScale = 1 }) {
   let paused = false;
@@ -73,7 +66,7 @@ export async function ensureAuthenticated(page, { signal, requestManualAttention
     await requestManualAttention(issue);
     if (signal?.aborted) throw createAbortError();
 
-    // Give LinkedIn a moment to finish redirecting after manual completion.
+    // LinkedIn may still be redirecting.
     await page.waitForTimeout(800 * waitScale);
     log.debug('Re-checking page after manual resume', { page: pageKind(page.url()) });
   }

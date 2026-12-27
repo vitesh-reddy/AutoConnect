@@ -4,9 +4,7 @@ import { fileURLToPath } from 'url';
 import { spawnSync } from 'child_process';
 import { chromium } from 'playwright';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const serverRoot = path.resolve(__dirname, '..');
+const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function checkExists() {
   try {

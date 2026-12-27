@@ -6,7 +6,7 @@ const log = createLogger('runs');
 /** Other devices share this database, so a run counts as dead only after this long without an update. */
 export const STALE_RUN_MS = 15 * 60 * 1000;
 
-/** Closes runs that a crash or power cut left as "running". Counts are already correct (ADR-007). */
+/** Closes runs that a crash or power cut left as "running". Their counts are right, because each result was saved. */
 export async function closeInterruptedRuns(startedBefore) {
   const { modifiedCount } = await Run.updateMany(
     {

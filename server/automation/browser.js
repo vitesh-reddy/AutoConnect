@@ -10,8 +10,10 @@ const log = createLogger('browser');
 let activeContext = null;
 let activePage = null;
 
-// Opening and closing run one at a time: Chromium locks its profile folder, so an overlapping
-// launch fails, and a close during a launch would leave that browser running.
+/**
+ * Opening and closing run one at a time: Chromium locks its profile folder, so an overlapping launch fails, and a
+ * close during a launch would leave that browser running.
+ */
 let queue = Promise.resolve();
 function oneAtATime(task) {
   const result = queue.then(task);
@@ -25,10 +27,7 @@ function forgetContext(context) {
   activePage = null;
 }
 
-/**
- * Checks whether Playwright's expected Chromium binary is actually installed on disk.
- * Prevents opaque runtime crashes when Playwright is upgraded without reinstalling browsers.
- */
+/** Whether the Chromium that this Playwright version needs is installed. An upgrade of Playwright needs a new one. */
 export function getBrowserStatus() {
   try {
     const executablePath = chromium.executablePath();
@@ -41,11 +40,7 @@ export function getBrowserStatus() {
   }
 }
 
-/**
- * Returns a visible page inside the singleton persistent Chromium context.
- * Headless mode is intentionally hardcoded to false (ADR-001).
- * @returns {Promise<{context: import('playwright').BrowserContext, page: import('playwright').Page}>}
- */
+/** The page of the app's own browser, which opens it when needed. It is always visible: the user signs in there. */
 export function getBrowserPage() {
   return oneAtATime(openPage);
 }
@@ -85,8 +80,7 @@ async function openPage() {
       headless: false,
       viewport: null,
       args: ['--start-maximized'],
-      // Playwright's own Ctrl+C handler exits the process before the ordered shutdown
-      // (services/shutdown.js) has finished. That shutdown closes this browser.
+      // Playwright's own handlers exit before services/shutdown.js has finished. That one closes this browser.
       handleSIGINT: false,
       handleSIGTERM: false,
       handleSIGHUP: false,
@@ -124,9 +118,7 @@ async function firstOpenPage() {
   return { context, page: activePage };
 }
 
-/**
- * Closes the persistent browser context cleanly so Chromium releases SingletonLock.
- */
+/** Closes the browser in order, so that Chromium unlocks its profile folder for the next launch. */
 export function closeBrowser() {
   return oneAtATime(async () => {
     const ctx = activeContext;

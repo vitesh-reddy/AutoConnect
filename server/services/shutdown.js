@@ -11,8 +11,8 @@ function withTimeout(step, timeoutMs) {
 }
 
 /**
- * Closes everything in order on Ctrl+C, a closed terminal or a crash. Exiting without closing Chromium
- * leaves a SingletonLock that blocks the next launch (REQ-NF02), so no step may hold up the next one.
+ * Closes everything in order on Ctrl+C, a closed terminal or a crash. No step may hold up the next one: a Chromium
+ * that was not closed leaves its profile folder locked, and then the next launch fails.
  */
 export function handleShutdown({
   proc = process,
@@ -46,7 +46,7 @@ export function handleShutdown({
     proc.exit(exitCode);
   };
 
-  // SIGHUP: the terminal window was closed.
+  // SIGHUP comes when the terminal window is closed.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     proc.on(signal, () => shutdown(signal, 0));
   }

@@ -4,18 +4,16 @@ import { createLogger, redactString } from '../utils/logger.js';
 
 const log = createLogger('db');
 
+let connecting = null;
+let hasConnected = false;
+
 export function getDbState() {
   return mongoose.connection.readyState === 1 ? 'connected' : 'disconnected';
 }
 
-let connecting = null;
-let hasConnected = false;
-
 async function openConnection() {
   try {
-    await mongoose.connect(env.mongoUri, {
-      serverSelectionTimeoutMS: 8000,
-    });
+    await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 8000 });
     hasConnected = true;
     log.info('Connected to MongoDB Atlas');
     console.log('✅ Connected to MongoDB Atlas.');
@@ -29,12 +27,8 @@ async function openConnection() {
 }
 
 export async function connectDb() {
-  if (!assertMongoUriConfigured()) {
-    return false;
-  }
-  if (mongoose.connection.readyState === 1) {
-    return true;
-  }
+  if (!assertMongoUriConfigured()) return false;
+  if (mongoose.connection.readyState === 1) return true;
   connecting ??= openConnection().finally(() => {
     connecting = null;
   });
@@ -42,8 +36,8 @@ export async function connectDb() {
 }
 
 /**
- * Tries again after a failed first connection, waiting only briefly for the result. Once a connection
- * has worked, the driver reconnects by itself and a second connect() would only add another client.
+ * Tries again after a failed first connection, waiting only briefly for the result. Once a connection has worked, the
+ * driver reconnects by itself, and a second connect() would only add another client.
  */
 export async function retryFirstConnection(waitMs = 3000) {
   if (hasConnected || !env.mongoUri || mongoose.connection.readyState === 1) return;
