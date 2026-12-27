@@ -106,7 +106,6 @@ export default function ActivityPage() {
     sendProgress,
     syncProgress,
     sendLog,
-    needsAttention,
     lastJobDone,
     clearLastJobDone,
     lastFetchPayload,

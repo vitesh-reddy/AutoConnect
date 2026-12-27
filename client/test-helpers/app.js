@@ -56,7 +56,7 @@ export async function openApp(path, { routes = {}, session = {}, unknownRuns = [
     try {
       return Response.json(await (typeof route === 'function' ? route(searchParams, body && JSON.parse(body)) : route));
     } catch (err) {
-      if (err === NO_ANSWER) throw new TypeError('Failed to fetch');
+      if (err === NO_ANSWER) throw new TypeError('Failed to fetch', { cause: err });
       return Response.json({ error: err.message }, { status: 500 });
     }
   };

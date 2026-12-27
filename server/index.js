@@ -62,7 +62,6 @@ export function createApp({ clientDist = DEFAULT_CLIENT_DIST, jobs = jobManager,
     });
   }
 
-  // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, _next) => {
     const status = err.status || (err.name === 'ValidationError' ? 400 : 500);
     const code = err.code || (err.type === 'entity.parse.failed' ? 'INVALID_JSON' : 'INTERNAL_ERROR');

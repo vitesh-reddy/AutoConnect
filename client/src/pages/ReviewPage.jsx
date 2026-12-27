@@ -22,6 +22,8 @@ const DECISIONS = [
 ];
 const NOBODY = { all: 'Nobody here', send: 'Nobody is set to Send', later: 'Nobody is set to Later', skip: 'Nobody is set to Skip' };
 
+const NO_PEOPLE = [];
+
 export default function ReviewPage() {
   const navigate = useNavigate();
   const {
@@ -59,9 +61,9 @@ export default function ReviewPage() {
   const noteInputRefs = useRef({});
   const savedNoticeRef = useRef(null);
 
-  const freshProfiles = reviewData?.freshProfiles || [];
-  const previouslyLater = reviewData?.previouslyLater || [];
-  const previouslySkipped = reviewData?.previouslySkipped || [];
+  const freshProfiles = reviewData?.freshProfiles || NO_PEOPLE;
+  const previouslyLater = reviewData?.previouslyLater || NO_PEOPLE;
+  const previouslySkipped = reviewData?.previouslySkipped || NO_PEOPLE;
   const alreadySentCount = reviewData?.alreadySentCount ?? 0;
 
   useEffect(() => {

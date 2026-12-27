@@ -14,12 +14,20 @@
     "test": "npm run test:server && npm run test:client",
     "test:server": "npm --prefix server test",
     "test:client": "npm --prefix client test",
+    "lint": "eslint client server",
+    "format": "prettier --write client server",
+    "format:check": "prettier --check client server",
     "import:legacy": "npm --prefix server run import:legacy",
     "legacy:cli": "node legacy/script.js",
     "legacy:test": "node --test legacy/test/classifyInviteState.test.js legacy/test/helpers.test.js"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2"
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^9.1.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3"
   },
   "dependencies": {
     "dotenv": "^17.4.2",

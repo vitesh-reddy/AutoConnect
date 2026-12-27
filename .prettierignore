@@ -1,0 +1,8 @@
+# The archived command-line script stays as it was.
+legacy/
+
+client/dist/
+package-lock.json
+
+# Written by hand: tables and long lines are easier to edit unwrapped.
+*.md

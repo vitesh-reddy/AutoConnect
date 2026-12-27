@@ -90,6 +90,7 @@ const VIEW_MODES = [
 ];
 
 const LIMIT_OPTIONS = [25, 50, 100];
+const NO_ROWS = [];
 
 /** The server sorts and filters by the same date: SHOWN_DATE in server/routes/profiles.js. */
 function getItemDate(item) {
@@ -492,7 +493,7 @@ export default function HistoryPage() {
 
   // While another list loads, the last one stays in place, faded and out of reach. Nothing jumps, and no action can
   // meet a person who is not in the list that was asked for, because everything else works with `rows`.
-  const drawnRows = isCurrent ? rows : loadError ? [] : data.items;
+  const drawnRows = isCurrent ? rows : loadError ? NO_ROWS : data.items;
   const groupedSections = useMemo(() => {
     if (viewParam === 'list') return [{ key: 'all', label: '', items: drawnRows }];
     const map = new Map();
