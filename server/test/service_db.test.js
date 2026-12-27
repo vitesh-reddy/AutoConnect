@@ -7,7 +7,7 @@ import net from 'net';
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { connectDb, getDbState, retryFirstConnection } from '../config/db.js';
-import { createApp } from '../index.js';
+import { createApp } from '../app.js';
 import { JobManager } from '../services/jobManager.js';
 import { closeInterruptedRuns } from '../services/interruptedRuns.js';
 import { Profile } from '../models/Profile.js';

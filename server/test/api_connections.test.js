@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'http';
 import mongoose from 'mongoose';
-import { createApp } from '../index.js';
+import { createApp } from '../app.js';
 import { Profile } from '../models/Profile.js';
 import { Settings } from '../models/Settings.js';
 

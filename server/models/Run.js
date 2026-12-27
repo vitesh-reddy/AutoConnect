@@ -1,19 +1,11 @@
 import mongoose from 'mongoose';
+import { SEARCH_FIELDS } from './searchFields.js';
 
 const RunSchema = new mongoose.Schema(
   {
     startedAt: { type: Date, required: true, default: Date.now },
     completedAt: { type: Date, default: null },
-    searchParams: {
-      company: { type: String, default: '' },
-      companyLocationOp: { type: String, enum: ['AND', 'OR'], default: 'AND' },
-      location: { type: String, default: '' },
-      locationRoleOp: { type: String, enum: ['AND', 'OR'], default: 'AND' },
-      role: { type: String, default: '' },
-      mode: { type: String, enum: ['AND', 'OR', 'CUSTOM'], default: 'AND' },
-      queryPreview: { type: String, default: '' },
-      maxFetch: { type: Number, default: 50 },
-    },
+    searchParams: { ...SEARCH_FIELDS, maxFetch: { type: Number, default: 50 } },
     fetchedCount: { type: Number, default: 0 },
     targetCount: { type: Number, default: 0 },
     sentCount: { type: Number, default: 0 },

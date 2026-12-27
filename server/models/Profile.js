@@ -1,17 +1,7 @@
 import mongoose from 'mongoose';
+import { SEARCH_FIELDS } from './searchFields.js';
 
-const SearchContextSchema = new mongoose.Schema(
-  {
-    company: { type: String, default: '' },
-    companyLocationOp: { type: String, enum: ['AND', 'OR'], default: 'AND' },
-    location: { type: String, default: '' },
-    locationRoleOp: { type: String, enum: ['AND', 'OR'], default: 'AND' },
-    role: { type: String, default: '' },
-    mode: { type: String, enum: ['AND', 'OR', 'CUSTOM'], default: 'AND' },
-    queryPreview: { type: String, default: '' },
-  },
-  { _id: false }
-);
+const SearchContextSchema = new mongoose.Schema(SEARCH_FIELDS, { _id: false });
 
 const ProfileSchema = new mongoose.Schema(
   {
@@ -39,15 +29,14 @@ const ProfileSchema = new mongoose.Schema(
     skipNote: { type: String, default: '', maxlength: 500, trim: true },
     searchContext: { type: SearchContextSchema, default: () => ({}) },
     sentAt: { type: Date, default: null },
-    acceptedAt: { type: Date, default: null }, // "Connected on" date; null when LinkedIn shows none
-    inviteState: { type: String, enum: ['pending', 'not_pending', null], default: null }, // Set by sync on `sent` rows
-    inviteCheckedAt: { type: Date, default: null }, // Last time a sync settled this person
+    acceptedAt: { type: Date, default: null }, // Null when LinkedIn shows no date
+    inviteState: { type: String, enum: ['pending', 'not_pending', null], default: null }, // Only for `sent`, set by a sync
+    inviteCheckedAt: { type: Date, default: null }, // When a sync last found an answer
     errorReason: { type: String, default: null },
   },
   { timestamps: true }
 );
 
-// `unique: true` above already creates the unique index on profileUrl.
 ProfileSchema.index({ status: 1, updatedAt: -1 });
 ProfileSchema.index({ status: 1, sentAt: -1 });
 

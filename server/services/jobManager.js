@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { createAbortError } from '../automation/delay.js';
+import { httpError } from '../utils/httpError.js';
 import { createLogger } from '../utils/logger.js';
 
 const log = createLogger('job');
@@ -8,12 +9,8 @@ const MAX_REPLAY_EVENTS = 250;
 const HEARTBEAT_MS = 15000;
 const RETAIN_FINISHED_JOBS_MS = 10 * 60 * 1000;
 
-export function createJobConflict() {
-  const err = new Error('Another run is still going. Wait for it to finish, or stop it, then try again.');
-  err.status = 409;
-  err.code = 'JOB_CONFLICT';
-  return err;
-}
+export const jobConflict = () =>
+  httpError(409, 'JOB_CONFLICT', 'Another run is still going. Wait for it to finish, or stop it, then try again.');
 
 /**
  * Only the latest countdown tick, the latest sync count and the latest state per profile matter to a
@@ -46,7 +43,7 @@ export class JobManager {
 
   startJob({ type, runner }) {
     if (this.activeJob) {
-      throw createJobConflict();
+      throw jobConflict();
     }
 
     const jobId = `job_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
@@ -165,32 +162,23 @@ export class JobManager {
     return { jobId };
   }
 
-  resumeJob(jobId) {
+  findJob(jobId) {
     const job = this.jobs.get(jobId);
-    if (!job) {
-      const err = new Error('Job not found.');
-      err.status = 404;
-      err.code = 'JOB_NOT_FOUND';
-      throw err;
-    }
+    if (!job) throw httpError(404, 'JOB_NOT_FOUND', 'Job not found.');
+    return job;
+  }
+
+  resumeJob(jobId) {
+    const job = this.findJob(jobId);
     if (job.state !== 'paused_for_attention' || !job.resumeDeferred) {
-      const err = new Error('Job is not paused for manual attention.');
-      err.status = 409;
-      err.code = 'JOB_NOT_PAUSED';
-      throw err;
+      throw httpError(409, 'JOB_NOT_PAUSED', 'Job is not paused for manual attention.');
     }
     job.resumeDeferred.resolve();
     return { ok: true };
   }
 
   abortJob(jobId) {
-    const job = this.jobs.get(jobId);
-    if (!job) {
-      const err = new Error('Job not found.');
-      err.status = 404;
-      err.code = 'JOB_NOT_FOUND';
-      throw err;
-    }
+    const job = this.findJob(jobId);
     if (job.state === 'idle') {
       return { ok: true, status: 'idle' };
     }

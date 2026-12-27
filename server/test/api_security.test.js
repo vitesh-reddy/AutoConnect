@@ -3,7 +3,7 @@ import { startTestDb, clearTestDb, stopTestDb } from '../test-helpers/db.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'http';
-import { createApp } from '../index.js';
+import { createApp } from '../app.js';
 import { JobManager } from '../services/jobManager.js';
 import { Profile } from '../models/Profile.js';
 

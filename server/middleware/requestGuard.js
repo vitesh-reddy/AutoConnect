@@ -2,6 +2,7 @@ import net from 'net';
 import os from 'os';
 import cors from 'cors';
 import { env } from '../config/env.js';
+import { httpError } from '../utils/httpError.js';
 
 const DEV_CLIENT_ORIGINS = ['http://127.0.0.1:5173', 'http://localhost:5173'];
 const ALLOWED_ORIGINS = new Set([
@@ -10,10 +11,6 @@ const ALLOWED_ORIGINS = new Set([
   `http://localhost:${env.port}`,
 ]);
 const LOCAL_NAMES = new Set(['localhost', env.host.toLowerCase(), os.hostname().toLowerCase()]);
-
-function forbidden(message, code) {
-  return Object.assign(new Error(message), { status: 403, code });
-}
 
 /**
  * A website can point its own name at 127.0.0.1 (DNS rebinding) and then read this API as "same origin".
@@ -30,7 +27,7 @@ function isLocalHost(host) {
 
 function requireLocalHost(req, _res, next) {
   if (isLocalHost(req.headers.host)) return next();
-  next(forbidden(`Open AutoConnect at http://localhost:${env.port} instead of this address.`, 'HOST_NOT_ALLOWED'));
+  next(httpError(403, 'HOST_NOT_ALLOWED', `Open AutoConnect at http://localhost:${env.port} instead of this address.`));
 }
 
 const requireKnownOrigin = cors((req, callback) => {
@@ -38,7 +35,7 @@ const requireKnownOrigin = cors((req, callback) => {
   if (!origin || ALLOWED_ORIGINS.has(origin) || origin === `http://${host}`) {
     return callback(null, { origin: true });
   }
-  callback(forbidden(`Origin not allowed by CORS: ${origin}`, 'CORS_ORIGIN_DENIED'));
+  callback(httpError(403, 'CORS_ORIGIN_DENIED', `Origin not allowed by CORS: ${origin}`));
 });
 
 /** There is no login, so these two checks are what keeps other websites out. */

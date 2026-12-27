@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
-import { createApp } from '../index.js';
+import { createApp } from '../app.js';
 import { JobManager } from '../services/jobManager.js';
 import { Profile } from '../models/Profile.js';
 import { Run } from '../models/Run.js';

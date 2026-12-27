@@ -3,7 +3,7 @@ import { Profile } from '../models/Profile.js';
 import { Run } from '../models/Run.js';
 import { getOrCreateSettings } from '../models/Settings.js';
 import { loadSyncCandidates, recordSync } from '../services/connectionSync.js';
-import { createJobConflict, jobManager } from '../services/jobManager.js';
+import { jobConflict, jobManager } from '../services/jobManager.js';
 import { deduplicateProfiles } from '../services/deduplicate.js';
 import {
   INVITED_STATUSES,
@@ -20,7 +20,9 @@ import { runConnectBatch } from '../automation/connect.js';
 import { runConnectionSync } from '../automation/sync.js';
 import { normalizeLinkedInUrl } from '../utils/normalizeUrl.js';
 import { createLogger } from '../utils/logger.js';
-import { requireDb } from './requireDb.js';
+import { requireDb } from '../middleware/requireDb.js';
+import { asyncRoute } from '../middleware/asyncRoute.js';
+import { httpError } from '../utils/httpError.js';
 
 const log = createLogger('route:automation');
 
@@ -112,8 +114,10 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
   };
   const router = express.Router();
 
-  router.get('/daily-count', requireDb, async (_req, res, next) => {
-    try {
+  router.get(
+    '/daily-count',
+    requireDb,
+    asyncRoute(async (_req, res) => {
       const settings = await getOrCreateSettings();
       const since = new Date(Date.now() - DAY_MS);
       const sentLast24h = await Profile.countDocuments({
@@ -122,25 +126,26 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
         sentAt: { $gte: since },
       });
       res.json({ sentLast24h, dailySoftLimit: settings.dailySoftLimit });
-    } catch (err) {
-      next(err);
-    }
-  });
+    })
+  );
 
-  router.post('/fetch', requireDb, (req, res, next) => {
-    try {
+  router.post(
+    '/fetch',
+    requireDb,
+    asyncRoute((req, res) => {
       const parsed = sanitizeSearchParams(req.body);
       if (parsed.error) {
-        return res.status(400).json({ error: parsed.error, code: 'INVALID_SEARCH' });
+        throw httpError(400, 'INVALID_SEARCH', parsed.error);
       }
       const searchParams = parsed.value;
 
       const browserStatus = getBrowserStatus();
       if (!browserStatus.ready) {
-        return res.status(500).json({
-          error: 'Playwright Chromium is not installed. Run "npm run ensure:browser" from the repo root.',
-          code: 'BROWSER_NOT_INSTALLED',
-        });
+        throw httpError(
+          500,
+          'BROWSER_NOT_INSTALLED',
+          'Playwright Chromium is not installed. Run "npm run ensure:browser" from the repo root.'
+        );
       }
 
       const { jobId } = jobs.startJob({
@@ -185,13 +190,13 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
       });
 
       res.status(202).json({ jobId });
-    } catch (err) {
-      next(err);
-    }
-  });
+    })
+  );
 
-  router.post('/send', requireDb, async (req, res, next) => {
-    try {
+  router.post(
+    '/send',
+    requireDb,
+    asyncRoute(async (req, res) => {
       const {
         selectedProfiles = [],
         laterProfiles = [],
@@ -201,10 +206,7 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
       } = req.body || {};
 
       if (!Array.isArray(selectedProfiles) || selectedProfiles.length === 0) {
-        return res.status(400).json({
-          error: 'Select at least one profile before starting a send run.',
-          code: 'EMPTY_SELECTION',
-        });
+        throw httpError(400, 'EMPTY_SELECTION', 'Select at least one profile before starting a send run.');
       }
 
       const normalizedSelected = [];
@@ -220,21 +222,19 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
       }
 
       if (normalizedSelected.length === 0) {
-        return res.status(400).json({
-          error: 'No valid LinkedIn profile URLs in selectedProfiles.',
-          code: 'INVALID_SELECTION',
-        });
+        throw httpError(400, 'INVALID_SELECTION', 'No valid LinkedIn profile URLs in selectedProfiles.');
       }
 
       // Check concurrency lock and browser availability BEFORE mutating MongoDB or creating a Run.
-      if (jobs.getActiveJobSummary()) throw createJobConflict();
+      if (jobs.getActiveJobSummary()) throw jobConflict();
 
       const browserStatus = getBrowserStatus();
       if (!browserStatus.ready) {
-        return res.status(500).json({
-          error: 'Playwright Chromium is not installed. Run "npm run ensure:browser" from the repo root.',
-          code: 'BROWSER_NOT_INSTALLED',
-        });
+        throw httpError(
+          500,
+          'BROWSER_NOT_INSTALLED',
+          'Playwright Chromium is not installed. Run "npm run ensure:browser" from the repo root.'
+        );
       }
 
       // Prevent any overlapping URL in later/skipped arrays from overwriting a profile being sent.
@@ -252,10 +252,7 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
       );
       const targets = normalizedSelected.filter((p) => !invitedUrls.has(p.profileUrl));
       if (targets.length === 0) {
-        return res.status(400).json({
-          error: 'Everyone you selected has already been invited or is already connected.',
-          code: 'ALREADY_SENT',
-        });
+        throw httpError(400, 'ALREADY_SENT', 'Everyone you selected has already been invited or is already connected.');
       }
 
       const cleanContext = normalizeSearchContext(searchContext);
@@ -401,26 +398,24 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
 
       const { run } = await preparation;
       res.status(202).json({ jobId, runId: String(run._id), alreadySentCount: invitedUrls.size });
-    } catch (err) {
-      next(err);
-    }
-  });
+    })
+  );
 
-  router.post('/sync', requireDb, async (_req, res, next) => {
-    try {
+  router.post(
+    '/sync',
+    requireDb,
+    asyncRoute(async (_req, res) => {
       const candidates = await loadSyncCandidates();
-      if (jobs.getActiveJobSummary()) throw createJobConflict();
+      if (jobs.getActiveJobSummary()) throw jobConflict();
       if (candidates.length === 0) {
-        return res.status(400).json({
-          error: 'There are no sent invitations to check. Send some invitations first.',
-          code: 'NOTHING_TO_SYNC',
-        });
+        throw httpError(400, 'NOTHING_TO_SYNC', 'There are no sent invitations to check. Send some invitations first.');
       }
       if (!getBrowserStatus().ready) {
-        return res.status(500).json({
-          error: 'Playwright Chromium is not installed. Run "npm run ensure:browser" from the repo root.',
-          code: 'BROWSER_NOT_INSTALLED',
-        });
+        throw httpError(
+          500,
+          'BROWSER_NOT_INSTALLED',
+          'Playwright Chromium is not installed. Run "npm run ensure:browser" from the repo root.'
+        );
       }
 
       const { jobId } = jobs.startJob({
@@ -442,30 +437,26 @@ export function createAutomationRouter({ jobs = jobManager, automation = {} } = 
       });
 
       res.status(202).json({ jobId });
-    } catch (err) {
-      next(err);
-    }
-  });
+    })
+  );
 
   router.get('/stream/:jobId', (req, res) => {
     jobs.subscribe(req.params.jobId, req, res);
   });
 
-  router.post('/resume/:jobId', (req, res, next) => {
-    try {
+  router.post(
+    '/resume/:jobId',
+    asyncRoute((req, res) => {
       res.json(jobs.resumeJob(req.params.jobId));
-    } catch (err) {
-      next(err);
-    }
-  });
+    })
+  );
 
-  router.post('/abort/:jobId', (req, res, next) => {
-    try {
+  router.post(
+    '/abort/:jobId',
+    asyncRoute((req, res) => {
       res.json(jobs.abortJob(req.params.jobId));
-    } catch (err) {
-      next(err);
-    }
-  });
+    })
+  );
 
   return router;
 }

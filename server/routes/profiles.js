@@ -4,7 +4,9 @@ import { Profile } from '../models/Profile.js';
 import { upsertLaterProfiles, upsertSkippedProfiles } from '../services/profileDecisions.js';
 import { escapeRegex } from '../utils/escapeRegex.js';
 import { createLogger } from '../utils/logger.js';
-import { requireDb } from './requireDb.js';
+import { requireDb } from '../middleware/requireDb.js';
+import { asyncRoute } from '../middleware/asyncRoute.js';
+import { httpError } from '../utils/httpError.js';
 
 const log = createLogger('route:profiles');
 
@@ -48,14 +50,15 @@ function parseValidObjectIds(rawIds) {
 }
 
 /** Answers a status change or removal that matched no actionable row. */
-async function rejectUnmatched(id, res) {
+async function rejectUnmatched(id) {
   if (!(await Profile.exists({ _id: id }))) {
-    return res.status(404).json({ error: 'Profile not found.', code: 'NOT_FOUND' });
+    throw httpError(404, 'NOT_FOUND', 'Profile not found.');
   }
-  return res.status(409).json({
-    error: 'This person has already been invited or is connected, so this row cannot be moved or removed.',
-    code: 'STATUS_LOCKED',
-  });
+  throw httpError(
+    409,
+    'STATUS_LOCKED',
+    'This person has already been invited or is connected, so this row cannot be moved or removed.'
+  );
 }
 
 export function createProfilesRouter() {
@@ -63,42 +66,38 @@ export function createProfilesRouter() {
 
   router.use(requireDb);
 
-  router.post('/save-decisions', async (req, res, next) => {
-    try {
+  router.post(
+    '/save-decisions',
+    asyncRoute(async (req, res) => {
       const { laterProfiles = [], skippedProfiles = [], searchContext = {} } = req.body || {};
       const hasLater = Array.isArray(laterProfiles) && laterProfiles.length > 0;
       const hasSkipped = Array.isArray(skippedProfiles) && skippedProfiles.length > 0;
       if (!hasLater && !hasSkipped) {
-        return res.status(400).json({
-          error: 'Provide at least one profile in laterProfiles or skippedProfiles.',
-          code: 'EMPTY_DECISIONS',
-        });
+        throw httpError(400, 'EMPTY_DECISIONS', 'Provide at least one profile in laterProfiles or skippedProfiles.');
       }
       const [savedLaterCount, savedSkippedCount] = await Promise.all([
         hasLater ? upsertLaterProfiles(laterProfiles, searchContext) : Promise.resolve(0),
         hasSkipped ? upsertSkippedProfiles(skippedProfiles, searchContext) : Promise.resolve(0),
       ]);
       res.json({ savedLaterCount, savedSkippedCount });
-    } catch (err) {
-      next(err);
-    }
-  });
+    })
+  );
 
-  router.post('/skip-batch', async (req, res, next) => {
-    try {
+  router.post(
+    '/skip-batch',
+    asyncRoute(async (req, res) => {
       const { skippedProfiles = [], searchContext = {} } = req.body || {};
       if (!Array.isArray(skippedProfiles) || skippedProfiles.length === 0) {
-        return res.status(400).json({ error: 'skippedProfiles must be a non-empty array.', code: 'EMPTY_SKIPS' });
+        throw httpError(400, 'EMPTY_SKIPS', 'skippedProfiles must be a non-empty array.');
       }
       const savedCount = await upsertSkippedProfiles(skippedProfiles, searchContext);
       res.json({ savedCount });
-    } catch (err) {
-      next(err);
-    }
-  });
+    })
+  );
 
-  router.get('/', async (req, res, next) => {
-    try {
+  router.get(
+    '/',
+    asyncRoute(async (req, res) => {
       const statusParam = String(req.query.status || 'all').toLowerCase();
       const allowedStatuses = new Set(['all', 'sent', 'later', 'skipped', 'failed', 'accepted']);
       const status = allowedStatuses.has(statusParam) ? statusParam : 'all';
@@ -214,23 +213,19 @@ export function createProfilesRouter() {
           blankLocationCount,
         },
       });
-    } catch (err) {
-      next(err);
-    }
-  });
+    })
+  );
 
-  router.post('/bulk-update', async (req, res, next) => {
-    try {
+  router.post(
+    '/bulk-update',
+    asyncRoute(async (req, res) => {
       const body = req.body || {};
       const parsed = parseValidObjectIds(body.ids);
       if (parsed.error) {
-        return res.status(400).json({ error: parsed.error, code: 'INVALID_IDS' });
+        throw httpError(400, 'INVALID_IDS', parsed.error);
       }
       if (body.status !== 'later' && body.status !== 'skipped') {
-        return res.status(400).json({
-          error: 'status must be "later" or "skipped".',
-          code: 'INVALID_STATUS',
-        });
+        throw httpError(400, 'INVALID_STATUS', 'status must be "later" or "skipped".');
       }
 
       const setFields = {
@@ -242,7 +237,7 @@ export function createProfilesRouter() {
       } else if (body.skipNote !== undefined) {
         const note = String(body.skipNote ?? '').trim();
         if (note.length > 500) {
-          return res.status(400).json({ error: 'skipNote cannot exceed 500 characters.', code: 'NOTE_TOO_LONG' });
+          throw httpError(400, 'NOTE_TOO_LONG', 'skipNote cannot exceed 500 characters.');
         }
         setFields.skipNote = note;
       }
@@ -260,17 +255,16 @@ export function createProfilesRouter() {
         matchedCount: result.matchedCount ?? 0,
         updatedCount: result.modifiedCount ?? 0,
       });
-    } catch (err) {
-      next(err);
-    }
-  });
+    })
+  );
 
-  router.post('/bulk-delete', async (req, res, next) => {
-    try {
+  router.post(
+    '/bulk-delete',
+    asyncRoute(async (req, res) => {
       const body = req.body || {};
       const parsed = parseValidObjectIds(body.ids);
       if (parsed.error) {
-        return res.status(400).json({ error: parsed.error, code: 'INVALID_IDS' });
+        throw httpError(400, 'INVALID_IDS', parsed.error);
       }
 
       const result = await Profile.deleteMany({
@@ -279,16 +273,15 @@ export function createProfilesRouter() {
       });
       log.info('Bulk deleted profiles', { requested: parsed.ids.length, deletedCount: result.deletedCount ?? 0 });
       res.json({ deletedCount: result.deletedCount ?? 0 });
-    } catch (err) {
-      next(err);
-    }
-  });
+    })
+  );
 
-  router.patch('/:id', async (req, res, next) => {
-    try {
+  router.patch(
+    '/:id',
+    asyncRoute(async (req, res) => {
       const { id } = req.params;
       if (!mongoose.isValidObjectId(id)) {
-        return res.status(400).json({ error: 'Invalid profile ID.', code: 'INVALID_ID' });
+        throw httpError(400, 'INVALID_ID', 'Invalid profile ID.');
       }
 
       const body = req.body || {};
@@ -296,14 +289,14 @@ export function createProfilesRouter() {
       if (body.skipNote !== undefined) {
         const note = String(body.skipNote ?? '').trim();
         if (note.length > 500) {
-          return res.status(400).json({ error: 'skipNote cannot exceed 500 characters.', code: 'NOTE_TOO_LONG' });
+          throw httpError(400, 'NOTE_TOO_LONG', 'skipNote cannot exceed 500 characters.');
         }
         update.skipNote = note;
       }
       const filter = { _id: id };
       if (body.status !== undefined) {
         if (body.status !== 'later' && body.status !== 'skipped') {
-          return res.status(400).json({ error: 'status must be "later" or "skipped".', code: 'INVALID_STATUS' });
+          throw httpError(400, 'INVALID_STATUS', 'status must be "later" or "skipped".');
         }
         filter.status = { $in: ACTIONABLE_STATUSES };
         update.status = body.status;
@@ -313,30 +306,27 @@ export function createProfilesRouter() {
         }
       }
       if (Object.keys(update).length === 0) {
-        return res.status(400).json({ error: 'Provide a skipNote or a status to update.', code: 'EMPTY_UPDATE' });
+        throw httpError(400, 'EMPTY_UPDATE', 'Provide a skipNote or a status to update.');
       }
 
       const updated = await Profile.findOneAndUpdate(filter, { $set: update }, { returnDocument: 'after' }).lean();
-      if (!updated) return rejectUnmatched(id, res);
+      if (!updated) return rejectUnmatched(id);
       res.json(updated);
-    } catch (err) {
-      next(err);
-    }
-  });
+    })
+  );
 
-  router.delete('/:id', async (req, res, next) => {
-    try {
+  router.delete(
+    '/:id',
+    asyncRoute(async (req, res) => {
       const { id } = req.params;
       if (!mongoose.isValidObjectId(id)) {
-        return res.status(400).json({ error: 'Invalid profile ID.', code: 'INVALID_ID' });
+        throw httpError(400, 'INVALID_ID', 'Invalid profile ID.');
       }
       const deleted = await Profile.findOneAndDelete({ _id: id, status: { $in: ACTIONABLE_STATUSES } }).lean();
-      if (!deleted) return rejectUnmatched(id, res);
+      if (!deleted) return rejectUnmatched(id);
       res.json({ deleted: true, id: String(deleted._id) });
-    } catch (err) {
-      next(err);
-    }
-  });
+    })
+  );
 
   return router;
 }

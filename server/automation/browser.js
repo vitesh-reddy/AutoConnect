@@ -1,6 +1,7 @@
 import fs from 'fs';
 import { chromium } from 'playwright';
 import { env } from '../config/env.js';
+import { httpError } from '../utils/httpError.js';
 import { createLogger } from '../utils/logger.js';
 import { isBrowserClosedError } from './selectors.js';
 
@@ -53,12 +54,11 @@ async function openPage() {
   const status = getBrowserStatus();
   if (!status.ready) {
     log.error('Chromium binary missing', { executablePath: status.executablePath });
-    const err = new Error(
+    throw httpError(
+      500,
+      'BROWSER_NOT_INSTALLED',
       `Playwright Chromium executable not found (${status.executablePath || 'unknown path'}). Run "npm run ensure:browser" from the repo root to install it.`
     );
-    err.status = 500;
-    err.code = 'BROWSER_NOT_INSTALLED';
-    throw err;
   }
 
   if (activePage && !activePage.isClosed()) return { context: activeContext, page: activePage };
@@ -110,12 +110,11 @@ async function openPage() {
 
 /** Playwright's own launch error is pages of command-line flags, so the user gets this instead. */
 function launchFailedError() {
-  const err = new Error(
+  return httpError(
+    500,
+    'BROWSER_LAUNCH_FAILED',
     'Chrome closed while it was opening. Please try again. If it keeps happening, the saved browser profile may be damaged: rename the "playwright-profile" folder and log in to LinkedIn again.'
   );
-  err.status = 500;
-  err.code = 'BROWSER_LAUNCH_FAILED';
-  return err;
 }
 
 async function firstOpenPage() {

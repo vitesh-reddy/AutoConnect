@@ -12,7 +12,7 @@ import mongoose from 'mongoose';
 import { launchFixtureBrowser } from '../test-helpers/browser.js';
 import { runConnectionSync } from '../automation/sync.js';
 import { env } from '../config/env.js';
-import { createApp } from '../index.js';
+import { createApp } from '../app.js';
 import { Profile } from '../models/Profile.js';
 import { Settings } from '../models/Settings.js';
 import { JobManager } from '../services/jobManager.js';
