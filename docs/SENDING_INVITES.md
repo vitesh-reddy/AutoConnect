@@ -20,7 +20,11 @@ This document follows a person from a LinkedIn search to an invite: how the sear
 
 ## The search
 
-A search has up to three fields, company, location and role, with And or Or between them. [`buildSearchQuery()`](../server/automation/search/searchQuery.js#L39-L81) turns them into the address of a LinkedIn people search. Only 2nd and 3rd degree connections are searched, so people you already know are left out from the start.
+A search has up to three fields, company, location and role, with And or Or between them. [`buildSearchQuery()`](../server/automation/search/searchQuery.js#L60-L103) turns them into the address of a LinkedIn people search. Only 2nd and 3rd degree connections are searched, so people you already know are left out from the start.
+
+Location and Role can hold up to five values each, with commas between them. Any of them counts as a match, so `Hyderabad, Pune` becomes `("Hyderabad" OR "Pune")`. Empty and repeated values are ignored. A name that has a comma of its own goes in quotes, as in `"Manager, Payments"`. Company is always one name, because names like "Acme, Inc." have commas.
+
+LinkedIn limits how many ANDs and ORs one search may have, without saying how many. The app cannot tell a search that LinkedIn refused from one without results, so a long search that finds nobody is worth trying again with fewer values.
 
 When And and Or are mixed, brackets are added from left to right, and the Search page shows the same brackets before you run it.
 
@@ -32,6 +36,8 @@ LinkedIn's own filters find better matches than words do. So when every join is 
 | Google | uses LinkedIn's company filter [[CP2](../server/automation/search/knownFilters.js#L9-L11)] |
 | Any other company | opens LinkedIn's Current companies filter, types the name, and picks it only if the names match [[CP3](../server/automation/search/companyFilter.js#L37-L68)] |
 | Everything else | goes into the search words, in quotes |
+
+With several locations, the location filter is used only if it knows all of them. If it does not know one, as in `Hyderabad, Pune`, all of them go into the search words.
 
 "Acme Pvt. Ltd." and "Acme" count as one company, and "Acme" and "Acme Labs" do not. If the company is not in the filter's list, the app searches for it as words.
 

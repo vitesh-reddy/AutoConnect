@@ -134,13 +134,15 @@ Starts a search. At least one of the first three fields is needed.
 
 | Field | Type | Default | Notes |
 |---|---|---|---|
-| `company` | text | empty | |
-| `location` | text | empty | |
-| `role` | text | empty | |
+| `company` | text | empty | one name, commas included |
+| `location` | text | empty | up to 5, with commas between them. Any of them counts as a match |
+| `role` | text | empty | the same as `location` |
 | `companyLocationOp` | `AND` or `OR` | `AND` | joins company and location, or company and role when location is empty |
 | `locationRoleOp` | `AND` or `OR` | `AND` | joins location and role |
 | `mode` | `AND`, `OR` or `CUSTOM` | `AND` | the older form: `OR` sets both joins, unless they are given |
 | `maxFetch` | whole number | 50 | 1 to 150 |
+
+A comma inside double quotes belongs to the name: `"Manager, Payments", Designer` is two roles.
 
 Answers `202 { "jobId": "..." }`, or `400 INVALID_SEARCH` with the reason.
 

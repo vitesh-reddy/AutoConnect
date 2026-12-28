@@ -45,7 +45,7 @@ On a narrow window:
 | Page | What you do there |
 |---|---|
 | Start page, `/` | See what the app does, go on with what is waiting, or open any page. |
-| Search, `/search` | Fill in a company, a location, a role, or a mix joined with And or Or. The page shows the search in words before it runs. The settings are below it: how many people to find (1 to 150), the wait between invites (15 to 45 seconds unless you change it) and the daily invite limit (60 unless you change it). Searching sends nothing. |
+| Search, `/search` | Fill in a company, a location, a role, or a mix joined with And or Or. Location and Role take several values with commas between them, so `Pune, Mumbai` finds people in either city. The page shows the search in words before it runs. The settings are below it: how many people to find (1 to 150), the wait between invites (15 to 45 seconds unless you change it) and the daily invite limit (60 unless you change it). Searching sends nothing. |
 | Review, `/review` | Everyone new starts on Send. Change the exceptions to Later, which keeps them for another day, or Skip, which leaves them out of later searches and can hold a reason. Click a name to open the profile in a new tab. People you already invited are left out. |
 | Activity, `/activity` | Follow the search, the invites or the sync while it runs, with the countdown to the next invite and the result for each person. You can use the other pages meanwhile. If LinkedIn wants a sign-in or a security check, the run pauses until you finish it in the LinkedIn window and press Resume. Stop run ends it at any time. |
 | Connections, `/connections` | See everyone you invited from this app as Accepted, Still pending, No longer pending or Not checked yet. Sync now reads your Sent invitations and Connections pages on LinkedIn and changes nothing there. |
@@ -201,7 +201,7 @@ Run these from the repo root.
 
 ## Tests
 
-The server has 496 tests in 27 files, and the client has 282 in 24 files. They cover the API against a real MongoDB, the search, send and sync code in a real Chromium, and every page of the app as a user would use it.
+The server has 499 tests in 27 files, and the client has 285 in 24 files. They cover the API against a real MongoDB, the search, send and sync code in a real Chromium, and every page of the app as a user would use it.
 
 The tests never read `.env`, reach your database or open LinkedIn. The server tests start a throwaway MongoDB, which is downloaded once and is about 85 MB, and a headless browser that sees small test pages instead of LinkedIn.
 
