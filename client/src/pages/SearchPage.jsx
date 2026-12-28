@@ -6,7 +6,7 @@ import RunSettings from '../components/search/RunSettings.jsx';
 import SearchForm from '../components/search/SearchForm.jsx';
 import ConfirmModal from '../components/ui/ConfirmModal.jsx';
 import { useWorkbench } from '../context/WorkbenchContext.jsx';
-import { buildQueryPreview } from '../lib/queryPreview.js';
+import { buildQueryPreview, tooManyValuesError } from '../lib/queryPreview.js';
 import { maxFetchError } from '../lib/runSettings.js';
 import { hasStagedRows, leavesReview, stagedPeople } from '../lib/stagedQueue.js';
 
@@ -68,7 +68,9 @@ export default function SearchPage() {
   const handleSubmit = (e) => {
     e.preventDefault();
     setJobError('');
-    const problem = preview.hasAny ? maxFetchError(runConfig.maxFetch) : NOTHING_TO_FIND;
+    const problem = preview.hasAny
+      ? tooManyValuesError(searchDraft) || maxFetchError(runConfig.maxFetch)
+      : NOTHING_TO_FIND;
     setFormError(problem);
     // The button stays enabled while a search starts, so that a failed start does not lose the focus.
     if (problem || blockedReason || isStarting) return;

@@ -24,6 +24,11 @@ export const GUIDE_SECTIONS = [
           Find people. AutoConnect opens LinkedIn in its own window, reads the results and puts new people in Review.
           Nothing is sent.
         </p>
+        <p>
+          For more than one location or role, put a comma between them, up to five in each field. Hyderabad, Chennai
+          finds people in either city. A name with a comma of its own goes in quotes, such as &ldquo;Manager,
+          Payments&rdquo;. If LinkedIn shows nobody for a long list, try a shorter one.
+        </p>
         <dl>
           <div>
             <dt>And, Or</dt>

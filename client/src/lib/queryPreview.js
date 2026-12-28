@@ -9,8 +9,40 @@ const COMPANY_MAP = {
   google: ['1441'],
 };
 
-function quoteTerm(term) {
-  return `"${String(term).replace(/"/g, '').trim()}"`;
+/** The limit and the way values are split are those of server/automation/search/searchQuery.js. */
+const MAX_VALUES = 5;
+
+const withoutQuotes = (text) => text.replace(/["“”]/g, '').trim();
+
+/** "Pune, Mumbai" is two values. A comma inside quotes belongs to the name. Repeated values count once. */
+export function splitValues(text) {
+  const parts = text.replace(/[“”]/g, '"').match(/(?:"[^"]*"|[^,])+/g) ?? [];
+  const byKey = new Map();
+  for (const value of parts.map(withoutQuotes)) {
+    const key = value.toLowerCase();
+    if (value && !byKey.has(key)) byKey.set(key, value);
+  }
+  return [...byKey.values()];
+}
+
+export function tooManyValuesError({ location, role }) {
+  return [location, role].some((text) => splitValues(text).length > MAX_VALUES)
+    ? `Use up to ${MAX_VALUES} locations and ${MAX_VALUES} roles in one search.`
+    : '';
+}
+
+/** "Pune, Mumbai or Chennai". In such a list, a name with a comma of its own keeps its quotes. */
+function eitherOf(values) {
+  if (values.length < 2) return values.join('');
+  const names = values.map((value) => (value.includes(',') ? `"${value}"` : value));
+  return `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
+}
+
+const isKnown = (ids, values) => values.length > 0 && values.every((value) => Object.hasOwn(ids, value.toLowerCase()));
+
+function fieldClause({ values }, isAlone) {
+  const clause = values.map((value) => `"${value}"`).join(' OR ');
+  return values.length > 1 && !isAlone ? `(${clause})` : clause;
 }
 
 function combineClauses(entries) {
@@ -34,14 +66,15 @@ function combineClauses(entries) {
 /** Must match `buildSearchQuery` on the server, which makes the search itself. */
 export function buildQueryPreview(query) {
   const { companyLocationOp = 'AND', locationRoleOp = 'AND' } = query;
-  const company = (query.company || '').trim();
-  const location = (query.location || '').trim();
-  const role = (query.role || '').trim();
+  const companies = [withoutQuotes(query.company || '')].filter(Boolean); // One name: "Acme, Inc." has a comma too.
+  const locations = splitValues(query.location || '');
+  const roles = splitValues(query.role || '');
 
-  const activeFields = [];
-  if (company) activeFields.push({ key: 'company', value: company, label: `at ${company}` });
-  if (location) activeFields.push({ key: 'location', value: location, label: `in ${location}` });
-  if (role) activeFields.push({ key: 'role', value: role, label: `working as ${role}` });
+  const activeFields = [
+    { key: 'company', values: companies, label: `at ${eitherOf(companies)}` },
+    { key: 'location', values: locations, label: `in ${eitherOf(locations)}` },
+    { key: 'role', values: roles, label: `working as ${eitherOf(roles)}` },
+  ].filter(({ values }) => values.length > 0);
 
   for (let i = 0; i < activeFields.length - 1; i++) {
     const cur = activeFields[i];
@@ -60,18 +93,18 @@ export function buildQueryPreview(query) {
   const nativeFilters = [];
 
   if (allBetweenAnd) {
-    if (company && COMPANY_MAP[company.toLowerCase()]) {
-      nativeFilters.push(`Company filter: ${company}`);
-    }
-    if (location && GEO_MAP[location.toLowerCase()]) {
-      nativeFilters.push(`Location filter: ${location}`);
-    }
+    if (isKnown(COMPANY_MAP, companies)) nativeFilters.push(`Company filter: ${eitherOf(companies)}`);
+    if (isKnown(GEO_MAP, locations)) nativeFilters.push(`Location filter: ${eitherOf(locations)}`);
   }
 
-  const previewText = combineClauses(activeFields.map((f) => ({ clause: quoteTerm(f.value), joinAfter: f.joinAfter })));
+  const previewText = combineClauses(
+    activeFields.map((f) => ({ clause: fieldClause(f, activeFields.length === 1), joinAfter: f.joinAfter }))
+  );
 
+  // The comma keeps the "or" between two values apart from the "and" or "or" between two fields.
+  const comma = activeFields.some(({ values }) => values.length > 1) ? ',' : '';
   const summaryParts = activeFields.map((f, idx) =>
-    idx === activeFields.length - 1 ? f.label : `${f.label} ${f.joinAfter.toLowerCase()}`
+    idx === activeFields.length - 1 ? f.label : `${f.label}${comma} ${f.joinAfter.toLowerCase()}`
   );
   const people = allBetweenAnd ? activeFields.map((f) => f.label) : summaryParts;
 

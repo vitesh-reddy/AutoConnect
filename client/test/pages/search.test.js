@@ -98,6 +98,26 @@ test('the page shows the search in words and as the exact query', async () => {
   );
 });
 
+test('commas in location and role search for any of them, and too many are refused before the search', async () => {
+  const { searches, routes } = fetchRecorder();
+  await openApp('/search', { routes });
+  const hint = screen.getByText(/^For more than one location or role, use commas: Pune, Mumbai\. .* "Pune, India"\.$/);
+  for (const name of ['Location', 'Role']) assert.equal(field(name).getAttribute('aria-describedby'), hint.id);
+  type(field('Location'), 'Chennai, Hyderabad');
+  type(field('Role'), 'One, Two, Three, Four, Five, Six');
+  await click('Find people');
+  assert.equal(screen.getByRole('alert').textContent, 'Use up to 5 locations and 5 roles in one search.');
+  assert.equal(searches.length, 0);
+
+  type(field('Role'), 'Designer, Writer');
+  screen.getByText('Find people in Chennai or Hyderabad, and working as Designer or Writer.');
+  screen.getByText(/, with its own location filter set to Chennai or Hyderabad\.$/);
+  await click('Find people');
+  const [{ location, role, queryPreview }] = searches;
+  assert.deepEqual([location, role], ['Chennai, Hyderabad', 'Designer, Writer']);
+  assert.equal(queryPreview, '("Chennai" OR "Hyderabad") AND ("Designer" OR "Writer")');
+});
+
 test('And and Or are two buttons with the chosen one pressed, and what is pressed is what is searched', async () => {
   const { searches, routes } = fetchRecorder();
   await openApp('/search', { routes });
@@ -133,6 +153,7 @@ test('with no location, the first And / Or joins company and role, and the secon
   const { searches, routes } = fetchRecorder();
   await openApp('/search', { routes });
   type(field('Company'), 'Acme');
+  type(field('Location'), ' , '); // A comma alone is no location.
   type(field('Role'), 'Designer');
   const [first, second] = ['Between company and location', 'Between location and role'].map((name) =>
     within(screen.getByRole('group', { name })).getAllByRole('button')

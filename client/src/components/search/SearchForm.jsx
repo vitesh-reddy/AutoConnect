@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom';
 import { jobPage } from '../../lib/jobState.js';
+import { splitValues } from '../../lib/queryPreview.js';
 import AndOr from './AndOr.jsx';
 
 export const FORM_ID = 'search-form';
+const SEVERAL_HINT_ID = 'search-several';
 
 /** "with its own company filter set to Google", from the preview's "Company filter: Google". */
 function describeFilters(nativeFilters) {
@@ -13,7 +15,7 @@ function describeFilters(nativeFilters) {
   return `, with its own ${filters.join(' and ')}`;
 }
 
-function Field({ id, label, inputRef, value, onChange }) {
+function Field({ id, label, inputRef, value, onChange, hintId }) {
   return (
     <label className="boxed">
       <span>{label}</span>
@@ -23,6 +25,7 @@ function Field({ id, label, inputRef, value, onChange }) {
         className="box"
         type="text"
         placeholder={`Any ${label.toLowerCase()}`}
+        aria-describedby={hintId}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -44,7 +47,8 @@ export default function SearchForm({
   onSubmit,
 }) {
   const set = (field) => (value) => onChange((prev) => ({ ...prev, [field]: value }));
-  const isLocationSkipped = !draft.location.trim() && Boolean(draft.company.trim() && draft.role.trim());
+  const isLocationSkipped =
+    splitValues(draft.location).length === 0 && Boolean(draft.company.trim() && draft.role.trim());
   return (
     <form id={FORM_ID} className="panel" onSubmit={onSubmit}>
       <div className="terms">
@@ -60,15 +64,25 @@ export default function SearchForm({
           value={draft.companyLocationOp}
           onChange={set('companyLocationOp')}
         />
-        <Field id="search-location" label="Location" value={draft.location} onChange={set('location')} />
+        <Field
+          id="search-location"
+          label="Location"
+          value={draft.location}
+          onChange={set('location')}
+          hintId={SEVERAL_HINT_ID}
+        />
         <AndOr
           label="Between location and role"
           value={draft.locationRoleOp}
           onChange={set('locationRoleOp')}
           disabled={isLocationSkipped}
         />
-        <Field id="search-role" label="Role" value={draft.role} onChange={set('role')} />
+        <Field id="search-role" label="Role" value={draft.role} onChange={set('role')} hintId={SEVERAL_HINT_ID} />
       </div>
+      <p id={SEVERAL_HINT_ID} className="hint">
+        For more than one location or role, use commas: Pune, Mumbai. A name with a comma goes in quotes: &quot;Pune,
+        India&quot;.
+      </p>
 
       <div>
         {preview.hasAny ? (
