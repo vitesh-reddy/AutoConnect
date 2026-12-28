@@ -60,6 +60,25 @@ test('fetch buckets results by what is already stored and closes the browser fir
   assert.equal(await Profile.countDocuments(), 3, 'undecided results are never saved');
 });
 
+test('five locations and five roles are one search, passed on as they were typed', async () => {
+  const typed = { location: 'Pune, Goa, Delhi, Agra, Surat', role: 'A, B, C, D, "E, F"' };
+  let params;
+  const { api } = await startApp({
+    search: async (p) => {
+      params = p;
+      return { profiles: [] };
+    },
+  });
+  const started = await api('POST', '/api/automation/fetch', typed);
+  assert.equal(started.status, 202);
+  await app.events(started.json.jobId);
+  assert.deepEqual([params.location, params.role], [typed.location, typed.role]);
+  assert.equal(
+    params.queryPreview,
+    '("Pune" OR "Goa" OR "Delhi" OR "Agra" OR "Surat") AND ("A" OR "B" OR "C" OR "D" OR "E, F")'
+  );
+});
+
 test('a fetch cut short keeps what it found, says so, and leaves the browser open', async () => {
   const { api, jobs, calls } = await startApp({
     search: async ({ company }) => {

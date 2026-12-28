@@ -1,3 +1,4 @@
+import { MAX_VALUES, splitValues } from '../automation/search/searchQuery.js';
 import { httpError } from '../utils/httpError.js';
 import { deduplicateProfiles } from './deduplicate.js';
 import { normalizeSearchContext } from './searchContext.js';
@@ -18,7 +19,10 @@ export function parseSearchParams(body = {}) {
   const search = normalizeSearchContext(body);
   const maxFetch = body.maxFetch === undefined ? 50 : Number(body.maxFetch);
 
-  if (!search.company && !search.location && !search.role) fail('Enter at least one of Company, Location, or Role.');
+  if (!search.queryPreview) fail('Enter at least one of Company, Location, or Role.');
+  if ([search.location, search.role].some((text) => splitValues(text).length > MAX_VALUES)) {
+    fail(`Use up to ${MAX_VALUES} locations and ${MAX_VALUES} roles in one search.`);
+  }
   if (!isMissingOr(body.mode, ['AND', 'OR', 'CUSTOM'])) fail('Mode must be "AND", "OR", or "CUSTOM".');
   if (!isMissingOr(body.companyLocationOp, ['AND', 'OR']) || !isMissingOr(body.locationRoleOp, ['AND', 'OR'])) {
     fail('Operators must be "AND" or "OR".');

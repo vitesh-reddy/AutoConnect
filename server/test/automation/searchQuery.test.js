@@ -65,6 +65,51 @@ test('buildSearchQuery supports between-field AND/OR switches and native LinkedI
   assert.equal(skipMiddle.mode, 'OR');
 });
 
+test('commas in location and role mean "or", and the filters between the fields stay as they are', () => {
+  const HYDERABAD = ['102767464', '105556991', '90009650'];
+  const BENGALURU = ['100811329', '105214831'];
+  const roles = 'Android Developer, iOS Developer';
+  const anyRole = '("Android Developer" OR "iOS Developer")';
+  const search = { company: 'Google', location: 'Hyderabad, Bengaluru', role: roles };
+
+  const known = buildSearchQuery(search);
+  assert.equal(known.queryPreview, `"Google" AND ("Hyderabad" OR "Bengaluru") AND ${anyRole}`);
+  assert.equal(known.mode, 'AND');
+  assert.deepEqual(known.geoUrns, [...HYDERABAD, ...BENGALURU]);
+  assert.equal(known.keywords, '"Android Developer" OR "iOS Developer"');
+  assert.deepEqual(buildSearchQuery({ location: 'Bangalore, Bengaluru' }).geoUrns, BENGALURU);
+
+  // LinkedIn joins its filter and the words with AND, so one unknown place turns all of them into words.
+  const mixed = buildSearchQuery({ ...search, location: 'Hyderabad, Pune' });
+  assert.deepEqual(mixed.geoUrns, []);
+  assert.equal(mixed.keywords, `("Hyderabad" OR "Pune") AND ${anyRole}`);
+
+  const either = buildSearchQuery({ ...search, locationRoleOp: 'OR' });
+  assert.equal(either.queryPreview, `("Google" AND ("Hyderabad" OR "Bengaluru")) OR ${anyRole}`);
+  assert.deepEqual([either.geoUrns, either.companyIds], [[], []]);
+
+  const otherCompany = buildSearchQuery({ company: 'Acme, Inc.', role: roles });
+  assert.equal(otherCompany.queryPreview, `"Acme, Inc." AND ${anyRole}`, 'a company is one name');
+  assert.equal(new URL(otherCompany.companyFacetBaseUrl).searchParams.get('keywords'), anyRole.slice(1, -1));
+});
+
+test('values are tidied, and a comma inside quotes belongs to the name', () => {
+  for (const [role, expected] of [
+    [' Designer ,, Writer , ', '"Designer" OR "Writer"'],
+    ['Designer, designer, Writer', '"Designer" OR "Writer"'],
+    ['"Manager, Payments", Designer', '"Manager, Payments" OR "Designer"'],
+    ['“Manager, Payments”, Designer', '"Manager, Payments" OR "Designer"'],
+    ['Say "hi", "Unfinished', '"Say hi" OR "Unfinished"'],
+    ['5" pipe fitter', '"5 pipe fitter"'],
+    [' , "" ,', ''],
+  ]) {
+    assert.equal(buildSearchQuery({ role }).queryPreview, expected, role);
+  }
+  for (const company of ['"Acme"', '“Acme”']) {
+    assert.equal(buildSearchQuery({ company }).unmappedAndCompany, 'Acme', 'quotes are not part of the name');
+  }
+});
+
 test('extractCompanyFromCard reads Current snippet and ignores Ex- headline segments', () => {
   assert.equal(
     extractCompanyFromCard('Senior Android Dev', 'Current: Android Developer at PW (PhysicsWallah)'),
